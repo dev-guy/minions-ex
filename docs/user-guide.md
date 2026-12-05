@@ -1,4 +1,4 @@
-# User guide
+# minions user guide
 
 > [!WARNING]
 > **Do not run minions on the Internet.** It gives signed-in users live terminals
@@ -8,17 +8,70 @@
 > the server only accepts requests from this computer; do not change that or put
 > it behind a proxy that reaches the Internet.
 
-minions is a local dashboard for running AI coding agents across many Git
-checkouts. It tracks which Linear ticket each checkout is reserved for, watches
-the checkout's branch and pull request on GitHub, and launches Codex or Claude
-sessions in tmux that you can watch and control from the browser.
+## Use Case
 
-minions runs on your own computer. The server only accepts requests from this computer,
-and everyone signed in shares the same tickets, checkouts and sessions.
+minions is a local web server-based React
+application that tracks coding agents' (including you) progress
+from start to finish, including issues, directories,
+branches, and pull requests.
+It launches configurable shell, Codex, and
+Claude tmux sessions that you control via
+the browser.
+
+If you work on multiple tickets at a time, whether
+as an individual or with coding agents, minions
+was made for you.
+
+A single instance of minions is intended to
+orchestrate work on a single machine, which
+is probably your laptop. Some settings are
+user-specific, such as a Linear credentials,
+but those are rare. Every user shares
+the same tickets, pull request links, clone
+directories, etc.. Your minions instance will
+probably consist of one administrator and one
+"regular" user.
+
+## Integrations
+
+minions is opinionated against using GitHub
+worktrees. It currently only supports Linear - not
+Github Issues or Jira.
+
+minions doesn't care if you use claude or codex,
+but it assumes you use either or both. It only uses
+the CLI since it tracks their tmux sessions.
+
+minions assumes the harnesses are configured with
+credentials, skills, plugins, MCP servers, etc..
+minions works with your agent setup.
+
+That said, minions has its own terminal which
+offers the typical and convenient tabbed
+interface. It works great with zsh, your shell
+configs including aliases and functions, and
+it even supports mouse interaction,
+copy/paste, and tmux's scrollback buffer.
+
+Despite all this, you will obviously prefer
+to use your own terminal program, which you
+can do, but at expense of some of minions'
+key productivity-enhancing features.
+Tracking sessions a very big deal when you
+have 5+agents working at different speeds on
+different projects.
+
+minions won't ever replace Warp or Herdr but it
+might provide some insights into how to
+improve the UX/DX for this genre, at least before AI
+completely takes over.
+
+Integrations will expand over time. The inventors focused on their
+immediate needs. PRs are welcome.
+
+## Overview
 
 ![The Workspace page: reserved checkouts with their tickets, workflow status, pull request and review signals](images/workspace.webp)
-
-## What it does
 
 - **Workspace** lists your checkouts with their reserved ticket, workflow status,
   Git state, pull request, CI checks, approvals and review analysis, as a table
