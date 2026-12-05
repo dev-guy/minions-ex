@@ -2213,6 +2213,7 @@ function DirectoryJumpBar({
 }
 
 const settingsTabs = [
+  { id: "guide", label: "User guide" },
   { id: "linear", label: "Linear" },
   { id: "git", label: "GitHub" },
   { id: "terminal", label: "Terminal" },
@@ -7201,6 +7202,22 @@ function App() {
                         {label}
                       </button>
                     ))}
+                  </div>
+                  <div
+                    id="settings-guide-panel"
+                    className="settings-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-guide-tab"
+                    hidden={settingsTab !== "guide"}
+                    tabIndex={0}
+                  >
+                    {settingsTab === "guide" && (
+                      <React.Suspense
+                        fallback={<p role="status">Loading the user guide…</p>}
+                      >
+                        <UserGuide />
+                      </React.Suspense>
+                    )}
                   </div>
                   <div
                     id="settings-prompt-panel"

@@ -161,10 +161,29 @@ a:hover {
   flex-shrink: 0;
 }
 .brand-link {
+  display: inline-block;
   color: inherit;
 }
 .brand-link:hover {
   text-decoration: none;
+  animation: brand-bounce 0.7s ease-out;
+}
+@keyframes brand-bounce {
+  20% {
+    transform: translateY(-6px);
+  }
+  40% {
+    transform: translateY(0);
+  }
+  55% {
+    transform: translateY(-3px);
+  }
+  70% {
+    transform: translateY(0);
+  }
+  80% {
+    transform: translateY(-1px);
+  }
 }
 .brand-mark {
   position: relative;
@@ -410,6 +429,7 @@ a:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .brand-link:hover,
   .brand-window img,
   .brand-puzzle span {
     animation: none !important;
