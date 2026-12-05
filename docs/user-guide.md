@@ -13,7 +13,7 @@
 minions is a local web server-based React
 application that tracks coding agents' (including you) progress
 from start to finish, including issues, directories,
-branches, and pull requests.
+branches, terminal sessions, and pull requests.
 It launches configurable shell, Codex, and
 Claude tmux sessions that you control via
 the browser.
