@@ -10,8 +10,8 @@
 
 minions is a local dashboard for running AI coding agents across many Git
 checkouts. It tracks which Linear ticket each checkout is reserved for, watches
-each checkout's branch and pull request on GitHub, and launches Codex or Claude
-sessions in tmux that you can watch and control from the browser.
+each checkout's branch and pull request on GitHub, and launches shell, Codex, and Claude
+sessions in tmux that you can control from the browser.
 
 **The [user guide](docs/user-guide.md) covers what minions does, how to use
 it, its architecture, and security recommendations.**
