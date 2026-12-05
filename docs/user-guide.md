@@ -34,6 +34,21 @@ probably consist of one administrator and one
 
 ## Integrations
 
+minions can read your local filesystem. You
+specify which directories it has access to.
+It can also create
+directories. It does not modify files or delete directories.
+
+minions runs the git and gh CLI, both of which must
+be configured for access control, etc.. minions does not
+provide any configuration settings for these programs.
+
+minions only reads from systems that extend beyond the local
+filesystem and its Postgres database.
+minions never commits, pushes or merges for you. It doesn't modify
+ticket statuses. Such behavior is delegated
+to you and your agents.
+
 minions is opinionated against using GitHub
 worktrees. It currently only supports Linear - not
 Github Issues or Jira.
@@ -46,11 +61,11 @@ minions assumes the harnesses are configured with
 credentials, skills, plugins, MCP servers, etc..
 minions works with your agent setup.
 
-That said, minions has its own terminal which
-offers the typical and convenient tabbed
-interface. It works great with zsh, your shell
+That said, minions has its own terminal 
+interface which features a convenient tabbed
+interface. It works great with zsh, shell
 configs including aliases and functions, and
-it even supports mouse interaction,
+it supports mouse interaction,
 copy/paste, and tmux's scrollback buffer.
 
 Despite all this, you will obviously prefer
@@ -85,9 +100,6 @@ immediate needs. PRs are welcome.
 - **Documents** holds shared rich-text notes.
 - **Settings** connects Linear, GitHub, the terminal and tmux, and defines the
   skills, models and prompts your agents use.
-
-minions never commits, pushes or merges for you. Workflow statuses change only
-when you change them; GitHub and Linear data only inform what you see.
 
 ### A quick tour
 
