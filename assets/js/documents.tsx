@@ -1423,12 +1423,24 @@ function RichText({
     // Fills the window down to the Save bar, so the editor's bottom shows
     // without scrolling the page; the CSS keeps at least five lines.
     const fit = () => {
-      const bar = element
-        .closest("form")
-        ?.querySelector<HTMLElement>(".document-save-bar");
-      const below = 32 + (bar ? bar.offsetHeight + 12 : 0);
-      const top = quill.root.getBoundingClientRect().top + window.scrollY;
-      const height = `${Math.round(window.innerHeight - top - below)}px`;
+      const panel = element.closest<HTMLElement>(".document-main");
+      const editorBox = quill.root.getBoundingClientRect();
+      // Everything under the editor: the rest of the panel, then the bottom
+      // padding, borders and margins of the panel and its ancestors.
+      let below = panel
+        ? panel.getBoundingClientRect().bottom - editorBox.bottom
+        : 0;
+      for (let node: Element | null = panel; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        below +=
+          parseFloat(style.marginBottom) +
+          (node === panel
+            ? 0
+            : parseFloat(style.paddingBottom) +
+              parseFloat(style.borderBottomWidth));
+      }
+      const top = editorBox.top + window.scrollY;
+      const height = `${Math.floor(window.innerHeight - top - below)}px`;
       if (element.style.getPropertyValue("--document-editor-fit") !== height)
         element.style.setProperty("--document-editor-fit", height);
     };

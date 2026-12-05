@@ -32,6 +32,8 @@ import {
   useTerminalPreview,
 } from "./terminal_preview";
 
+const CARD_HOVER_DELAY_MS = 450;
+
 // A frozen copy of the visit timeline that Back and Forward step through, so
 // the visits they make don't reorder it.
 type Timeline = { visits: TerminalVisit[]; index: number };
@@ -793,7 +795,13 @@ function useSidebarTooltip(id: string) {
     left: number;
   } | null>(null);
   const hideTimer = useRef<number | undefined>(undefined);
-  const keep = () => window.clearTimeout(hideTimer.current);
+  // Hovering waits before showing a card, so passing over the sidebar doesn't
+  // open one; once a card shows, moving to another item switches at once.
+  const showTimer = useRef<number | undefined>(undefined);
+  const keep = () => {
+    window.clearTimeout(hideTimer.current);
+    window.clearTimeout(showTimer.current);
+  };
   // Opening a session reorders the sidebar under a still pointer, which enters
   // another item; after `hide` the card stays shut until the pointer moves or
   // a key is pressed.
@@ -837,9 +845,19 @@ function useSidebarTooltip(id: string) {
       const rect = event.currentTarget.getBoundingClientRect();
       setTip({ content, open, top: rect.top - 8, left: rect.right + 10 });
     };
+    const showSoon = (event: React.MouseEvent<HTMLElement>) => {
+      if (tip) return show(event);
+      if (suppressed.current) return;
+      keep();
+      const target = event.currentTarget;
+      showTimer.current = window.setTimeout(() => {
+        const rect = target.getBoundingClientRect();
+        setTip({ content, open, top: rect.top - 8, left: rect.right + 10 });
+      }, CARD_HOVER_DELAY_MS);
+    };
     return {
       "aria-describedby": tip ? id : undefined,
-      onMouseEnter: show,
+      onMouseEnter: showSoon,
       onFocus: show,
       onMouseLeave: hideSoon,
       onBlur: hideSoon,
