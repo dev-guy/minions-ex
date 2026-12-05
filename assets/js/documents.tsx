@@ -1,0 +1,1485 @@
+import React, { useEffect, useRef, useState } from "react";
+import { IconButton } from "./icon_button";
+import { createPortal } from "react-dom";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import Quill, { Delta } from "quill";
+import { format } from "date-fns";
+import { headers, rpc, unwrap } from "./api";
+import { ticketUrlPrefix } from "./linear_workspace";
+import { ticketUrl } from "./ticket_link";
+import { JumpToFilters } from "./jump_to_filters";
+
+type Kind = "edit" | "created";
+type DocumentType = "note" | "plan";
+type DocumentSummary = {
+  id: string;
+  title: string;
+  type: DocumentType;
+  insertedAt: string;
+};
+type FlushDraft = () => Promise<boolean>;
+type NewDocument = {
+  type: DocumentType;
+  title?: string;
+  content?: Record<string, any>;
+};
+const documentsKey = ["documents"] as const;
+const DOCUMENT_FIELDS = ["id", "title", "type", "insertedAt"] as const;
+const DOCUMENT_TYPES = ["note", "plan"] as const satisfies DocumentType[];
+const TYPE_LABELS: Record<DocumentType, string> = {
+  note: "Note",
+  plan: "Plan",
+};
+type RevisionSummary = {
+  id: string;
+  title: string;
+  kind: Kind;
+  authorName: string | null;
+  insertedAt: string;
+  updatedAt: string;
+  lockVersion: number;
+  authoredByMe: boolean | null;
+};
+type Revision = RevisionSummary & { content: Record<string, any> };
+type Draft = { title: string; content: Record<string, any> };
+type SaveStatus = "saved" | "pending" | "saving" | "error" | "conflict";
+// The revision auto-save writes to.
+type Target = {
+  id: string;
+  lockVersion: number;
+  insertedAt: string;
+  authoredByMe: boolean;
+};
+
+const FORMATS = [
+  "header",
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "list",
+  "blockquote",
+  "code-block",
+  "link",
+];
+const TOOLBAR = [
+  [{ header: [1, 2, 3, false] }],
+  ["bold", "italic", "underline", "strike"],
+  [{ list: "ordered" }, { list: "bullet" }, { list: "check" }],
+  ["blockquote", "code-block", "link"],
+  ["clean"],
+];
+const SUMMARY_FIELDS = [
+  "id",
+  "title",
+  "kind",
+  "authorName",
+  "insertedAt",
+  "updatedAt",
+  "lockVersion",
+  "authoredByMe",
+] as const;
+const REVISION_FIELDS = [...SUMMARY_FIELDS, "content"] as const;
+const HISTORY_PAGE_SIZE = 20;
+type HistoryPage = {
+  results: RevisionSummary[];
+  count: number;
+  hasMore: boolean;
+};
+const AUTOSAVE_DELAY = 5_000;
+const AUTOSAVE_MAX_WAIT = 30_000;
+// Saves after a version is this old start a new version instead of updating it.
+const VERSION_INTERVAL = 30_000;
+const TICKET = /\b[A-Z]{2,}-\d+\b/g;
+// Web addresses in plain text; trailing punctuation stays outside the link.
+const URL_PATTERN = /\bhttps?:\/\/[^\s<>"]*[^\s<>"'.,;:!?)\]}]/g;
+
+const today = () => format(new Date(), "yyyy-MM-dd");
+const timestamp = (iso: string) => format(new Date(iso), "yyyy-MM-dd HH:mm");
+const sameDraft = (a: Draft, b: Draft) =>
+  a.title === b.title &&
+  JSON.stringify(a.content) === JSON.stringify(b.content);
+const message = (failure: unknown, fallback: string) =>
+  failure instanceof Error ? failure.message : fallback;
+
+const toTarget = ({
+  id,
+  lockVersion,
+  insertedAt,
+  authoredByMe,
+}: Revision): Target => ({
+  id,
+  lockVersion,
+  insertedAt,
+  authoredByMe: !!authoredByMe,
+});
+
+// `previous` is the current revision this one builds on; the server rejects
+// the create if someone has saved since.
+async function createRevision(
+  documentId: string,
+  draft: Draft,
+  previous: Target,
+  keepalive = false,
+) {
+  return (await unwrap(
+    rpc.createDocumentRevision({
+      headers: headers(),
+      input: {
+        ...draft,
+        documentId,
+        previousId: previous.id,
+        previousLockVersion: previous.lockVersion,
+      },
+      fields: [...REVISION_FIELDS],
+      fetchOptions: { keepalive },
+    }),
+  )) as Revision;
+}
+
+// Links ticket IDs like CORE-1234 to Linear, and unlinks IDs edited since.
+// Skips the ID the cursor touches, so typing one isn't interrupted.
+// Returns whether anything changed.
+function linkTickets(quill: Quill, caret: number | null = null) {
+  const prefix = ticketUrlPrefix();
+  if (!prefix) return false;
+  const touches = (start: number, end: number) =>
+    caret != null && caret >= start && caret <= end;
+  let changed = false;
+  let index = 0;
+  for (const op of quill.getContents().ops) {
+    const text = typeof op.insert === "string" ? op.insert : " ";
+    const link = op.attributes?.link;
+    if (
+      typeof link === "string" &&
+      link.startsWith(prefix) &&
+      /^[A-Z]{2,}-/.test(text) &&
+      text !== decodeURIComponent(link.slice(prefix.length)) &&
+      !touches(index, index + text.length)
+    ) {
+      quill.formatText(index, text.length, "link", false, "silent");
+      changed = true;
+    }
+    index += text.length;
+  }
+  const text = quill.getText();
+  // IDs inside a web address, like a Linear URL's, stay part of its link.
+  const urls = [...text.matchAll(URL_PATTERN)].map(
+    (url) => [url.index, url.index + url[0].length] as const,
+  );
+  for (const match of text.matchAll(TICKET)) {
+    const url = ticketUrl({ identifier: match[0] });
+    const end = match.index + match[0].length;
+    if (urls.some(([start, stop]) => match.index >= start && end <= stop))
+      continue;
+    if (
+      quill.getFormat(match.index, match[0].length).link !== url &&
+      !touches(match.index, end)
+    ) {
+      quill.formatText(match.index, match[0].length, "link", url, "silent");
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// Links bare web addresses, skipping the one the cursor touches so typing one
+// isn't interrupted. Returns whether anything changed.
+function linkUrls(quill: Quill, caret: number | null = null) {
+  let changed = false;
+  for (const match of quill.getText().matchAll(URL_PATTERN)) {
+    const end = match.index + match[0].length;
+    if (caret != null && caret >= match.index && caret <= end) continue;
+    if (quill.getFormat(match.index, match[0].length).link) continue;
+    quill.formatText(match.index, match[0].length, "link", match[0], "silent");
+    changed = true;
+  }
+  return changed;
+}
+
+// Links the web addresses in pasted plain text.
+function linkPastedUrls(_node: Node, delta: Delta) {
+  const linked = new Delta();
+  for (const op of delta.ops) {
+    if (typeof op.insert !== "string" || op.attributes?.link) {
+      linked.push(op);
+      continue;
+    }
+    let last = 0;
+    for (const match of op.insert.matchAll(URL_PATTERN)) {
+      if (match.index > last)
+        linked.insert(op.insert.slice(last, match.index), op.attributes);
+      linked.insert(match[0], { ...op.attributes, link: match[0] });
+      last = match.index + match[0].length;
+    }
+    if (last < op.insert.length)
+      linked.insert(op.insert.slice(last), op.attributes);
+  }
+  return linked;
+}
+
+// Ticket links in the editor, with the identifier each points to.
+function ticketAnchors(root: HTMLElement) {
+  const prefix = ticketUrlPrefix();
+  if (!prefix) return [];
+  return [
+    ...root.querySelectorAll<HTMLAnchorElement>(`a[href^="${prefix}"]`),
+  ].map(
+    (anchor) =>
+      [
+        anchor,
+        // Linear URLs may add a title slug, query or fragment after the ID.
+        decodeURIComponent(
+          anchor.getAttribute("href")!.slice(prefix.length).split(/[/?#]/)[0],
+        ),
+      ] as const,
+  );
+}
+
+// Labels each ticket link "ID: Title" for the hover tooltip.
+function showTicketTitles(root: HTMLElement, titles: Record<string, string>) {
+  for (const [anchor, identifier] of ticketAnchors(root)) {
+    const title = titles[identifier];
+    const label = title && `${identifier}: ${title}`;
+    if (label && anchor.dataset.tooltip !== label) {
+      anchor.dataset.tooltip = label;
+      anchor.setAttribute("aria-description", title);
+    }
+  }
+}
+
+const PULL_REQUEST_URL =
+  /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/;
+
+// GitHub PR links in the editor, with the PR's own URL (without a trailing
+// /files, query or fragment) and its "repo#N" name.
+function pullRequestAnchors(root: HTMLElement) {
+  return [
+    ...root.querySelectorAll<HTMLAnchorElement>(
+      'a[href^="https://github.com/"]',
+    ),
+  ].flatMap((anchor) => {
+    const match = anchor.getAttribute("href")!.match(PULL_REQUEST_URL);
+    if (!match) return [];
+    const [, owner, repo, number] = match;
+    return [
+      [
+        anchor,
+        `https://github.com/${owner}/${repo}/pull/${number}`,
+        `${repo}#${number}`,
+      ] as const,
+    ];
+  });
+}
+
+// Labels each PR link "repo#N: Title" for the hover tooltip.
+function showPullRequestTitles(
+  root: HTMLElement,
+  titles: Record<string, string>,
+) {
+  for (const [anchor, url, name] of pullRequestAnchors(root)) {
+    const title = titles[url];
+    const label = title && `${name}: ${title}`;
+    if (label && anchor.dataset.tooltip !== label) {
+      anchor.dataset.tooltip = label;
+      anchor.setAttribute("aria-description", title);
+    }
+  }
+}
+
+type LinkTooltip = { text: string; left: number; top: number };
+
+export function DocumentsView() {
+  const cache = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [titleFilter, setTitleFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState<DocumentType | "all">("all");
+  const [sort, setSort] = useState<"newest" | "alphabetical">("newest");
+  const [changing, setChanging] = useState(false);
+  const [error, setError] = useState("");
+  const flushEditor = useRef<FlushDraft | null>(null);
+
+  const documents = useQuery({
+    queryKey: documentsKey,
+    queryFn: () =>
+      unwrap(
+        rpc.listDocuments({ headers: headers(), fields: [...DOCUMENT_FIELDS] }),
+      ) as Promise<DocumentSummary[]>,
+  });
+  const rows = documents.data ?? [];
+  const ordered =
+    sort === "newest"
+      ? rows
+      : [...rows].sort((first, second) =>
+          first.title.localeCompare(second.title, undefined, {
+            sensitivity: "base",
+          }),
+        );
+  const active = rows.find((row) => row.id === selectedId) ?? ordered[0];
+  const search = titleFilter.trim().toLocaleLowerCase();
+  const matchingDocuments = ordered.filter(
+    (row) =>
+      (typeFilter === "all" || row.type === typeFilter) &&
+      row.title.toLocaleLowerCase().includes(search),
+  );
+  const activeMatches = matchingDocuments.some((row) => row.id === active?.id);
+  const activeId = active?.id;
+  useEffect(() => {
+    if (activeId) setSelectedId((id) => id ?? activeId);
+  }, [activeId]);
+
+  async function openDocument(choice: { id: string } | NewDocument) {
+    setChanging(true);
+    setError("");
+    try {
+      if (flushEditor.current && !(await flushEditor.current())) {
+        setError("Save or reload your edits before opening another document.");
+        return;
+      }
+
+      if ("id" in choice) {
+        setSelectedId(choice.id);
+        return;
+      }
+
+      const created = (await unwrap(
+        rpc.startDocument({
+          headers: headers(),
+          input: {
+            title: choice.title ?? `Untitled ${choice.type}`,
+            type: choice.type,
+            ...(choice.content && { content: choice.content }),
+          },
+          fields: [...DOCUMENT_FIELDS],
+        }),
+      )) as DocumentSummary;
+      await cache.cancelQueries({ queryKey: documentsKey });
+      cache.setQueryData<DocumentSummary[]>(documentsKey, (documents) => [
+        created,
+        ...(documents ?? []),
+      ]);
+      setSelectedId(created.id);
+      setTitleFilter("");
+      setTypeFilter((filter) => (filter === "all" ? filter : created.type));
+      void cache.invalidateQueries({ queryKey: documentsKey });
+    } catch (failure) {
+      setError(message(failure, "Could not create the document"));
+    } finally {
+      setChanging(false);
+    }
+  }
+
+  async function deleteDocument(id: string) {
+    setError("");
+    try {
+      await unwrap(rpc.deleteDocument({ headers: headers(), identity: id }));
+      flushEditor.current = null;
+      await cache.cancelQueries({ queryKey: documentsKey });
+      cache.setQueryData<DocumentSummary[]>(documentsKey, (documents) =>
+        documents?.filter((row) => row.id !== id),
+      );
+      cache.removeQueries({ queryKey: ["document-revisions", id] });
+      cache.removeQueries({ queryKey: ["document-revision", id] });
+      setSelectedId(null);
+      void cache.invalidateQueries({ queryKey: documentsKey });
+    } catch (failure) {
+      throw new Error(message(failure, "Could not delete the document"));
+    }
+  }
+
+  return (
+    <div className="documents">
+      <section
+        className="panel document-picker"
+        aria-labelledby="documents-heading"
+      >
+        <div className="toolbar">
+          <h2 id="documents-heading">
+            Documents{" "}
+            <span className="muted">
+              {typeFilter !== "all" || search
+                ? `${matchingDocuments.length} of ${rows.length}`
+                : rows.length}{" "}
+              documents
+            </span>
+          </h2>
+        </div>
+        <div className="document-picker-controls">
+          <label>
+            Type
+            <select
+              id="document-type-filter"
+              value={typeFilter}
+              onChange={(event) =>
+                setTypeFilter(event.target.value as DocumentType | "all")
+              }
+            >
+              <option value="all">All types</option>
+              {DOCUMENT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {TYPE_LABELS[type]}s
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Filter by title
+            <input
+              id="document-title-filter"
+              type="search"
+              value={titleFilter}
+              onChange={(event) => setTitleFilter(event.target.value)}
+            />
+          </label>
+          <label className="document-select-field">
+            Document
+            <select
+              id="document-select"
+              value={activeMatches ? active?.id : ""}
+              disabled={changing || !matchingDocuments.length}
+              onChange={(event) =>
+                void openDocument({ id: event.target.value })
+              }
+            >
+              {!activeMatches && (
+                <option value="" disabled>
+                  {documents.isPending
+                    ? "Loading documents…"
+                    : !rows.length
+                      ? "No documents yet"
+                      : matchingDocuments.length
+                        ? "Choose a matching document"
+                        : "No matching documents"}
+                </option>
+              )}
+              {matchingDocuments.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.title} · {TYPE_LABELS[row.type]} ·{" "}
+                  {timestamp(row.insertedAt)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Sort by
+            <select
+              id="document-sort"
+              value={sort}
+              disabled={changing}
+              onChange={(event) => {
+                setSort(
+                  event.target.value === "alphabetical"
+                    ? "alphabetical"
+                    : "newest",
+                );
+              }}
+            >
+              <option value="newest">Newest created</option>
+              <option value="alphabetical">Alphabetical</option>
+            </select>
+          </label>
+          <div className="document-new">
+            {DOCUMENT_TYPES.map((type) => (
+              <button
+                key={type}
+                id={`document-new-${type}`}
+                type="button"
+                disabled={changing || documents.isPending}
+                aria-busy={changing}
+                onClick={() => void openDocument({ type })}
+              >
+                New {type}
+              </button>
+            ))}
+          </div>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {documents.isError && (
+          <p role="alert">
+            Could not load documents.{" "}
+            <button
+              type="button"
+              className="quiet small"
+              onClick={() => void documents.refetch()}
+            >
+              Retry
+            </button>
+          </p>
+        )}
+      </section>
+      <JumpToFilters id="documents-jump-to-filters" scope=".documents" />
+      {documents.isPending && <p role="status">Loading documents…</p>}
+      {active && (
+        <div inert={changing}>
+          <DocumentWorkspace
+            key={active.id}
+            documentId={active.id}
+            type={active.type}
+            flushEditor={flushEditor}
+            onCopy={(copy) => openDocument({ type: active.type, ...copy })}
+            onDelete={() => deleteDocument(active.id)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DocumentWorkspace({
+  documentId,
+  type,
+  flushEditor,
+  onCopy,
+  onDelete,
+}: {
+  documentId: string;
+  type: DocumentType;
+  flushEditor: React.RefObject<FlushDraft | null>;
+  onCopy: (copy: Draft) => Promise<void>;
+  onDelete: () => Promise<void>;
+}) {
+  const cache = useQueryClient();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Remounting the editor loads the current revision again.
+  const [editSession, setEditSession] = useState(0);
+  const [restoring, setRestoring] = useState(false);
+  const [reloading, setReloading] = useState(false);
+  const [reloadError, setReloadError] = useState("");
+  const [error, setError] = useState("");
+
+  const [offset, setOffset] = useState(0);
+  const pageKey = ["document-revisions", documentId, "page"] as const;
+  const latestKey = ["document-revisions", documentId, "latest"] as const;
+  const revisionKey = (id: string | null | undefined) => [
+    "document-revision",
+    documentId,
+    id,
+  ];
+  const listHistory = (limit: number, offset: number) =>
+    unwrap(
+      rpc.listDocumentRevisions({
+        headers: headers(),
+        fields: [...SUMMARY_FIELDS],
+        input: { documentId },
+        page: { limit, offset, count: true },
+      }),
+    ) as Promise<HistoryPage>;
+  const history = useQuery({
+    queryKey: [...pageKey, offset],
+    queryFn: () => listHistory(HISTORY_PAGE_SIZE, offset),
+    placeholderData: keepPreviousData,
+  });
+  // The current revision, whichever history page is showing.
+  const latestSummary = useQuery({
+    queryKey: latestKey,
+    queryFn: async () => (await listHistory(1, 0)).results[0] ?? null,
+  });
+  const latestId = latestSummary.data?.id ?? null;
+  const pastId = selectedId && selectedId !== latestId ? selectedId : null;
+  const fetchRevision = (id: string | null) => ({
+    queryKey: revisionKey(id),
+    enabled: !!id,
+    staleTime: Infinity,
+    queryFn: () =>
+      unwrap(
+        rpc.getDocumentRevision({
+          headers: headers(),
+          getBy: { id: id! },
+          fields: [...REVISION_FIELDS],
+        }),
+      ) as Promise<Revision | null>,
+  });
+  // Keeps the editor mounted when someone else's save becomes the latest.
+  const latest = useQuery({
+    ...fetchRevision(latestId),
+    placeholderData: keepPreviousData,
+  });
+  const past = useQuery(fetchRevision(pastId));
+
+  const remember = (saved: Revision, created: boolean) => {
+    cache.setQueryData(revisionKey(saved.id), saved);
+    cache.setQueryData(latestKey, saved);
+    cache.setQueryData<DocumentSummary[]>(documentsKey, (documents) =>
+      documents?.map((row) =>
+        row.id === documentId ? { ...row, title: saved.title } : row,
+      ),
+    );
+    if (created) {
+      // A new version shifts every page, so fetch them again.
+      void cache.invalidateQueries({ queryKey: pageKey });
+    } else {
+      cache.setQueriesData<HistoryPage>(
+        { queryKey: pageKey },
+        (page) =>
+          page && {
+            ...page,
+            results: page.results.map((row) =>
+              row.id === saved.id ? saved : row,
+            ),
+          },
+      );
+    }
+  };
+
+  const reload = async () => {
+    setReloadError("");
+    setReloading(true);
+    try {
+      const { data: summary } = await latestSummary.refetch({
+        throwOnError: true,
+      });
+      if (summary) {
+        await cache.fetchQuery({ ...fetchRevision(summary.id), staleTime: 0 });
+      }
+      await cache.invalidateQueries(
+        { queryKey: pageKey },
+        { throwOnError: true },
+      );
+      setSelectedId(null);
+      setEditSession((session) => session + 1);
+    } catch (failure) {
+      setReloadError(message(failure, `Could not reload the ${type}`));
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const restore = async (revision: Revision) => {
+    setRestoring(true);
+    setError("");
+    try {
+      if (flushEditor.current && !(await flushEditor.current())) {
+        setError("Save or reload your edits before restoring a version.");
+        return;
+      }
+      const latest = cache.getQueryData<RevisionSummary | null>(latestKey);
+      const current = cache.getQueryData<Revision>(revisionKey(latest?.id));
+      if (!current) throw new Error("Could not load the current version.");
+      const draft = { title: revision.title, content: revision.content };
+      if (!sameDraft(draft, current))
+        remember(
+          await createRevision(documentId, draft, toTarget(current)),
+          true,
+        );
+      setSelectedId(null);
+      setEditSession((session) => session + 1);
+    } catch (failure) {
+      setError(message(failure, "Could not restore this version"));
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  if (
+    reloading ||
+    history.isPending ||
+    latestSummary.isPending ||
+    (latestId && latest.isPending)
+  )
+    return <p role="status">Loading {type}…</p>;
+  if (reloadError || history.isError || latestSummary.isError || latest.isError)
+    return (
+      <div role="alert">
+        {reloadError || `Could not load the ${type}.`}{" "}
+        <button type="button" onClick={() => void reload()}>
+          Retry
+        </button>
+      </div>
+    );
+
+  if (!latest.data)
+    return <p role="alert">This {type} has no saved version.</p>;
+
+  const shown = pastId ? past.data : null;
+
+  return (
+    <div className="document-page">
+      <section className="panel document-main" aria-label={TYPE_LABELS[type]}>
+        {pastId && (
+          <>
+            {past.isError ? (
+              <div role="alert">
+                Could not load this version.{" "}
+                <button onClick={() => void past.refetch()}>Retry</button>
+              </div>
+            ) : !shown ? (
+              <p role="status">Loading version…</p>
+            ) : (
+              <>
+                <header className="document-header">
+                  <div>
+                    <div className="document-title-row">
+                      <h2 id="document-heading">{shown.title}</h2>
+                      <TypeChip type={type} />
+                    </div>
+                    <RevisionMeta revision={shown} />
+                  </div>
+                  <button
+                    id="document-restore"
+                    type="button"
+                    disabled={restoring}
+                    aria-busy={restoring}
+                    title={`Make a copy of this version the current ${type}`}
+                    onClick={() => void restore(shown)}
+                  >
+                    {restoring ? "Restoring…" : "Restore this version"}
+                  </button>
+                </header>
+                <p className="document-past-notice" role="note">
+                  You're viewing an earlier version.{" "}
+                  <button
+                    type="button"
+                    className="quiet small"
+                    onClick={() => setSelectedId(null)}
+                  >
+                    Back to current
+                  </button>
+                </p>
+                <RichText
+                  key={shown.id}
+                  id="document-content"
+                  initial={shown.content}
+                  readOnly
+                  label={shown.title}
+                />
+                {error && <p role="alert">{error}</p>}
+              </>
+            )}
+          </>
+        )}
+        {/* Stays mounted under an earlier version so pending edits keep saving. */}
+        <div hidden={!!pastId}>
+          <DocumentEditor
+            key={editSession}
+            documentId={documentId}
+            type={type}
+            source={latest.data}
+            onSaved={remember}
+            onReload={reload}
+            onCopy={onCopy}
+            onDelete={onDelete}
+            hasHistory={history.data.count > 1}
+            registerFlush={(flush) => (flushEditor.current = flush)}
+          />
+        </div>
+      </section>
+      <aside
+        className="panel document-history"
+        aria-labelledby="document-history-heading"
+      >
+        <h2 id="document-history-heading">History</h2>
+        {history.data.count === 0 ? (
+          <p className="muted">Saved versions appear here.</p>
+        ) : (
+          <ol id="document-history-list">
+            {history.data.results.map((row) => (
+              <li
+                key={row.id}
+                className={row.kind === "created" ? "document-history-new" : ""}
+              >
+                <button
+                  id={`document-revision-${row.id}`}
+                  type="button"
+                  aria-current={
+                    row.id === (pastId ?? latestId) ? "true" : undefined
+                  }
+                  onClick={() =>
+                    setSelectedId(row.id === latestId ? null : row.id)
+                  }
+                >
+                  <span className="document-history-title">{row.title}</span>
+                  <span className="document-history-meta">
+                    <KindBadge kind={row.kind} />
+                    {timestamp(row.updatedAt)}
+                  </span>
+                  <span className="document-history-author">
+                    {row.authorName ?? "Unknown"}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
+        {history.data.count > HISTORY_PAGE_SIZE && (
+          <nav
+            className="document-history-pages"
+            aria-label="History pagination"
+          >
+            <button
+              id="document-history-previous"
+              type="button"
+              className="secondary small"
+              aria-busy={history.isFetching}
+              disabled={offset === 0 || history.isFetching}
+              onClick={() => setOffset(Math.max(0, offset - HISTORY_PAGE_SIZE))}
+            >
+              Previous
+            </button>
+            <span aria-live="polite">
+              {history.isFetching
+                ? "Loading…"
+                : `${offset + 1}–${offset + history.data.results.length} of ${history.data.count}`}
+            </span>
+            <button
+              id="document-history-next"
+              type="button"
+              className="secondary small"
+              aria-busy={history.isFetching}
+              disabled={!history.data.hasMore || history.isFetching}
+              onClick={() => setOffset(offset + HISTORY_PAGE_SIZE)}
+            >
+              Next
+            </button>
+          </nav>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function RevisionMeta({ revision }: { revision: RevisionSummary }) {
+  return (
+    <p className="document-meta muted">
+      <KindBadge kind={revision.kind} /> Saved by{" "}
+      {revision.authorName ?? "Unknown"} · {timestamp(revision.updatedAt)}
+    </p>
+  );
+}
+
+function TypeChip({ type }: { type: DocumentType }) {
+  return (
+    <span className={`document-type document-type-${type}`}>
+      {TYPE_LABELS[type]}
+    </span>
+  );
+}
+
+function KindBadge({ kind }: { kind: Kind }) {
+  return (
+    <span className={`document-kind document-kind-${kind}`}>
+      {kind === "created" ? "Created" : "Edit"}
+    </span>
+  );
+}
+
+function DocumentEditor({
+  documentId,
+  type,
+  source,
+  onSaved,
+  onReload,
+  onCopy,
+  onDelete,
+  hasHistory,
+  registerFlush,
+}: {
+  documentId: string;
+  type: DocumentType;
+  source: Revision;
+  onSaved: (revision: Revision, created: boolean) => void;
+  onReload: () => void;
+  onCopy: (copy: Draft) => Promise<void>;
+  onDelete: () => Promise<void>;
+  // Whether earlier versions exist, which keep the old title after a rename.
+  hasHistory: boolean;
+  registerFlush: (flush: FlushDraft | null) => void;
+}) {
+  // Saves move the parent to the new revision; this editor keeps its origin.
+  const [initial] = useState(() => ({
+    title: source.title,
+    content: source.content,
+  }));
+  const [draft, setDraft] = useState<Draft>(initial);
+  const [status, setStatus] = useState<SaveStatus>("saved");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  // The title typed before the rename was confirmed; once confirmed, stays so.
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null);
+  const [renameConfirmed, setRenameConfirmed] = useState(false);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // Once deleted, unsaved edits have nowhere to go.
+  const deleted = useRef(false);
+
+  // Timers and the save queue read these refs, never stale render state.
+  const draftRef = useRef(draft);
+  const savedRef = useRef(initial);
+  // Auto-save updates this revision or uses it as the base for a new version.
+  const target = useRef(toTarget(source));
+  // Browser clock minus server clock, so version age uses server time.
+  const serverOffset = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const debounceTimer = useRef<number | undefined>(undefined);
+  const maxWaitTimer = useRef<number | undefined>(undefined);
+  const conflicted = useRef(false);
+  const failed = useRef(false);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+
+  const clearTimers = () => {
+    window.clearTimeout(debounceTimer.current);
+    window.clearTimeout(maxWaitTimer.current);
+    debounceTimer.current = maxWaitTimer.current = undefined;
+  };
+
+  // `newVersion` skips updating the current version in place.
+  const persist = (keepalive = false, newVersion = false) => {
+    clearTimers();
+    queue.current = queue.current.then(async () => {
+      const sending = draftRef.current;
+      if (
+        deleted.current ||
+        conflicted.current ||
+        sameDraft(sending, savedRef.current)
+      )
+        return;
+      failed.current = false;
+      if (!sending.title.trim()) {
+        failed.current = true;
+        setStatus("error");
+        setError("Enter a title to save.");
+        return;
+      }
+      setStatus("saving");
+      setError("");
+      try {
+        const current = target.current;
+        const serverNow = Date.now() - serverOffset.current;
+        // Someone else's version, or one over 30 seconds old, starts a new one.
+        const inPlace =
+          !newVersion &&
+          current.authoredByMe &&
+          serverNow - Date.parse(current.insertedAt) <= VERSION_INTERVAL;
+        const saved = inPlace
+          ? ((await unwrap(
+              rpc.autosaveDocumentRevision({
+                headers: headers(),
+                identity: current.id,
+                input: { ...sending, lockVersion: current.lockVersion },
+                fields: [...REVISION_FIELDS],
+                fetchOptions: { keepalive },
+              }),
+            )) as Revision)
+          : await createRevision(documentId, sending, current, keepalive);
+        serverOffset.current = Date.now() - Date.parse(saved.updatedAt);
+        target.current = toTarget(saved);
+        savedRef.current = sending;
+        onSavedRef.current(saved, !inPlace);
+        setStatus(sameDraft(draftRef.current, sending) ? "saved" : "pending");
+      } catch (failure) {
+        failed.current = true;
+        const text = message(failure, `Could not save the ${type}`);
+        conflicted.current =
+          /changed by someone else|another person's version/.test(text);
+        setStatus(conflicted.current ? "conflict" : "error");
+        setError(text);
+      }
+    });
+    return queue.current;
+  };
+
+  const update = (next: Draft) => {
+    draftRef.current = next;
+    setDraft(next);
+    setNotice("");
+    if (sameDraft(next, savedRef.current)) return;
+    setStatus("pending");
+    window.clearTimeout(debounceTimer.current);
+    debounceTimer.current = window.setTimeout(persist, AUTOSAVE_DELAY);
+    // Keep typing from postponing the save forever.
+    maxWaitTimer.current ??= window.setTimeout(persist, AUTOSAVE_MAX_WAIT);
+  };
+
+  // Send unsaved edits when leaving the page or this view.
+  useEffect(() => {
+    registerFlush(async () => {
+      await persist();
+      return sameDraft(draftRef.current, savedRef.current);
+    });
+    const leave = () => void persist(true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      registerFlush(null);
+      leave();
+    };
+  }, []);
+
+  const save = async () => {
+    setNotice("");
+    if (sameDraft(draftRef.current, savedRef.current)) {
+      setNotice("No changes to save");
+      return;
+    }
+    setBusy(true);
+    await persist(false, true);
+    if (!failed.current) setNotice("Saved as a new version");
+    setBusy(false);
+  };
+
+  const copy = (title: string) =>
+    onCopy({ title, content: draftRef.current.content });
+
+  const changeTitle = (title: string) => {
+    if (!renameConfirmed && hasHistory && title !== savedRef.current.title) {
+      setPendingTitle(title);
+      return;
+    }
+    update({ ...draftRef.current, title });
+  };
+
+  const confirmRename = () => {
+    setRenameConfirmed(true);
+    if (pendingTitle !== null)
+      update({ ...draftRef.current, title: pendingTitle });
+    setPendingTitle(null);
+    titleInput.current?.focus();
+  };
+
+  const copyTitle = `Copy of ${draftRef.current.title}`;
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setError("");
+    clearTimers();
+    deleted.current = true;
+    try {
+      await onDelete();
+    } catch (failure) {
+      deleted.current = false;
+      setError(message(failure, `Could not delete the ${type}`));
+      setDeleting(false);
+      setConfirmingDelete(false);
+    }
+  };
+
+  return (
+    <form
+      id="document-form"
+      className="document-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!busy) void save();
+      }}
+    >
+      <div className="document-title-row">
+        <input
+          ref={titleInput}
+          id="document-title"
+          className="document-title"
+          type="text"
+          aria-label={`${TYPE_LABELS[type]} title`}
+          value={draft.title}
+          maxLength={200}
+          disabled={status === "conflict"}
+          readOnly={pendingTitle !== null}
+          placeholder={today()}
+          onChange={(event) => changeTitle(event.target.value)}
+        />
+        <TypeChip type={type} />
+      </div>
+      {pendingTitle !== null && (
+        <div
+          id="document-rename-warning"
+          className="document-rename-warning"
+          role="alertdialog"
+          aria-labelledby="document-rename-warning-text"
+        >
+          <p id="document-rename-warning-text">
+            Rename this {type}? Its history keeps the current name: earlier
+            versions still show “{savedRef.current.title}”, and restoring one
+            brings that name back. To keep this {type} as it is, make a copy and
+            rename the copy instead.
+          </p>
+          <div className="actions">
+            <button
+              id="document-rename-copy"
+              type="button"
+              onClick={() => {
+                setPendingTitle(null);
+                void copy(copyTitle);
+              }}
+            >
+              Make a copy instead
+            </button>
+            <button
+              id="document-rename-confirm"
+              type="button"
+              className="secondary"
+              onClick={confirmRename}
+            >
+              Rename
+            </button>
+            <button
+              id="document-rename-cancel"
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setPendingTitle(null);
+                titleInput.current?.focus();
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      <RevisionMeta revision={source} />
+      <RichText
+        id="document-editor"
+        initial={initial.content}
+        readOnly={status === "conflict"}
+        label={TYPE_LABELS[type]}
+        placeholder={`Write the ${type}…`}
+        onChange={(content) => update({ ...draftRef.current, content })}
+        onReady={(content) => {
+          // Quill normalizes what it loads, so that is the saved baseline.
+          draftRef.current = { ...draftRef.current, content };
+          savedRef.current = { ...savedRef.current, content };
+          setDraft(draftRef.current);
+        }}
+      />
+      <div className="actions document-save-bar">
+        <button
+          id="document-save"
+          type="submit"
+          aria-busy={busy}
+          disabled={busy || status === "conflict"}
+          title={`Keep a copy of this ${type} in the history`}
+        >
+          Save
+        </button>
+        <button
+          id="document-copy"
+          type="button"
+          className="secondary"
+          disabled={status === "conflict"}
+          title={`Start a new ${type} with this content and its own history`}
+          onClick={() => void copy(copyTitle)}
+        >
+          Create a Copy
+        </button>
+        <IconButton
+          id="document-delete"
+          icon="hero-trash"
+          danger
+          label={`Delete this ${type}`}
+          disabled={deleting || confirmingDelete}
+          onClick={() => setConfirmingDelete(true)}
+        />
+        <span id="document-save-status" className="muted" role="status">
+          {status === "saving"
+            ? "Saving…"
+            : status === "pending"
+              ? "Unsaved changes"
+              : status === "saved"
+                ? "All changes saved"
+                : "Changes save automatically"}
+        </span>
+      </div>
+      {error && (
+        <p role="alert">
+          {error}
+          {status === "conflict" && (
+            <>
+              {" "}
+              Your latest edits weren't saved; copy anything you need, then{" "}
+              <button type="button" className="quiet small" onClick={onReload}>
+                reload the {type}
+              </button>
+              .
+            </>
+          )}
+        </p>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {confirmingDelete && (
+        <DeleteDocumentDialog
+          title={savedRef.current.title}
+          type={type}
+          deleting={deleting}
+          onConfirm={() => void confirmDelete()}
+          onClose={() => setConfirmingDelete(false)}
+        />
+      )}
+    </form>
+  );
+}
+
+function DeleteDocumentDialog({
+  title,
+  type,
+  deleting,
+  onConfirm,
+  onClose,
+}: {
+  title: string;
+  type: DocumentType;
+  deleting: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      id="document-delete-dialog"
+      aria-labelledby="document-delete-title"
+      aria-describedby="document-delete-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!deleting) onClose();
+      }}
+    >
+      <h2 id="document-delete-title">Delete this {type}?</h2>
+      <p id="document-delete-description">
+        “{title}” and its whole history will be deleted. This can’t be undone.
+      </p>
+      <div className="dialog-footer">
+        <button
+          id="document-delete-cancel"
+          type="button"
+          className="secondary"
+          disabled={deleting}
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          id="document-delete-confirm"
+          type="button"
+          className="danger"
+          aria-busy={deleting}
+          disabled={deleting}
+          onClick={onConfirm}
+        >
+          {deleting ? "Deleting…" : `Delete ${type}`}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function RichText({
+  id,
+  initial,
+  readOnly,
+  label,
+  placeholder,
+  onChange,
+  onReady,
+}: {
+  id: string;
+  initial: Record<string, any>;
+  readOnly: boolean;
+  label: string;
+  placeholder?: string;
+  onChange?: (content: Record<string, any>) => void;
+  onReady?: (content: Record<string, any>) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<Quill | null>(null);
+  const editable = !!onChange;
+  const changeHandler = useRef(onChange);
+  changeHandler.current = onChange;
+  const [ticketIds, setTicketIds] = useState<string[]>([]);
+  const titles = useQuery({
+    queryKey: ["ticket-titles", ticketIds],
+    queryFn: async () =>
+      (
+        (await unwrap(
+          rpc.linearTicketTitles({
+            headers: headers(),
+            input: { identifiers: ticketIds },
+          }),
+        )) as { titles: Record<string, string> }
+      ).titles,
+    enabled: ticketIds.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const titlesRef = useRef<Record<string, string>>({});
+  titlesRef.current = titles.data ?? {};
+  const [pullRequestUrls, setPullRequestUrls] = useState<string[]>([]);
+  const pullRequestTitles = useQuery({
+    queryKey: ["pull-request-titles", pullRequestUrls],
+    queryFn: async () =>
+      (
+        (await unwrap(
+          rpc.pullRequestTitles({
+            headers: headers(),
+            input: { urls: pullRequestUrls },
+          }),
+        )) as { titles: Record<string, string> }
+      ).titles,
+    enabled: pullRequestUrls.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const pullRequestTitlesRef = useRef<Record<string, string>>({});
+  pullRequestTitlesRef.current = pullRequestTitles.data ?? {};
+  // Drawn outside the editor, whose scrolling would clip it.
+  const [tooltip, setTooltip] = useState<LinkTooltip | null>(null);
+
+  useEffect(() => {
+    if (editor.current && titles.data)
+      showTicketTitles(editor.current.root, titles.data);
+  }, [titles.data]);
+
+  useEffect(() => {
+    if (editor.current && pullRequestTitles.data)
+      showPullRequestTitles(editor.current.root, pullRequestTitles.data);
+  }, [pullRequestTitles.data]);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    const container = document.createElement("div");
+    element.append(container);
+    const quill = new Quill(container, {
+      theme: "snow",
+      modules: { toolbar: editable ? TOOLBAR : false },
+      formats: FORMATS,
+      readOnly: !editable,
+      placeholder: editable ? placeholder : undefined,
+    });
+    editor.current = quill;
+    quill.root.id = id;
+    quill.root.setAttribute("role", "textbox");
+    quill.root.setAttribute("aria-multiline", "true");
+    quill.root.setAttribute("aria-label", label);
+    if (!editable) quill.root.setAttribute("aria-readonly", "true");
+    quill.clipboard.addMatcher(Node.TEXT_NODE, linkPastedUrls);
+    quill.setContents(initial as Parameters<Quill["setContents"]>[0], "silent");
+    linkTickets(quill);
+    // Asks for the titles of any new ticket IDs and PRs and labels the links.
+    const syncTickets = () => {
+      const ids = [...new Set(ticketAnchors(quill.root).map(([, id]) => id))]
+        .sort()
+        .slice(0, 100);
+      setTicketIds((current) =>
+        current.join() === ids.join() ? current : ids,
+      );
+      showTicketTitles(quill.root, titlesRef.current);
+      const urls = [
+        ...new Set(pullRequestAnchors(quill.root).map(([, url]) => url)),
+      ]
+        .sort()
+        .slice(0, 100);
+      setPullRequestUrls((current) =>
+        current.join() === urls.join() ? current : urls,
+      );
+      showPullRequestTitles(quill.root, pullRequestTitlesRef.current);
+    };
+    syncTickets();
+    const snapshot = () => JSON.parse(JSON.stringify(quill.getContents()));
+    onReady?.(snapshot());
+    // Quill updates its selection after text-change, so link once it settles.
+    let linkTimer: number | undefined;
+    const relink = () => {
+      window.clearTimeout(linkTimer);
+      linkTimer = window.setTimeout(() => {
+        const caret = quill.getSelection()?.index ?? null;
+        const linkedUrls = linkUrls(quill, caret);
+        if (linkTickets(quill, caret) || linkedUrls)
+          changeHandler.current?.(snapshot());
+        syncTickets();
+      });
+    };
+    const changed = (_delta: unknown, _old: unknown, source: string) => {
+      changeHandler.current?.(snapshot());
+      if (source === "user") relink();
+    };
+    quill.on("text-change", changed);
+    // Links the ID just typed once the cursor moves away from it.
+    if (editable) quill.on("selection-change", relink);
+    const tooltipAnchor = (target: EventTarget | null) =>
+      target instanceof Element
+        ? target.closest<HTMLAnchorElement>("a[data-tooltip]")
+        : null;
+    const showTooltip = (event: MouseEvent) => {
+      const anchor = tooltipAnchor(event.target);
+      if (!anchor) return;
+      const { left, top } = anchor.getBoundingClientRect();
+      setTooltip({ text: anchor.dataset.tooltip!, left, top });
+    };
+    const hideTooltip = (event: MouseEvent) => {
+      const anchor = tooltipAnchor(event.target);
+      if (anchor && !anchor.contains(event.relatedTarget as Node | null))
+        setTooltip(null);
+    };
+    const clearTooltip = () => setTooltip(null);
+    // Fills the window down to the Save bar, so the editor's bottom shows
+    // without scrolling the page; the CSS keeps at least five lines.
+    const fit = () => {
+      const bar = element
+        .closest("form")
+        ?.querySelector<HTMLElement>(".document-save-bar");
+      const below = 32 + (bar ? bar.offsetHeight + 12 : 0);
+      const top = quill.root.getBoundingClientRect().top + window.scrollY;
+      const height = `${Math.round(window.innerHeight - top - below)}px`;
+      if (element.style.getPropertyValue("--document-editor-fit") !== height)
+        element.style.setProperty("--document-editor-fit", height);
+    };
+    const layout = new ResizeObserver(fit);
+    const page = element.closest(".documents");
+    if (page) layout.observe(page);
+    window.addEventListener("resize", fit);
+    fit();
+    quill.root.addEventListener("mouseover", showTooltip);
+    quill.root.addEventListener("mouseout", hideTooltip);
+    quill.on("text-change", clearTooltip);
+    window.addEventListener("scroll", clearTooltip, true);
+    return () => {
+      window.clearTimeout(linkTimer);
+      layout.disconnect();
+      window.removeEventListener("resize", fit);
+      quill.root.removeEventListener("mouseover", showTooltip);
+      quill.root.removeEventListener("mouseout", hideTooltip);
+      quill.off("text-change", clearTooltip);
+      window.removeEventListener("scroll", clearTooltip, true);
+      setTooltip(null);
+      quill.off("text-change", changed);
+      quill.off("selection-change", relink);
+      editor.current = null;
+      // Snow puts the toolbar beside the container, so clear both.
+      element.replaceChildren();
+    };
+    // Recreated per revision via `key`; `initial` is only the starting value.
+  }, [editable]);
+
+  useEffect(() => {
+    if (editable) editor.current?.enable(!readOnly);
+  }, [editable, readOnly]);
+
+  return (
+    <>
+      <div
+        ref={host}
+        className={`document-editor-host${editable ? "" : " document-editor-readonly"}`}
+      />
+      {tooltip &&
+        createPortal(
+          <div
+            className="document-link-tooltip"
+            role="tooltip"
+            style={{ left: tooltip.left, top: tooltip.top }}
+          >
+            {tooltip.text}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

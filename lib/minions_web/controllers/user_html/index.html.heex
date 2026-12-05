@@ -1,0 +1,85 @@
+<Layouts.app flash={@flash}>
+  <div id="user-management" class="user-management flex flex-col gap-6">
+    <div class="flex items-center justify-between gap-4">
+      <h1 class="text-2xl font-semibold">Users</h1>
+      <.link href={~p"/"} class="text-sm underline hover:opacity-70">Back to the application</.link>
+    </div>
+    <p class="text-sm text-gray-500">Only administrators can create users and set passwords.</p>
+    <section class="rounded-xl border border-gray-200 p-6 dark:border-gray-700">
+      <h2 class="mb-4 text-lg font-semibold">Add a user</h2>
+      <.form for={@form} id="create-user-form" action={~p"/users"} class="flex flex-col gap-4">
+        <.input
+          class="user-management-input"
+          field={@form[:username]}
+          label="Username"
+          required
+          autocomplete="off"
+        />
+        <.input class="user-management-input" field={@form[:first_name]} label="First name" />
+        <.input class="user-management-input" field={@form[:last_name]} label="Last name" />
+        <.input
+          class="user-management-input"
+          field={@form[:email]}
+          label="Email (optional)"
+          type="email"
+        />
+        <.input
+          class="user-management-input"
+          field={@form[:password]}
+          label="Password (12–72 bytes)"
+          type="password"
+          required
+          minlength="12"
+          maxlength="72"
+          autocomplete="new-password"
+        />
+        <.input
+          class="user-management-checkbox"
+          field={@form[:admin]}
+          label="Administrator"
+          type="checkbox"
+        />
+        <button
+          id="create-user"
+          class="rounded-lg bg-gray-900 px-4 py-2 text-white transition hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900"
+        >Create user</button>
+      </.form>
+    </section>
+    <section id="users" class="flex flex-col gap-4">
+      <h2 class="text-lg font-semibold">Manage passwords</h2>
+      <article
+        :for={user <- @users}
+        id={"user-#{user.id}"}
+        class="rounded-xl border border-gray-200 p-6 dark:border-gray-700"
+      >
+        <h3 class="font-semibold">
+          {user.username || user.email}
+          <span :if={user.admin} class="text-xs text-gray-500">Administrator</span>
+        </h3>
+        <.form
+          for={to_form(%{}, as: :user)}
+          id={"password-form-#{user.id}"}
+          action={~p"/users/#{user.id}/password"}
+          class="mt-4 flex flex-col gap-3"
+        >
+          <.input
+            class="user-management-input"
+            name="user[password]"
+            value={nil}
+            id={"password-#{user.id}"}
+            label="New password (12–72 bytes)"
+            type="password"
+            required
+            minlength="12"
+            maxlength="72"
+            autocomplete="new-password"
+          />
+          <button
+            id={"set-password-#{user.id}"}
+            class="rounded-lg border border-gray-300 px-4 py-2 text-sm transition hover:bg-gray-100 dark:hover:bg-gray-800"
+          >Set password</button>
+        </.form>
+      </article>
+    </section>
+  </div>
+</Layouts.app>

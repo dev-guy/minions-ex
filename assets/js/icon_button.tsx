@@ -1,0 +1,40 @@
+import React from "react";
+
+// Small boxed Heroicon button with a tooltip. Pass the icon class as a literal
+// (e.g. "hero-eye") so Tailwind generates it.
+export function IconButton({
+  icon,
+  label,
+  tooltip = label,
+  id,
+  disabled = false,
+  busy = false,
+  danger = false,
+  onClick,
+}: {
+  icon: string;
+  label: string;
+  tooltip?: string;
+  id?: string;
+  disabled?: boolean;
+  busy?: boolean;
+  // Turns red on hover, for destructive actions such as Delete.
+  danger?: boolean;
+  // Leave out for a button that only shows its tooltip.
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      id={id}
+      type="button"
+      className={`table-icon-button table-icon-button-small${danger ? " table-icon-button-danger" : ""}`}
+      aria-label={label}
+      data-tooltip={tooltip}
+      disabled={disabled}
+      aria-busy={busy || undefined}
+      onClick={onClick}
+    >
+      <span className={`${icon} size-3.5`} aria-hidden="true" />
+    </button>
+  );
+}

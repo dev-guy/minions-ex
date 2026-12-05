@@ -1,0 +1,6082 @@
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("/fonts/meslolgs-nf/MesloLGS-NF-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("/fonts/meslolgs-nf/MesloLGS-NF-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("/fonts/meslolgs-nf/MesloLGS-NF-Italic.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "MesloLGS NF";
+  src: url("/fonts/meslolgs-nf/MesloLGS-NF-Bold-Italic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: #203751;
+  background: #fffdf2;
+  font-synthesis: none;
+}
+* {
+  box-sizing: border-box;
+}
+html:has(.app-shell) {
+  /* Keep horizontal scrolling inside content scrollers, preserving panel edges. */
+  overflow-x: clip;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  outline-offset: 4px;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #12765e;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button[aria-busy="true"] {
+  cursor: wait;
+}
+a {
+  color: #245fa5;
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: underline;
+}
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  background: #fffdf2;
+  color: #203751;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.sidebar {
+  width: 238px;
+  flex: none;
+  background: #d9ebff;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  height: 100dvh;
+  overflow-y: auto;
+}
+.scan-root-path-controls,
+.scan-root-navigation {
+  display: flex;
+  gap: 8px;
+  margin-block: 12px;
+}
+.scan-root-path-controls input {
+  flex: 1;
+  min-width: 0;
+}
+.scan-root-current {
+  overflow-wrap: anywhere;
+}
+.scan-root-folders {
+  list-style: none;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid #bfd5ef;
+  border-radius: 8px;
+}
+.scan-root-folders button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+}
+.scan-root-folders button:hover {
+  background: #d9ebff;
+}
+.scan-root-folders button > span:last-child {
+  margin-left: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 750;
+  font-size: 25px;
+  letter-spacing: -1px;
+  color: #facc15;
+  background: #345f8e;
+  /* Matches the topbar, which grows when its controls wrap. */
+  min-height: var(--topbar-height, 70px);
+  padding: 0 24px;
+  border-bottom: 1px solid #294e79;
+  flex-shrink: 0;
+}
+.brand-link {
+  color: inherit;
+}
+.brand-link:hover {
+  text-decoration: none;
+}
+.brand-mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 33px;
+  height: 33px;
+  flex-shrink: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.brand-mark img {
+  width: 52px;
+  height: auto;
+  max-width: none;
+  flex-shrink: 0;
+}
+/* Covers the box's window (5px in, 6px down) so the moving copy hides the still minion. */
+.brand-window {
+  position: absolute;
+  left: 5px;
+  top: 6px;
+  width: 22px;
+  height: 19px;
+  overflow: hidden;
+  background: linear-gradient(90deg, #b0b0b0, #8a8a8a);
+}
+.brand-window img {
+  position: absolute;
+  left: -14.5px;
+  top: -9px;
+  transform-origin: 25.5px 28px;
+}
+.brand-mark[data-animation="peek"] .brand-window img {
+  animation: brand-peek 1.6s ease-in-out;
+}
+.brand-mark[data-animation="wobble"] .brand-window img {
+  animation: brand-wobble 1.2s ease-in-out;
+}
+.brand-mark[data-animation="hop"] .brand-window img {
+  animation: brand-hop 0.9s ease-out;
+}
+.brand-mark[data-animation="sidestep"] .brand-window img {
+  animation: brand-sidestep 1.8s ease-in-out;
+}
+.brand-mark[data-animation="spin"] .brand-window img {
+  /* Turns about the window's center rather than the minion's feet. */
+  transform-origin: 25.5px 18.5px;
+  animation: brand-spin 1s ease-in-out;
+}
+.brand-mark[data-animation="flip"] .brand-window img {
+  /* Turns about the window's vertical center line. */
+  transform-origin: 25.5px 18.5px;
+  animation: brand-flip 2.2s ease-in-out;
+}
+@keyframes brand-peek {
+  25%,
+  55% {
+    transform: translateY(20px);
+  }
+  80% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes brand-wobble {
+  20% {
+    transform: rotate(-10deg);
+  }
+  45% {
+    transform: rotate(8deg);
+  }
+  70% {
+    transform: rotate(-4deg);
+  }
+}
+@keyframes brand-hop {
+  20%,
+  60% {
+    transform: translateY(-3px);
+  }
+  40%,
+  80% {
+    transform: translateY(0);
+  }
+}
+/* Walks out the right side, then reappears from the left. */
+@keyframes brand-sidestep {
+  40% {
+    transform: translateX(24px);
+  }
+  40.01% {
+    transform: translateX(-24px);
+  }
+}
+/* Turns around, holds facing away (mirrored), then turns back. */
+@keyframes brand-flip {
+  35%,
+  65% {
+    transform: rotateY(180deg);
+  }
+  to {
+    transform: rotateY(360deg);
+  }
+}
+@keyframes brand-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The puzzle: the window splits into 3×3 tiles, the bottom-right one drops out,
+   four tiles slide into the gap one after another, then slide back. The moving
+   copy runs a do-nothing clock of the same length so animationend still ends it. */
+.brand-puzzle {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #b0b0b0, #8a8a8a);
+  --tile-w: calc(22px / 3);
+  --tile-h: calc(19px / 3);
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle {
+  display: block;
+}
+.brand-mark[data-animation="puzzle"] .brand-window img {
+  animation: brand-puzzle-clock 4s linear;
+}
+.brand-puzzle span {
+  --col: 0;
+  --row: 0;
+  position: absolute;
+  left: calc(var(--col) * var(--tile-w));
+  top: calc(var(--row) * var(--tile-h));
+  width: var(--tile-w);
+  height: var(--tile-h);
+  background: url("/images/minion-user.png") no-repeat;
+  background-size: 52px auto;
+  background-position: calc(-14.5px - var(--col) * var(--tile-w))
+    calc(-9px - var(--row) * var(--tile-h));
+}
+.brand-puzzle span:nth-child(3n + 2) {
+  --col: 1;
+}
+.brand-puzzle span:nth-child(3n) {
+  --col: 2;
+}
+.brand-puzzle span:nth-child(n + 4) {
+  --row: 1;
+}
+.brand-puzzle span:nth-child(n + 7) {
+  --row: 2;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span {
+  animation: brand-puzzle-grid 4s ease-in-out;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span:nth-child(6) {
+  animation:
+    brand-puzzle-grid 4s ease-in-out,
+    brand-puzzle-6 4s ease-in-out;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span:nth-child(5) {
+  animation:
+    brand-puzzle-grid 4s ease-in-out,
+    brand-puzzle-5 4s ease-in-out;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span:nth-child(2) {
+  animation:
+    brand-puzzle-grid 4s ease-in-out,
+    brand-puzzle-2 4s ease-in-out;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span:nth-child(1) {
+  animation:
+    brand-puzzle-grid 4s ease-in-out,
+    brand-puzzle-1 4s ease-in-out;
+}
+.brand-mark[data-animation="puzzle"] .brand-puzzle span:nth-child(9) {
+  animation: brand-puzzle-gap 4s ease-in-out;
+}
+@keyframes brand-puzzle-clock {
+  to {
+    opacity: 1;
+  }
+}
+/* Tile edges show while the puzzle is scrambled. */
+@keyframes brand-puzzle-grid {
+  8%,
+  88% {
+    box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.45);
+  }
+}
+@keyframes brand-puzzle-gap {
+  8%,
+  88% {
+    opacity: 0;
+  }
+}
+/* Each tile slides into the gap, then back in reverse order. */
+@keyframes brand-puzzle-6 {
+  8%,
+  84%,
+  to {
+    transform: none;
+  }
+  16%,
+  76% {
+    transform: translateY(var(--tile-h));
+  }
+}
+@keyframes brand-puzzle-5 {
+  0%,
+  16%,
+  76%,
+  to {
+    transform: none;
+  }
+  24%,
+  68% {
+    transform: translateX(var(--tile-w));
+  }
+}
+@keyframes brand-puzzle-2 {
+  0%,
+  24%,
+  68%,
+  to {
+    transform: none;
+  }
+  32%,
+  60% {
+    transform: translateY(var(--tile-h));
+  }
+}
+@keyframes brand-puzzle-1 {
+  0%,
+  32%,
+  60%,
+  to {
+    transform: none;
+  }
+  40%,
+  52% {
+    transform: translateX(var(--tile-w));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-window img,
+  .brand-puzzle span {
+    animation: none !important;
+  }
+}
+
+.sidebar-label {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: #4b6789;
+  margin: 45px 12px 13px;
+}
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  padding: 12px 8px;
+}
+.sidebar nav button {
+  background: none;
+  color: #264f80;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  padding: 7px 10px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 500;
+  min-height: 38px;
+  flex-shrink: 0;
+}
+.sidebar nav button > span[aria-hidden] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  flex-shrink: 0;
+  font-size: 16px;
+}
+.sidebar nav button > span[aria-hidden] > .link-icon {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+/* The Sessions menu sits over the Sessions item's icon slot. No transform
+   here: it would trap the fixed menu below inside this item. */
+.sidebar-nav-sessions {
+  position: relative;
+  display: grid;
+}
+.app-shell .sidebar-nav-sessions > details.terminal-history {
+  position: absolute;
+  top: calc(50% - 10px);
+  left: 10px;
+}
+.app-shell .sidebar-nav-sessions .terminal-history > summary {
+  color: inherit;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+/* Hovering the Sessions item nudges its menu button, showing it is a separate
+   control; hovering the button itself lifts it further. */
+.app-shell .sidebar-nav-sessions .terminal-history > summary {
+  transition:
+    background 0.15s,
+    box-shadow 0.15s,
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.app-shell .sidebar-nav-sessions:hover .terminal-history > summary {
+  background: #fff;
+  box-shadow: 0 0 0 1px #9fc2ea;
+  animation: sessions-menu-nudge 0.6s ease-in-out;
+}
+.app-shell .sidebar-nav-sessions .terminal-history > summary:hover,
+.app-shell .sidebar-nav-sessions .terminal-history[open] > summary {
+  background: #fff;
+  box-shadow: 0 0 0 1px #4b7fbf;
+  transform: scale(1.2);
+}
+@keyframes sessions-menu-nudge {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  70% {
+    transform: scale(0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .sidebar-nav-sessions .terminal-history > summary {
+    transition: none;
+    animation: none !important;
+  }
+}
+/* While the menu is open the sidebar, and so the menu, sits above the page. */
+.sidebar:has(.terminal-history-beside[open]) {
+  z-index: 1000;
+}
+/* Fixed beside the sidebar, the height of the window less a margin; it
+   scrolls on its own. */
+.terminal-history-beside > .terminal-history-menu {
+  position: fixed;
+  top: 12px;
+  margin: 0;
+  width: min(40rem, calc(100vw - 80px));
+  height: calc(100dvh - 24px);
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: start;
+}
+/* The current session is styled like the recent sessions listed below it. */
+.sidebar nav #nav-session {
+  margin-left: 24px;
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.sidebar-session-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Fixed beside the sidebar: session name, directory name, then full path. */
+/* Hover card for sidebar sessions: the session's name, then its header's
+   directory, ticket, branch and PR links. */
+.sidebar-session-card {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  gap: 6px;
+  max-width: calc(100vw - 260px);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  padding: 10px 14px;
+  border: 1px solid #d7e2ee;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f2937;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.18);
+  cursor: pointer;
+  transition: border-color 120ms ease;
+  animation: sidebar-session-card-in 120ms ease;
+}
+/* Clicking the card opens its session. */
+.sidebar-session-card:hover {
+  border-color: #8fb3db;
+}
+/* Bridges the gap to the sidebar item, so the pointer can reach the card. */
+.sidebar-session-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -12px;
+  width: 12px;
+}
+/* The terminal preview under the card's links, styled like other previews. */
+.sidebar-session-card-preview {
+  margin-top: 4px;
+  max-width: 100%;
+  border: 1px solid #294e79;
+  border-radius: 8px;
+  background: #0f1b2b;
+  color: #dce9f8;
+  overflow: hidden;
+  animation: sidebar-session-card-in 150ms ease;
+}
+.app-shell .sidebar-session-card-preview pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  padding: 10px 12px;
+  line-height: 1.35;
+  white-space: pre;
+  overflow: hidden;
+}
+.sidebar-session-card-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+/* The reservation's comment, under the header links. */
+.sidebar-session-card-comment {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The session's name, with its stop button at the far end. */
+.sidebar-session-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* Stops a sidebar session after asking; muted until hovered. */
+.app-shell button.session-stop-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted, #5b6b7f);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.app-shell button.session-stop-button:hover,
+.app-shell button.session-stop-button:focus-visible {
+  background: #fde8e8;
+  color: #b91c1c;
+}
+/* A failed stop, reported at the bottom of the window. */
+.session-stop-error {
+  position: fixed;
+  z-index: 1200;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid #f3c2c2;
+  border-radius: 8px;
+  background: #fff5f5;
+  color: #b91c1c;
+  font-size: 13px;
+  box-shadow: 0 8px 24px rgb(15 23 42 / 0.18);
+}
+@keyframes sidebar-session-card-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-session-card {
+    animation: none;
+  }
+}
+/* Recent sessions: compact name-only links under the current session. */
+/* Fills the space down to Settings; items that don't fit are hidden. */
+.sidebar-recent-sessions {
+  list-style: none;
+  margin: 0 0 0 24px;
+  padding: 0;
+  display: grid;
+  /* A long name ends in an ellipsis instead of widening every row past the
+     sidebar, where hover cards would start farther right. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1px;
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar-recent-sessions > li[data-overflow] {
+  visibility: hidden;
+}
+.sidebar nav .sidebar-recent-sessions button {
+  width: 100%;
+  min-height: 0;
+  padding: 3px 10px;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+  transition: background 0.15s;
+}
+.sidebar nav button[aria-current] {
+  background: #b9d5f5;
+  color: #234d7a;
+}
+.sidebar nav button:hover {
+  background: #c9e0fa;
+}
+.nav-count {
+  margin-left: auto;
+  border-radius: 5px;
+  background: #a5c7ed;
+  padding: 0 7px;
+  font-size: 11px;
+}
+.sidebar-bottom {
+  margin-top: auto;
+  font-size: 12px;
+  color: #53705e;
+}
+.sidebar-bottom p {
+  color: #8b958c;
+  font-size: 11px;
+  line-height: 1.7;
+  margin-top: 12px;
+}
+.app-shell main {
+  flex: 1;
+  min-width: 0;
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 70px;
+  border-bottom: 1px solid #294e79;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* Both edges line up with the panels below (.content-inset). */
+  padding: 0 24px;
+  font-size: 12px;
+  background: #345f8e;
+  color: #fff;
+}
+.topbar .sync-indicator,
+.topbar .muted {
+  color: #dce9f8;
+}
+.topbar .user-account-menu > summary {
+  background: #d9ebff;
+  border-color: #bfd5ef;
+  color: #25466b;
+}
+.crumb {
+  padding: 0 15px;
+  color: #b1b9af;
+}
+.sync-indicator {
+  color: #4b6789;
+  font-size: 11px;
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b9c1b8;
+  margin-right: 8px;
+  vertical-align: top;
+}
+.dot.green {
+  background: #489d71;
+}
+.content {
+  margin: 0;
+  padding: 0;
+}
+.content-inset {
+  padding: 24px;
+}
+.content-inset > .panel + .panel {
+  margin-top: 24px;
+}
+.app-shell h1 {
+  font-size: 34px;
+  letter-spacing: -1.2px;
+  line-height: 1.2;
+  font-weight: 620;
+  margin: 8px 0 12px;
+}
+.app-shell h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+.app-shell h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 3px 0;
+}
+.eyebrow {
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 1.5px;
+  color: #7f8c7d;
+}
+.muted {
+  color: #4b6789;
+}
+.app-shell p {
+  margin: 8px 0 16px;
+}
+.app-shell button,
+dialog button {
+  border: 1px solid #245fa5;
+  background: #245fa5;
+  color: white;
+  border-radius: 6px;
+  padding: 9px 15px;
+  font-size: 12px;
+  font-weight: 550;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+  white-space: normal;
+}
+.app-shell button:hover,
+dialog button:hover {
+  background: #194c87;
+  box-shadow: 0 2px 5px #193d2b15;
+}
+.app-shell button.secondary,
+dialog button.secondary {
+  border-color: #c4d9f1;
+  color: #264f80;
+  background: #fff;
+}
+.app-shell button.secondary:hover,
+dialog button.secondary:hover {
+  background: #d9eaff;
+}
+.app-shell button.quiet,
+dialog button.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: #264f80;
+  box-shadow: none;
+}
+.app-shell button.quiet:hover,
+dialog button.quiet:hover {
+  background: #d9eaff;
+}
+.app-shell button.small,
+dialog button.small {
+  font-size: 10px;
+  padding: 3px 6px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.stats > div {
+  border: 1px solid #c4d9f1;
+  background: #fff;
+  border-radius: 9px;
+  padding: 20px 24px;
+}
+.stats small {
+  font-size: 9px;
+  color: #8a9486;
+  letter-spacing: 1.2px;
+  font-weight: 600;
+}
+.stats strong {
+  font-size: 30px;
+  font-weight: 550;
+  display: block;
+  margin-top: 10px;
+  line-height: 1;
+}
+.stats strong span {
+  font-size: 15px;
+  color: #a1aa9a;
+}
+.panel {
+  border: 1px solid #c4d9f1;
+  border-radius: 9px;
+  background: #fff;
+  overflow: hidden;
+}
+.toolbar {
+  padding: 20px 24px;
+  display: flex;
+  /* Titles sit at the top, however tall the filters beside them wrap. */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid #c4d9f1;
+}
+.toolbar .root-directories-description {
+  margin: 0;
+}
+.ticket-search-panel {
+  position: relative;
+  z-index: 5;
+  overflow: visible;
+  padding: 16px 24px;
+  margin-bottom: 24px;
+}
+.ticket-search-results {
+  border-top: 1px solid #c4d9f1;
+  margin-top: 20px;
+  padding-block: 16px;
+}
+.ticket-search-result {
+  padding-block: 8px;
+}
+.ticket-search-result-content {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ticket-search-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.ticket-search-result-meta > div {
+  display: flex;
+  gap: 6px;
+}
+.ticket-search-result-meta dt {
+  color: #697565;
+}
+.ticket-search-result-meta dd {
+  margin: 0;
+}
+.toolbar h2 {
+  margin: 0;
+}
+.toolbar h2 span {
+  font-size: 12px;
+  margin-left: 8px;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+.app-shell input,
+.app-shell select,
+dialog input,
+dialog select,
+dialog textarea {
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #fff;
+  color: #264f80;
+  padding: 9px 12px;
+  font-size: 12px;
+  max-width: 100%;
+}
+.filters input {
+  width: 240px;
+}
+.toolbar-start {
+  justify-content: flex-start;
+}
+.toolbar-start h2 {
+  flex-shrink: 0;
+}
+.toolbar-start .filters {
+  justify-content: flex-start;
+}
+.table-scroll {
+  overflow: auto;
+}
+.app-shell .table-scroll thead {
+  position: sticky;
+  top: var(--table-header-offset, 0px);
+  z-index: 3;
+}
+/* The horizontal scroll container cannot stick to the page viewport.
+   TableScroll supplies the offset below the topbar while the page scrolls. */
+.app-shell #tickets-table thead {
+  position: relative;
+  top: 0;
+  transform: translateY(var(--table-header-offset, 0px));
+}
+.app-shell table {
+  border-collapse: collapse;
+  text-align: left;
+  width: 100%;
+}
+.app-shell th {
+  font-size: 10px;
+  font-weight: 550;
+  color: #4b6789;
+  padding: 12px 24px;
+  background: #eaf3ff;
+  border-bottom: 1px solid #c4d9f1;
+}
+.app-shell .table-reset-sorting-row th {
+  padding-block: 8px 0;
+  border-bottom: 0;
+}
+.app-shell .table-reset-sorting-row small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.app-shell .table-reset-sorting-row button + small {
+  margin-left: 12px;
+}
+/* Halves the gap down to the column names: 3px button + 12px heading padding. */
+.app-shell .table-reset-sorting-row + tr th {
+  padding-top: 4.5px;
+}
+.app-shell td {
+  padding: 22px 24px;
+  border-bottom: 1px solid #c4d9f1;
+  font-size: 12px;
+  vertical-align: top;
+  min-width: 130px;
+}
+.app-shell tr:last-child td {
+  border-bottom: 0;
+}
+.app-shell td:first-child {
+  width: 35%;
+}
+.app-shell td:last-child {
+  max-width: 290px;
+}
+.app-shell tbody tr:hover {
+  background: #fcfdfb;
+}
+.app-shell button.ticket-link {
+  background: none;
+  border: 0;
+  color: #264f80;
+  text-align: left;
+  padding: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  line-height: 1.5;
+}
+.ticket-link:hover strong {
+  text-decoration: underline;
+}
+.external-link-label {
+  color: #788b71;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.4px;
+}
+
+.workspace-context-links {
+  font-size: 13px;
+}
+
+.agent-heading .workspace-context-links .external-link-label,
+#development-table .workspace-context-links .external-link-label {
+  font-size: inherit;
+  line-height: 1.5;
+}
+#development-table .external-link-label {
+  color: #203751;
+  font-size: 13px;
+  font-weight: 700;
+}
+#development-table button.ticket-link {
+  font-weight: 400;
+}
+/* Ticket IDs keep the standard link label look used in other tables. */
+#development-table .reserved-ticket-cell .external-link-label {
+  color: #788b71;
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.4px;
+}
+.ticket-link strong {
+  font-weight: 550;
+  font-size: 13px;
+}
+/* Badges are labels, not controls: borderless pills, unlike the outlined
+   buttons. */
+.app-shell .badge {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: #eaf3ff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 600;
+  font-size: 10px;
+  white-space: nowrap;
+  color: #4b6789;
+  width: auto;
+  height: auto;
+}
+.app-shell .badge-green {
+  background: #eff7ee;
+  border-color: #d5e6d2;
+  color: #4c7c45;
+}
+.app-shell .badge-amber {
+  background: #fff7e6;
+  border-color: #f5d9a8;
+  color: #92560e;
+}
+.app-shell .badge-red {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+.unreserved-ticket-notice {
+  margin-bottom: 8px;
+}
+.app-shell .badge-blue {
+  background: #eef3f6;
+  border-color: #dce6ec;
+  color: #547180;
+}
+.app-shell small {
+  display: block;
+  font-size: 10px;
+  color: #4b6789;
+  margin-top: 5px;
+}
+.stack-tight {
+  display: grid;
+  gap: 7px;
+}
+.empty {
+  text-align: center;
+  padding: 65px 28px;
+}
+.empty h3 {
+  font-size: 20px;
+}
+.empty p {
+  color: #8a9684;
+  max-width: 460px;
+  margin: 12px auto 24px;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  border: 1px solid #dce6d6;
+  border-radius: 14px;
+  width: 55px;
+  height: 55px;
+  font-size: 28px;
+  color: #698361;
+  background: #f5f8f1;
+  margin: 0 auto 20px;
+}
+.footnote {
+  font-size: 11px;
+  color: #98a08f;
+  margin-top: 18px !important;
+}
+.section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+}
+.work-card {
+  background: white;
+  border: 1px solid #dfe5da;
+  border-radius: 9px;
+  padding: 26px;
+  margin-bottom: 20px;
+}
+.recommendation {
+  display: flex;
+  gap: 13px;
+  background: #f3f7ef;
+  border: 1px solid #e2eadb;
+  padding: 16px;
+  border-radius: 7px;
+  margin: 22px 0;
+  color: #526d45;
+  font-size: 13px;
+}
+.recommendation-icon {
+  font-size: 20px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 22px 0;
+}
+.facts dt {
+  font-size: 10px;
+  color: #8d9882;
+  margin-bottom: 4px;
+}
+.facts dd {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.app-shell code {
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.manual-actions {
+  border-top: 1px solid #e7ece2;
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.manual-actions .actions {
+  margin-top: 12px;
+}
+.app-shell details {
+  border-top: 1px solid #e8ece4;
+  margin-top: 20px;
+  padding-top: 14px;
+}
+.app-shell summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #718368;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+}
+.timeline li {
+  border-left: 2px solid #e0e8d9;
+  padding: 0 0 18px 18px;
+  font-size: 12px;
+}
+.timeline strong {
+  text-transform: capitalize;
+}
+.app-shell pre,
+dialog pre {
+  font-size: 11px;
+  background: #eaf3ff;
+  border-radius: 6px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+}
+.review-round {
+  padding: 15px 0;
+  border-bottom: 1px solid #e5eadf;
+}
+.review-round > .muted {
+  margin-left: 15px;
+  font-size: 11px;
+}
+.directory-panel .table-scroll {
+  container-type: inline-size;
+}
+.app-shell td.directory-detail-cell {
+  padding: 0;
+  max-width: none;
+}
+.app-shell table .directory-actions-cell {
+  width: 1%;
+  min-width: 0;
+  max-width: 240px;
+}
+.app-shell table .directory-actions {
+  width: 192px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.app-shell table .directory-actions > button,
+.app-shell table .directory-actions > select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+.directory-detail {
+  position: sticky;
+  left: 0;
+  width: 100cqw;
+  max-width: 100cqw;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.root-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #e7ece1;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+.integration-card {
+  padding: 26px;
+}
+.integration-card p {
+  color: #7f8d74;
+  font-size: 13px;
+  line-height: 1.7;
+  margin-top: 22px;
+}
+.integration-card .actions {
+  margin-top: 25px;
+}
+.settings-note {
+  margin-top: 25px;
+  padding: 26px;
+}
+.settings-note p {
+  font-size: 13px;
+  max-width: 800px;
+}
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  background: #fff8e7;
+  border: 1px solid #efe0b6;
+  padding: 12px 18px;
+  border-radius: 7px;
+  margin-bottom: 25px;
+  color: #7c6b36;
+  font-size: 12px;
+}
+.error {
+  color: #a34936 !important;
+  font-size: 12px;
+  white-space: pre-line;
+}
+.app-shell form {
+  margin: 0;
+}
+dialog {
+  margin: auto;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 1px solid #d8e1d2;
+  border-radius: 12px;
+  padding: 28px;
+  max-width: min(620px, calc(100vw - 40px));
+  width: 620px;
+  box-shadow: 0 25px 80px #182c2740;
+  color: #344632;
+  background: white;
+}
+dialog::backdrop {
+  background: #1c2b2755;
+  backdrop-filter: blur(3px);
+}
+.dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+}
+.dialog-heading h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+dialog p {
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+}
+dialog textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.dialog-warning {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 10px 14px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-weight: 500;
+}
+.dialog-warning svg {
+  flex: none;
+}
+.dialog-radios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+}
+dialog .dialog-radios label {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-top: 0;
+  padding: 8px 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+dialog .dialog-radios label:hover {
+  background: #f5f9fe;
+}
+dialog .dialog-radios label:has(input:checked) {
+  border-color: #264f80;
+  background: #f0f6fd;
+}
+dialog .dialog-radios input {
+  margin: 0;
+  padding: 0;
+  accent-color: #264f80;
+  /* The page is light even when the OS prefers dark controls. */
+  color-scheme: light;
+}
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 25px;
+}
+@media (max-width: 1100px) {
+  .sidebar {
+    width: 190px;
+  }
+  .stats {
+    gap: 10px;
+  }
+  .stats > div {
+    padding: 18px;
+  }
+  .filters input {
+    width: 180px;
+  }
+  .app-shell td,
+  .app-shell th {
+    padding: 16px;
+  }
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .app-shell {
+    flex-direction: column;
+  }
+  .sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+    /* The brand bar spans the full width from the top edge. */
+    padding: 0 0 15px;
+    border-right: 0;
+    border-bottom: 1px solid #dfe5d9;
+  }
+  .brand {
+    min-height: auto;
+    padding: 6px 20px;
+    border-bottom: 0;
+  }
+  .sidebar-label,
+  .sidebar-bottom {
+    display: none;
+  }
+  .sidebar nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex: none;
+    padding: 0 20px;
+    margin-top: 15px;
+  }
+  .sidebar nav #nav-session {
+    margin-left: 0;
+    padding: 8px;
+    font-size: 12px;
+  }
+  .sidebar-recent-sessions {
+    display: none;
+  }
+  .app-shell .sidebar-nav-sessions > details.terminal-history {
+    left: 8px;
+  }
+  .sidebar nav button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .nav-count {
+    display: none;
+  }
+  .topbar {
+    height: 48px;
+    padding: 0 24px;
+  }
+  .app-shell h1 {
+    font-size: 29px;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px;
+  }
+  .filters {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .filters input {
+    flex: 1;
+  }
+  .facts {
+    grid-template-columns: 1fr;
+  }
+  .work-card {
+    padding: 20px;
+  }
+  .sync-indicator {
+    font-size: 10px;
+  }
+  .root-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .root-row code {
+    overflow-wrap: anywhere;
+  }
+}
+
+.directory-parent-name {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 0.5rem;
+}
+
+.app-shell td.reservation-comment-cell {
+  min-width: 220px;
+  max-width: 320px;
+}
+.reservation-comment {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reservation-work-item-choices {
+  display: grid;
+  gap: 12px;
+  margin-block: 20px;
+  padding: 16px;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+}
+.reservation-work-item-option {
+  padding: 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #eaf3ff;
+}
+.reservation-work-item-option label,
+label.reservation-work-item-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.reservation-work-item-option input[type="radio"] {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 2px solid #758575;
+  border-radius: 50%;
+  background: #fff;
+}
+.reservation-work-item-option input[type="radio"]:checked {
+  border: 6px solid #12765e;
+}
+.reservation-work-item-option:has(input:checked) {
+  border-color: #12765e;
+  background: #e4f3ed;
+  box-shadow: inset 0 0 0 1px #12765e;
+}
+.reservation-work-item-option:has(input:disabled) {
+  opacity: 0.6;
+}
+.work-item-selected {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #075540;
+}
+.pr-link-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pr-copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+}
+.pr-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.reservation-work-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 8px;
+}
+
+.app-shell td.review-check-cell {
+  min-width: 175px;
+  max-width: 240px;
+}
+.review-check [hidden] {
+  display: none;
+}
+.review-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+.review-indicator-clear {
+  color: #287245;
+}
+.review-indicator-attention {
+  color: #9a620d;
+}
+.review-indicator-unknown {
+  color: #7d8578;
+}
+.review-check-report {
+  max-height: 260px;
+  overflow: auto;
+}
+.app-shell td.reserved-ticket-cell {
+  min-width: 220px;
+}
+/* Row actions share the small outlined button style and keep their own
+   width inside stacked cells. */
+.app-shell
+  :is(
+    .reserved-ticket-cell,
+    .reservation-comment-cell,
+    .review-check-cell,
+    .directory-identity-cell,
+    .work-item-ticket
+  )
+  button.secondary.small {
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.app-shell td.pr-approval-cell {
+  min-width: 190px;
+  max-width: 250px;
+}
+/* The PR number column fits its link instead of the generic 35% first column. */
+.app-shell #pull-requests-table td:first-child {
+  width: 1%;
+  min-width: 0;
+  white-space: nowrap;
+}
+/* Long PR titles wrap instead of widening the table. */
+.app-shell td.pull-request-title-cell {
+  min-width: 220px;
+  max-width: 360px;
+  overflow-wrap: anywhere;
+}
+.review-indicator-blocked {
+  color: #a34936;
+}
+
+/* Persistent action panel */
+html:has(.agent-overlay) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.agent-overlay {
+  --overlay-padding: 8px;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #10202d99;
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--overlay-padding);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.agent-dialog {
+  --dialog-padding: 24px;
+  width: min(720px, 100%);
+  max-height: 94vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface, #fff);
+  color: var(--text, #172c36);
+  border: 1px solid #cbd5e1;
+  border-radius: 18px;
+  padding: var(--dialog-padding);
+  box-shadow: 0 24px 100px #10202d55;
+  outline: none;
+}
+.agent-dialog-wide {
+  width: min(1280px, 100%);
+}
+.agent-heading,
+.agent-footer,
+.agent-terminal-toolbar,
+.agent-run-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.agent-heading {
+  position: sticky;
+  top: calc(-1 * var(--dialog-padding, 24px));
+  z-index: 10;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: calc(-1 * var(--dialog-padding, 24px))
+    calc(-1 * var(--dialog-padding, 24px)) 16px;
+  padding: var(--dialog-padding, 24px);
+  background: var(--surface, #fff);
+}
+.agent-heading > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-heading > button {
+  flex-shrink: 0;
+}
+.agent-heading-actions {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-self: start;
+  justify-self: end;
+  gap: 8px;
+}
+.agent-heading-actions > .terminal-fullscreen-button {
+  grid-column: 1;
+  grid-row: 1;
+}
+.agent-heading-actions > button:last-child {
+  grid-column: 2;
+  grid-row: 1;
+}
+.agent-heading > .agent-heading-actions {
+  grid-column: 3;
+  grid-row: 1;
+}
+.agent-heading > .agent-directory-path {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+}
+@media (max-width: 800px) {
+  .agent-heading > .agent-heading-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+.agent-dialog-launch .agent-heading > .agent-heading-actions {
+  grid-column: 2;
+}
+.rename-terminal-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: min(20rem, 80vw);
+  padding: 0.75rem;
+  border: 1px solid var(--border, #dce3e8);
+  border-radius: 0.5rem;
+  background: var(--surface, white);
+  box-shadow: 0 12px 35px #0002;
+}
+.terminal-rename-control {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+.terminal-rename-control .rename-terminal-menu {
+  right: auto;
+  left: 0;
+}
+.app-shell .terminal-rename-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.terminal-fullscreen-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.terminal-view-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+/* The session view's Session, Settings and Help tabs are spaced apart. */
+.terminal-view-tabs.session-view-tabs {
+  gap: 10px;
+}
+.app-shell .terminal-view-tabs button {
+  background: #eaf3ff;
+  border-color: #c4d9f1;
+  color: #264f80;
+}
+/* The Search tab leads with the ticket glyph, in the tab's text color. */
+.app-shell #tickets-search-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-shell #tickets-search-tab .link-icon {
+  color: inherit;
+}
+.app-shell .terminal-view-tabs button[aria-selected="true"] {
+  background: #245fa5;
+  border-color: #245fa5;
+  color: #fff;
+}
+.agent-tab-panel[hidden] {
+  display: none;
+}
+.agent-overlay.agent-overlay-fullscreen {
+  padding: 0;
+}
+/* The Session view fills the content area, beside the sidebar and below the
+   app header, like the other sections. */
+.agent-overlay.session-view {
+  --overlay-padding: 0px;
+  top: var(--topbar-height, 70px);
+  left: 238px;
+  /* Under the app header (20), so its menus open over the view. */
+  z-index: 19;
+  /* .app-shell's 100vh minimum would push it past the bottom of the screen. */
+  min-height: 0;
+  background: #fffdf2;
+  backdrop-filter: none;
+  align-items: stretch;
+}
+.session-view .agent-dialog.agent-dialog-terminal {
+  width: 100%;
+  height: calc(100dvh - var(--topbar-height, 70px));
+  max-height: calc(100dvh - var(--topbar-height, 70px));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+@media (max-width: 1100px) {
+  .agent-overlay.session-view {
+    left: 190px;
+  }
+}
+@media (max-width: 760px) {
+  .agent-overlay.session-view {
+    left: 0;
+  }
+}
+.agent-dialog.agent-dialog-terminal {
+  --surface: #fffdf2;
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 2 * var(--overlay-padding));
+  max-height: calc(100dvh - 2 * var(--overlay-padding));
+  overflow: hidden;
+}
+.agent-dialog-terminal > .agent-heading {
+  position: static;
+  margin-bottom: 4px;
+  padding-top: 8px;
+  padding-bottom: 4px;
+  gap: 8px;
+}
+.agent-dialog-terminal .agent-heading h2 {
+  margin: 0;
+}
+.agent-dialog-terminal .agent-heading .stack-tight {
+  gap: 2px;
+}
+.agent-dialog-terminal .agent-heading .agent-directory-path {
+  margin-top: 0;
+}
+.agent-dialog.agent-dialog-fullscreen {
+  --dialog-padding: 0px;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: 0;
+}
+.agent-dialog-fullscreen > .agent-heading {
+  margin: 0;
+  padding: 8px 12px;
+  align-items: center;
+}
+.agent-dialog-fullscreen > .terminal-view-tabs,
+.agent-dialog-fullscreen > .workspace-terminal-tabs,
+.agent-dialog-fullscreen .agent-heading .agent-directory-path {
+  display: none;
+}
+.agent-dialog-terminal > .agent-heading,
+.agent-dialog-terminal > .terminal-view-tabs,
+.agent-dialog-terminal > .workspace-terminal-tabs,
+.agent-dialog-terminal > .agent-session-actions {
+  flex-shrink: 0;
+}
+.agent-dialog-terminal .agent-tab-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.agent-dialog-terminal .terminal-appearance {
+  flex-shrink: 0;
+}
+.agent-dialog-terminal .agent-terminal-section {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: 0;
+}
+.agent-dialog-fullscreen .agent-terminal-section {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+}
+.agent-dialog-terminal .agent-terminal-toolbar {
+  flex-shrink: 0;
+}
+.agent-dialog-terminal .agent-terminal {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.agent-heading h2 {
+  margin: 4px 0 0;
+}
+.agent-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.agent-form textarea[id^="release-instruction-"],
+.agent-form textarea[id^="release-notes-tickets-"] {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: var(--text, #172c36);
+  font-weight: 400;
+  line-height: 1.6;
+  resize: vertical;
+}
+.agent-form textarea[id^="release-instruction-"]:focus-visible,
+.agent-form textarea[id^="release-notes-tickets-"]:focus-visible {
+  outline: 2px solid #48836a;
+  outline-offset: 2px;
+}
+.agent-form fieldset {
+  border: 1px solid #dce3e8;
+  padding: 14px;
+  border-radius: 10px;
+}
+.agent-form legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.skill-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.skill-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+}
+.skill-choice:hover {
+  background: #d9eaff;
+}
+.skill-choice input {
+  width: 16px;
+  height: 16px;
+  accent-color: #245fa5;
+}
+.skill-choice small,
+.agent-footer small {
+  display: block;
+  color: #61717d;
+}
+.agent-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-weight: 600;
+}
+.agent-form > label small {
+  font-weight: 400;
+  color: #61717d;
+}
+/* A text-like skill field: label and Clear button above the control. */
+.skill-field-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skill-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.skill-field-label label {
+  font-weight: 600;
+}
+.skill-field-label label small {
+  font-weight: 400;
+  color: #61717d;
+}
+/* Radio and checkbox groups: Clear sits level with the legend's name.
+   The fieldset places it from the legend's bottom, and an optional field's
+   legend is two lines (its name, then "Optional"), so it moves up to the name. */
+.skill-field-group {
+  position: relative;
+}
+.skill-field-group > .clear-field {
+  position: absolute;
+  top: -39px;
+  right: 12px;
+  padding: 0 6px;
+  background: var(--surface, #fff);
+}
+.app-shell button.clear-field {
+  flex: none;
+  min-height: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: transparent;
+  color: #264f80;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+.app-shell button.clear-field:hover {
+  color: #173a63;
+  background: #d9eaff;
+}
+.app-shell button.clear-field:focus-visible {
+  outline: 2px solid #245fa5;
+  outline-offset: 1px;
+}
+/* Controls inherit their label's font, but what users type stays regular. */
+.agent-form label :is(input, select, textarea) {
+  font-weight: 400;
+}
+.agent-footer {
+  border-top: 1px solid #dce3e8;
+  margin-top: 16px;
+  padding-top: 16px;
+  justify-content: flex-end;
+}
+.agent-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.agent-run-meta {
+  justify-content: flex-start;
+  font-size: 13px;
+}
+.agent-terminal-section {
+  margin-top: 14px;
+  border: 1px solid #344154;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #111827;
+}
+.agent-terminal-toolbar {
+  background: #1f2937;
+  color: #cbd5e1;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.agent-terminal-toolbar button {
+  padding: 6px 12px;
+}
+.agent-terminal-toolbar .terminal-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+}
+.agent-terminal-toolbar .terminal-icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+.agent-terminal-toolbar .terminal-icon-button[aria-pressed="true"],
+.agent-terminal-toolbar .terminal-icon-button[aria-expanded="true"],
+.agent-terminal-toolbar .terminal-select-mode[aria-pressed="true"] {
+  background: #164e63;
+  border-color: #67e8f9;
+  color: #ecfeff;
+}
+.terminal-appearance {
+  display: grid;
+  gap: 24px;
+  width: min(760px, calc(100% - 32px));
+  margin: 24px auto 0;
+  padding: 28px;
+  border: 1px solid #dce3e8;
+  border-radius: 14px;
+  background: #fff;
+  color: #203751;
+  box-shadow: 0 2px 8px #20375105;
+}
+.terminal-settings-heading h3,
+.terminal-session-settings h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.terminal-appearance p,
+.terminal-session-settings p {
+  margin: 6px 0 0;
+  color: #61717d;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.terminal-appearance-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  align-items: start;
+  gap: 24px;
+}
+.terminal-appearance-form label {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.terminal-appearance-form input,
+.terminal-appearance-form select {
+  width: 100%;
+  min-height: 42px;
+  background: #fff;
+  color: #264f80;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.terminal-appearance-form small {
+  color: #61717d;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.terminal-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+  border-top: 1px solid #e6ebef;
+  padding-top: 20px;
+}
+.terminal-session-settings {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(760px, calc(100% - 32px));
+  margin: 20px auto 28px;
+  padding: 24px 28px;
+  border: 1px solid #dce3e8;
+  border-radius: 14px;
+  background: #fff;
+}
+.terminal-session-settings h3 {
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .terminal-appearance,
+  .terminal-session-settings {
+    padding: 20px;
+  }
+  .terminal-appearance-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+.agent-terminal {
+  box-sizing: content-box;
+  height: min(58vh, 650px);
+  min-height: 280px;
+  padding: 12px;
+}
+.agent-error {
+  border-radius: 8px;
+  background: #fff1f1;
+  color: #922e35;
+  padding: 10px 14px;
+}
+@media (max-width: 650px) {
+  .agent-overlay {
+    --overlay-padding: 8px;
+  }
+  .agent-dialog {
+    --dialog-padding: 16px;
+  }
+  .skill-choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+.model-subtabs {
+  margin: 16px 0 12px;
+}
+.agent-profile-select {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 420px;
+  font-weight: 600;
+}
+.agent-profile {
+  margin-top: 16px;
+  border-top: 1px solid #dce3e8;
+  padding-top: 16px;
+}
+.agent-profile-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 12px;
+}
+.agent-profile-fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+.agent-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.agent-terminal-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.agent-terminal-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  text-align: right;
+}
+.terminal-help-content {
+  display: grid;
+  gap: 24px;
+  max-width: 850px;
+}
+.terminal-help-content section {
+  display: grid;
+  gap: 12px;
+}
+.app-shell .terminal-help-content p,
+.app-shell .terminal-help-content h3 {
+  margin: 0;
+}
+.terminal-help-content kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid #c4d9f1;
+  border-radius: 4px;
+  background: #eaf3ff;
+  font-size: 12px;
+}
+.app-shell .terminal-help-content td,
+.app-shell .terminal-help-content th {
+  padding: 10px 12px;
+  min-width: 0;
+  max-width: none;
+}
+.terminal-help-content ul {
+  display: grid;
+  gap: 10px;
+  list-style: disc;
+  padding-left: 20px;
+}
+.agent-terminal-text-view {
+  border-top: 1px solid #344154;
+}
+.agent-terminal-text-view textarea {
+  display: block;
+  width: 100%;
+  height: min(58vh, 650px);
+  padding: 16px;
+  margin: 0;
+  resize: vertical;
+  border: 0;
+  border-radius: 0;
+  background: #111827;
+  color: #e5e7eb;
+  font:
+    13px/1.6 "SFMono-Regular",
+    Menlo,
+    monospace;
+  white-space: pre;
+  overflow: auto;
+  user-select: text;
+}
+.agent-terminal-text-view textarea:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: -2px;
+}
+
+.review-reconciliation {
+  margin: 0;
+  padding: 9px 10px;
+  border-left: 3px solid #c28a28;
+  border-radius: 0 6px 6px 0;
+  background: #fffbeb;
+  color: #785113;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.review-reconciliation-summary {
+  color: #966816;
+}
+
+.agent-directory-path {
+  display: block;
+  margin-top: 6px;
+  color: #61717d;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.app-shell td.reviewed-by-cell {
+  min-width: 165px;
+  max-width: 240px;
+}
+.confirmed-reviewers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .directory-panel td:first-child {
+  width: auto;
+}
+.app-shell td.directory-identity-cell {
+  min-width: 240px;
+  max-width: 360px;
+}
+.app-shell td.directory-repository-cell,
+.app-shell td.directory-root-cell {
+  max-width: 240px;
+}
+/* The root column takes no spare table width, so its path wraps after each slash. */
+.app-shell td.directory-root-cell {
+  width: 1px;
+}
+/* The whole root path, wrapping only after a slash. */
+.app-shell .directory-root-value {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+/* A table value followed by its copy button. */
+.directory-copy-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* The whole repository name, wrapping only after a slash. */
+.app-shell .directory-repository-value,
+.app-shell .directory-repository-value .external-link {
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.review-report-dialog {
+  --dialog-padding: 28px;
+  width: calc(100% - 48px);
+  max-width: 1280px;
+  max-height: 90vh;
+  padding: 28px;
+  border: 1px solid #dce3e8;
+  border-radius: 16px;
+  background: #fff;
+  color: #172c36;
+  box-shadow: 0 24px 100px #10202d55;
+  margin: auto;
+}
+.review-report-dialog::backdrop {
+  background: #10202d99;
+  backdrop-filter: blur(4px);
+}
+.full-review-report {
+  margin: 20px 0 0;
+  padding: 20px;
+  border: 1px solid #e2e8ed;
+  border-radius: 10px;
+  background: #f8fafb;
+  color: #243843;
+  font:
+    14px/1.7 "SFMono-Regular",
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-review-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.agent-review-mode label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.agent-review-mode input {
+  width: 16px;
+  height: 16px;
+  accent-color: #245fa5;
+}
+
+.agent-run-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.5fr);
+  gap: 12px 16px;
+}
+.agent-run-settings > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-run-settings input:not([type="checkbox"]):not([type="radio"]),
+.agent-run-settings select {
+  width: 100%;
+}
+.agent-run-settings > .agent-choice {
+  grid-column: 1 / -1;
+}
+.agent-run-settings > .agent-yolo-toggle {
+  flex-direction: row;
+  align-items: center;
+  grid-column: 1 / -1;
+}
+.agent-run-settings > small {
+  grid-column: 1 / -1;
+  color: #61717d;
+}
+@media (max-width: 600px) {
+  .agent-run-settings {
+    grid-template-columns: 1fr;
+  }
+}
+
+.directory-sort-controls {
+  padding-inline: 24px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  color: #61717d;
+}
+.sort-precedence {
+  display: inline-block;
+  margin-left: 6px;
+  color: #245fa5;
+  font-size: 0.8em;
+  font-weight: 700;
+}
+.work-item-priority-cell select {
+  min-width: 120px;
+}
+
+.topbar-account {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-left: auto;
+  gap: 20px;
+}
+.app-shell details.user-account-menu {
+  position: relative;
+  flex-shrink: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.user-account-menu > summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #cbd9cc;
+  border-radius: 50%;
+  background: #e4ece0;
+  color: #385842;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition:
+    background 150ms,
+    box-shadow 150ms;
+}
+.user-account-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.user-account-menu > summary:hover,
+.user-account-menu[open] > summary {
+  background: #d4e3d0;
+  box-shadow: 0 0 0 3px #eaf0e6;
+}
+.user-account-menu > summary:focus-visible {
+  outline: 2px solid #49765b;
+  outline-offset: 3px;
+}
+.user-account-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(280px, calc(100vw - 32px));
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #e0e7dc;
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #1e34251c;
+}
+.user-account-panel small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #4b6789;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.user-account-panel strong {
+  display: block;
+  overflow-wrap: anywhere;
+  /* The panel sits in the top bar, whose text is white. */
+  color: #203751;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+.user-account-panel #edit-user-profile {
+  padding: 4px 0;
+}
+.user-account-panel #user-logout {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f5f7f2;
+  text-decoration: none;
+  color: #384d3d;
+  font-weight: 600;
+}
+.user-account-panel #user-logout:hover {
+  background: #eaf0e5;
+}
+@media (max-width: 1100px) {
+  .topbar-account {
+    gap: 12px;
+  }
+  /* Outranks the base .workspace-topbar gap, which is declared later. */
+  .topbar.workspace-topbar {
+    column-gap: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .topbar-account {
+    gap: 10px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .directory-sort-controls {
+    padding-inline: 16px;
+  }
+}
+
+.app-shell .codex-session-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin: 6px 0 8px;
+  padding: 4px 9px;
+  border: 1px solid #c8dfce;
+  border-radius: 6px;
+  background: #eef7ef;
+  color: #2d6d43;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition:
+    background 150ms,
+    border-color 150ms;
+}
+.app-shell .codex-session-badge:hover {
+  background: #dfeee2;
+  border-color: #90bc9c;
+}
+.codex-session-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.app-shell .codex-session-badge[data-tone="preparing"] {
+  background: #edf3fc;
+  border-color: #cbdaf0;
+  color: #3d6596;
+}
+.app-shell .codex-session-badge[data-tone="attention"] {
+  background: #fff7e8;
+  border-color: #ead7ad;
+  color: #8a651e;
+}
+.work-item-tickets {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.work-card > .work-item-tickets {
+  padding-block: 1rem;
+}
+
+.work-item-ticket {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.additional-instructions textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  padding: 10px 12px;
+  border: 1px solid #dce3e8;
+  border-radius: 8px;
+  background: white;
+}
+
+.review-check-options {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.review-check-options[open] {
+  width: 280px;
+  max-width: 100%;
+}
+
+.review-check-options > fieldset {
+  border: 0;
+  padding: 12px 0;
+  margin: 0;
+  min-width: 0;
+}
+
+.review-check-options input:not([type="checkbox"]),
+.review-check-options select {
+  width: 100%;
+}
+.app-shell .workflow-status-chip {
+  border-color: var(--status-border, #cbd5e1);
+  color: var(--status-color, #475569);
+  background: var(--status-bg, #f1f5f9);
+}
+
+.work-item-status-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-shell select.work-item-status-select {
+  width: auto;
+  height: auto;
+  padding: 4px 24px 4px 8px;
+  border-width: 1px;
+  border-style: solid;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.workflow-status-cell select {
+  display: block;
+  margin-top: 10px;
+}
+
+.workflow-status-chip[data-status="in_development"] {
+  --status-color: #1d4ed8;
+  --status-bg: #eff6ff;
+  --status-border: #bfdbfe;
+}
+.workflow-status-chip[data-status="awaiting_testing"] {
+  --status-color: #92400e;
+  --status-bg: #fffbeb;
+  --status-border: #fde68a;
+}
+.workflow-status-chip[data-status="ready_for_review"] {
+  --status-color: #6d28d9;
+  --status-bg: #f5f3ff;
+  --status-border: #ddd6fe;
+}
+.workflow-status-chip[data-status="awaiting_reviews"] {
+  --status-color: #4338ca;
+  --status-bg: #eef2ff;
+  --status-border: #c7d2fe;
+}
+.workflow-status-chip[data-status="reviews_returned"] {
+  --status-color: #c2410c;
+  --status-bg: #fff7ed;
+  --status-border: #fed7aa;
+}
+.workflow-status-chip[data-status="addressing_reviews"] {
+  --status-color: #be123c;
+  --status-bg: #fff1f2;
+  --status-border: #fecdd3;
+}
+.workflow-status-chip[data-status="awaiting_human_approval"] {
+  --status-color: #a21caf;
+  --status-bg: #fdf4ff;
+  --status-border: #f5d0fe;
+}
+.workflow-status-chip[data-status="approved"] {
+  --status-color: #15803d;
+  --status-bg: #f0fdf4;
+  --status-border: #bbf7d0;
+}
+.workflow-status-chip[data-status="ready_for_qa"] {
+  --status-color: #0f766e;
+  --status-bg: #f0fdfa;
+  --status-border: #99f6e4;
+}
+.workflow-status-chip[data-status="in_qa"] {
+  --status-color: #0e7490;
+  --status-bg: #ecfeff;
+  --status-border: #a5f3fc;
+}
+.workflow-status-chip[data-status="merged"] {
+  --status-color: #047857;
+  --status-bg: #ecfdf5;
+  --status-border: #6ee7b7;
+}
+
+.workspace-terminal-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.workspace-terminal-tabs button[aria-pressed="true"] {
+  background: #173d40;
+  border-color: #173d40;
+  color: #fff;
+}
+
+.prompt-settings {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 24px;
+  max-width: 1120px;
+}
+.prompt-settings > p {
+  max-width: 85ch;
+}
+.prompt-settings form {
+  display: grid;
+  gap: 16px;
+}
+.prompt-editor-host .ql-container.ql-snow {
+  border: 1px solid var(--border, #d8dee8);
+  border-radius: 10px;
+  font: inherit;
+  background: #fafcf9;
+}
+.prompt-editor-host .ql-editor {
+  min-height: 260px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 18px;
+  line-height: 1.65;
+}
+.prompt-editor-host:focus-within {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+.settings-page {
+  padding: 24px;
+}
+.documents {
+  display: grid;
+  gap: 16px;
+  max-width: 1400px;
+}
+.document-picker-controls {
+  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.document-picker-controls label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.document-select-field {
+  flex: 1 1 240px;
+}
+.document-select-field select {
+  width: 100%;
+}
+.document-new {
+  display: flex;
+  gap: 8px;
+}
+.document-picker > [role="alert"] {
+  margin: 0 16px 16px;
+}
+.document-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+  align-items: start;
+}
+.document-main {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  /* hidden would make the panel a scroll container and stop the save bar sticking. */
+  overflow: clip;
+}
+/* Save stays on screen however tall the editor is. */
+.document-save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -24px;
+  padding: 12px 24px;
+  background: #fff;
+  border-top: 1px solid #e3edf8;
+}
+.document-main h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.document-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.document-past-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+}
+.document-rename-warning {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+}
+.document-rename-warning p {
+  margin: 0;
+}
+.document-form {
+  display: grid;
+  gap: 12px;
+}
+.document-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.document-title-row h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.document-type {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid #c4d9f1;
+  border-radius: 999px;
+  background: #f5f9fd;
+  color: #4a607a;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+.document-type-note {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+.document-type-plan {
+  border-color: #a5b4fc;
+  background: #eef2ff;
+  color: #3730a3;
+}
+.document-form .document-title {
+  /* Hugs the text so the type chip sits beside it. */
+  field-sizing: content;
+  min-width: 2ch;
+  max-width: 640px;
+  margin-left: -10px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.document-form .document-title:hover:not(:disabled) {
+  border-color: #c4d9f1;
+}
+.document-form .document-title:focus {
+  outline: none;
+  border-color: #5b7cfa;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(91 124 250 / 0.2);
+}
+.document-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -4px 0 4px;
+}
+.document-editor-host .ql-toolbar.ql-snow {
+  border: 1px solid #c4d9f1;
+  border-radius: 10px 10px 0 0;
+  background: #f5f9fd;
+  font-family: inherit;
+}
+.document-editor-host .ql-toolbar.ql-snow + .ql-container.ql-snow {
+  border: 1px solid #c4d9f1;
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+.document-editor-host .ql-container.ql-snow {
+  /* Quill's 100% height overflows a grid cell once the toolbar is above it. */
+  height: auto;
+  font: inherit;
+  font-size: 15px;
+  background: #fff;
+}
+.document-editor-host .ql-editor {
+  /* Five lines plus the padding at the least. */
+  height: max(calc(5 * 1.65em + 40px), var(--document-editor-fit, 60vh));
+  overflow-y: auto;
+  padding: 20px;
+  line-height: 1.65;
+}
+.document-editor-host:focus-within:not(.document-editor-readonly) {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+.document-link-tooltip {
+  position: fixed;
+  z-index: 50;
+  width: max-content;
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 6px));
+  animation: document-link-tooltip-in 120ms ease;
+}
+@keyframes document-link-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-100% - 4px));
+  }
+}
+.document-editor-readonly .ql-container.ql-snow {
+  border: 0;
+}
+.document-editor-readonly .ql-editor {
+  min-height: 0;
+  max-height: none;
+  padding: 0;
+}
+.document-kind {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid #c4d9f1;
+  border-radius: 999px;
+  background: #f5f9fd;
+  color: #4a607a;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.document-kind-created {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+  color: #047857;
+}
+.document-history {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100vh - 140px);
+  display: flex;
+  flex-direction: column;
+}
+.document-history h2 {
+  margin: 0;
+  padding: 16px 18px;
+  border-bottom: 1px solid #c4d9f1;
+  font-size: 15px;
+}
+.document-history > p {
+  margin: 0;
+  padding: 16px 18px;
+}
+.document-history ol {
+  /* Lets the list scroll inside the panel, keeping the page controls visible. */
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+.document-history li + li.document-history-new {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #c4d9f1;
+}
+.document-history li button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.document-history li button:hover:not(:disabled) {
+  background: #f5f9fd;
+}
+.document-history li button[aria-current="true"] {
+  border-color: #5b7cfa;
+  background: #eef2ff;
+}
+.document-history li button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.document-history-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #c4d9f1;
+  color: #6b7f96;
+  font-size: 12px;
+}
+.document-history-new .document-history-title {
+  font-weight: 700;
+}
+.document-history-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-history-author {
+  overflow: hidden;
+  color: #4a607a;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b7f96;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .document-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .document-history {
+    position: static;
+    max-height: 420px;
+  }
+}
+.settings-tabs {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #c4d9f1;
+}
+.settings-panel {
+  display: grid;
+  gap: 24px;
+}
+.directories-button-bar {
+  position: sticky;
+  top: var(--topbar-height, 70px);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding-block: 12px;
+  border-bottom: 1px solid #c4d9f1;
+  background: #fffdf2;
+}
+.directories-button-bar .settings-tabs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.directories-button-bar .directory-picker-actions {
+  margin-left: auto;
+}
+.settings-panel > .settings-note {
+  margin-top: 0;
+}
+.terminal-settings {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  max-width: 720px;
+}
+.terminal-settings h2,
+.terminal-settings p {
+  margin: 0;
+}
+.terminal-settings .agent-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 160px);
+  gap: 20px 16px;
+  align-items: end;
+}
+.terminal-settings .agent-form > label {
+  min-width: 0;
+}
+.terminal-settings .agent-form > button {
+  justify-self: start;
+}
+.terminal-settings .refresh-settings-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.refresh-settings-form > button {
+  grid-column: 1 / -1;
+}
+@media (max-width: 650px) {
+  .content-inset,
+  .settings-page {
+    padding: 16px;
+  }
+  .topbar {
+    padding-inline: 16px;
+  }
+  .terminal-settings,
+  .prompt-settings,
+  .settings-panel .settings-note,
+  .settings-panel .integration-card {
+    padding: 20px;
+  }
+  .terminal-settings .agent-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+.settings-panel[hidden] {
+  display: none;
+}
+
+.workspace-topbar {
+  height: auto;
+  min-height: 70px;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-block: 12px;
+}
+.workspace-layout-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #c4d9f1;
+  border-radius: 10px;
+  background: #eaf3ff;
+}
+.workspace-layout-toggle button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #4b6789;
+  box-shadow: none;
+  font-size: 13px;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.workspace-layout-toggle button[aria-pressed="true"] {
+  border-color: #c4d9f1;
+  background: #fff;
+  color: #264f80;
+  box-shadow: 0 1px 3px #203c2410;
+}
+.workspace-layout-toggle button:hover {
+  background: #d9eaff;
+}
+.workspace-cards {
+  width: 100%;
+  max-width: 1280px;
+  margin: 18px auto 0;
+}
+.workspace-card {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 22px 28px;
+  margin-bottom: 22px;
+  padding: 26px;
+  border: 1px solid #c4d9f1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 14px #203c2406;
+}
+.workspace-card-field {
+  grid-column: span 3;
+  min-width: 0;
+}
+.workspace-card-field > h3 {
+  margin: 0 0 9px;
+  color: #4b6789;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.workspace-card-directory,
+.workspace-card-ticket,
+.workspace-card-next,
+.workspace-card-git {
+  grid-column: span 6;
+}
+.workspace-card-directory,
+.workspace-card-ticket {
+  padding-bottom: 18px;
+  border-bottom: 1px solid #c4d9f1;
+}
+.workspace-card-actions {
+  grid-column: 1 / -1;
+  padding-top: 18px;
+  border-top: 1px solid #c4d9f1;
+}
+.workspace-card-actions .stack-tight {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.workspace-card-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.workspace-card-value > code {
+  max-width: 100%;
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #4b6789;
+}
+.workspace-card-value > small {
+  color: #4b6789;
+  font-size: 11px;
+}
+.workspace-card-value .directory-parent-name {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.workspace-card-value .external-link-label {
+  font-size: 13px;
+}
+.workspace-card-value select {
+  max-width: 100%;
+}
+.workspace-card-history {
+  margin: -22px 0 22px;
+  border: 1px solid #c4d9f1;
+  border-top: 0;
+  border-radius: 0 0 16px 16px;
+  overflow: hidden;
+}
+.workspace-card-history .directory-detail {
+  position: static;
+  max-height: none;
+}
+@media (max-width: 900px) {
+  .workspace-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    padding: 20px;
+  }
+  .workspace-card-field {
+    grid-column: span 1;
+  }
+  .workspace-card-next,
+  .workspace-card-git,
+  .workspace-card-actions {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 560px) {
+  .workspace-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .workspace-card-field {
+    grid-column: 1;
+  }
+}
+
+.workspace-card .work-item-ticket > .stack-tight {
+  min-width: 0;
+}
+.workspace-card .work-item-ticket > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.workspace-card .directory-identity-cell {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.workspace-card .directory-identity-cell > code,
+.workspace-card .directory-identity-cell > small {
+  flex-basis: 100%;
+}
+
+.workspace-filters {
+  margin: 16px 24px 0;
+  padding: 10px 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #eaf3ff;
+}
+.workspace-filters-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+}
+.workspace-filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.workspace-filters-disclosure {
+  color: #4b6789;
+  font-weight: 400;
+}
+.workspace-filter-count {
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 10px;
+  background: #e0ece3;
+  color: #245fa5;
+  font-size: 11px;
+}
+.workspace-filter-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+.workspace-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace-filter-fields[hidden] {
+  display: none;
+}
+.workspace-filter-field,
+.workspace-filter-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.workspace-filter-field {
+  flex: 1 1 120px;
+}
+.workspace-filter-label {
+  color: #4b6789;
+  font-size: 12px;
+  font-weight: 600;
+}
+.workspace-filter-control {
+  position: relative;
+  /* Keeps controls bottom-aligned across the row when a label wraps. */
+  margin-top: auto;
+}
+.app-shell .workspace-filter-control > input,
+.app-shell .workspace-filter-control > select {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+}
+.app-shell .workspace-filter-control > input:has(+ .workspace-filter-clear) {
+  padding-right: 32px;
+}
+.app-shell .workspace-filter-control > select:has(+ .workspace-filter-clear) {
+  padding-right: 53px;
+}
+.workspace-filter-control > select + .workspace-filter-clear {
+  margin-right: 18px;
+}
+.workspace-filter-control > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.app-shell button.workspace-filter-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  border-radius: 4px;
+}
+.app-shell details.workspace-status-filter {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.app-shell .workspace-status-filter > summary {
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-color: #c4d9f1;
+  background: #fff;
+  color: inherit;
+  font-size: 13px;
+}
+.workspace-status-filter > summary::-webkit-details-marker {
+  display: none;
+}
+.workspace-status-filter > summary:focus-visible {
+  outline: 2px solid #245fa5;
+  outline-offset: 3px;
+}
+.workspace-status-filter .ticket-search-filter-menu {
+  width: min(260px, 70vw);
+}
+.workspace-status-filter .ticket-search-filter-options {
+  max-height: none;
+  margin-top: 0;
+}
+.workspace-filters button:focus-visible {
+  outline: 2px solid #245fa5;
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .workspace-filters {
+    margin-inline: 18px;
+  }
+}
+
+.directory-panel {
+  overflow: clip;
+}
+.workspace-card-controls {
+  position: sticky;
+  top: var(--topbar-height, 70px);
+  z-index: 4;
+  background: #fff;
+  box-shadow: 0 2px 6px #25312e0a;
+}
+.workspace-card-controls .workspace-directory-navigation {
+  position: static;
+}
+.workspace-directory-navigation {
+  position: sticky;
+  top: calc(var(--topbar-height, 70px) + var(--directory-tab-bar-height, 0px));
+  z-index: 4;
+  background: #fff;
+  border-bottom: 1px solid #c4d9f1;
+  padding: 12px 24px;
+  font-size: 12px;
+}
+/* Many directories scroll instead of pushing the table down. */
+.workspace-directory-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 15vh;
+  overflow-y: auto;
+  /* Room for the focus outline inside the scroll box. */
+  padding: 6px;
+  margin: -6px;
+}
+.workspace-directory-links > a {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid #c4d9f1;
+  border-radius: 7px;
+  background: #eaf3ff;
+  color: #264f80;
+  font-weight: 550;
+  text-decoration: none;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.workspace-directory-links > a:hover {
+  background: #d9eaff;
+  border-color: #a6bda9;
+}
+.workspace-directory-links > a:focus-visible {
+  outline: 2px solid #245fa5;
+  outline-offset: 3px;
+}
+.workspace-directory-entry {
+  scroll-margin-block-start: calc(
+    var(--topbar-height, 70px) + var(--directory-tab-bar-height, 0px) +
+      var(
+        --directory-controls-height,
+        var(--directory-navigation-height, 52px)
+      ) +
+      var(--directory-table-header-height, 0px) + 12px
+  );
+}
+.workspace-card:target {
+  border-color: #80a693;
+  box-shadow: 0 0 0 2px #14766b18;
+}
+#development-table .workspace-directory-entry:target > td {
+  background: #d9eaff;
+}
+
+.agent-footer > .agent-launch-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.agent-error:focus {
+  outline: 2px solid #b44b50;
+  outline-offset: 2px;
+}
+
+.ticket-search-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.ticket-search-filter-bar > small {
+  color: #4b6789;
+}
+.ticket-search-filter {
+  position: relative;
+}
+.ticket-search-filter > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 7px 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #eaf3ff;
+  font-size: 12px;
+}
+.ticket-search-filter > summary::after {
+  content: "⌄";
+}
+.ticket-search-filter[open] > summary {
+  border-color: #245fa5;
+}
+.ticket-search-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 6;
+  width: min(340px, 70vw);
+  padding: 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #25312e20;
+}
+.ticket-search-filter-menu > input {
+  width: 100%;
+}
+.ticket-search-filter-options {
+  max-height: 260px;
+  overflow: auto;
+  margin-block: 8px;
+}
+.ticket-search-filter-options > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.ticket-search-filter-options > label:hover {
+  background: #eaf3ff;
+}
+.ticket-search-filter-options input {
+  flex: none;
+  accent-color: #245fa5;
+}
+
+input[id^="terminal-name-"]::selection,
+input[id^="rename-terminal-name-"]::selection {
+  color: #173f35;
+  background-color: #cceade;
+  text-shadow: none;
+}
+
+.app-shell details.terminal-history {
+  position: relative;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  align-self: center;
+}
+.app-shell .terminal-history > summary {
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  border: 0;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+  transition: background 0.15s;
+}
+.terminal-history > summary::-webkit-details-marker {
+  display: none;
+}
+.app-shell .terminal-history > summary:hover,
+.app-shell .terminal-history[open] > summary {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.terminal-history > summary:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.terminal-history-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 30;
+  width: min(23rem, 80vw);
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0.9rem;
+  background: var(--panel, white);
+  color: var(--text, #111827);
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 0.75rem;
+  box-shadow: 0 12px 35px #0002;
+  display: grid;
+  gap: 0.35rem;
+}
+/* Keeps the title and search pinned while the session list scrolls. */
+.terminal-history-header {
+  position: sticky;
+  top: -0.9rem;
+  z-index: 1;
+  display: grid;
+  gap: 0.35rem;
+  margin: -0.9rem -0.9rem 0;
+  padding: 0.9rem 0.9rem 0.35rem;
+  background: var(--panel, white);
+  border-radius: 0.75rem 0.75rem 0 0;
+}
+.app-shell .terminal-history-filter {
+  width: 100%;
+  margin-block: 0.25rem;
+}
+.disabled-control-tooltip {
+  position: relative;
+  display: inline-flex;
+}
+.disabled-control-tooltip > button,
+.disabled-control-tooltip > select {
+  pointer-events: none;
+}
+.terminal-title-line {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.terminal-title-line > h2 {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+.terminal-comment-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 40;
+  width: min(40rem, 80vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--border, #dce3e8);
+  border-radius: 0.5rem;
+  background: var(--surface, white);
+  box-shadow: 0 12px 35px #0002;
+  display: grid;
+  gap: 0.5rem;
+}
+.terminal-comment form {
+  display: grid;
+  gap: 0.4rem;
+}
+.terminal-comment textarea {
+  width: 100%;
+  min-height: 8rem;
+  max-height: 40vh;
+  resize: vertical;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border, #dce3e8);
+  border-radius: 0.5rem;
+  background: var(--surface, white);
+  color: inherit;
+}
+.terminal-history-group {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.6rem 0 0.35rem;
+  border-top: 1px solid var(--border, #e5e7eb);
+}
+/* Directory, branch, ticket and PR share a line as space allows; the comment
+   takes its own line below them. Tooltips anchor to the header. */
+.terminal-history-group-header {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  padding-inline: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.terminal-history-group-header .terminal-history-links {
+  display: contents;
+}
+.terminal-history-group-header .terminal-history-comment {
+  order: 1;
+  flex-basis: 100%;
+}
+.app-shell .terminal-history-group-header .directory-path-name,
+.app-shell .terminal-history-group-header .branch-name,
+.app-shell .terminal-history-group-header .table-icon-button {
+  position: static;
+}
+.app-shell .terminal-history-group-header [data-tooltip]::after {
+  max-width: 100%;
+}
+.terminal-history-entry {
+  display: grid;
+  gap: 0.25rem;
+  margin-left: 0.75rem;
+  border-left: 2px solid var(--border, #e5e7eb);
+}
+/* Each session's eye button, left of its name, previews its screen. */
+.terminal-history-entry:has(> .terminal-history-peek) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.app-shell .terminal-history-entry > button.session-stop-button {
+  width: 28px;
+  margin-right: 0.25rem;
+  padding: 0;
+}
+.app-shell .terminal-history-entry > button.session-stop-button:hover,
+.app-shell .terminal-history-entry > button.session-stop-button:focus-visible {
+  background: #fde8e8;
+  color: #b91c1c;
+}
+.app-shell .terminal-history-entry > button.terminal-history-peek {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin-left: 0.25rem;
+  color: var(--muted, #5b6b7f);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.app-shell .terminal-history-entry > button.terminal-history-peek:hover,
+.app-shell
+  .terminal-history-entry
+  > button.terminal-history-peek[aria-pressed="true"] {
+  background: #d9eaff;
+  color: #245fa5;
+}
+.terminal-history-entry > button {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 0.4rem;
+  overflow-wrap: anywhere;
+}
+.terminal-history-entry > button:hover:not(:disabled) {
+  background: var(--surface-hover, #eef2ff);
+}
+.terminal-history-entry time,
+.terminal-history-entry small {
+  font-size: 0.75rem;
+}
+.terminal-history-links {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: 0.5rem;
+}
+/* Tooltips anchor to the row, not their link, so they can't widen the
+   scrolling menu. */
+.app-shell .terminal-history-links .external-link,
+.app-shell .terminal-history-links .table-icon-button {
+  position: static;
+}
+.app-shell
+  .terminal-history-menu
+  .terminal-history-links
+  [data-tooltip]::after {
+  max-width: 100%;
+}
+
+.ticket-search-list-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.app-shell .ticket-search-list-filter > input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: #245fa5;
+  flex-shrink: 0;
+}
+
+.ticket-workspace-dialog {
+  width: min(700px, calc(100vw - 32px));
+  background: #fffdf2;
+}
+/* Ticket description modal: Linear's Markdown, scrolled within the dialog. */
+.ticket-description-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  background: #fffdf2;
+}
+.ticket-description-dialog h2 {
+  margin: 6px 0 16px;
+}
+.ticket-description-body {
+  max-height: calc(100vh - 300px);
+  overflow-y: auto;
+  padding: 16px 20px;
+  border: 1px solid #dce3e8;
+  border-radius: 8px;
+  background: #fff;
+  line-height: 1.6;
+  color: #1f2a33;
+  overflow-wrap: anywhere;
+}
+.ticket-description-body > :first-child {
+  margin-top: 0;
+}
+.ticket-description-body > :last-child {
+  margin-bottom: 0;
+}
+.ticket-description-body :is(p, ul, ol, pre, blockquote) {
+  margin: 0 0 12px;
+}
+.ticket-description-body :is(h1, h2, h3, h4) {
+  margin: 20px 0 8px;
+  font-size: 1.05rem;
+}
+.ticket-description-body :is(ul, ol) {
+  padding-left: 22px;
+}
+.ticket-description-body li + li {
+  margin-top: 3px;
+}
+.ticket-description-body a {
+  color: #245fa5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ticket-description-body a:hover {
+  color: #194c87;
+}
+.ticket-description-body code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f0f4f7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+}
+.ticket-description-body pre {
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: #f3f6f8;
+}
+.ticket-description-body pre code {
+  padding: 0;
+  background: none;
+}
+.ticket-description-body blockquote {
+  padding: 8px 14px;
+  border-left: 4px solid #c4d9f1;
+  color: #475561;
+}
+.ticket-description-body img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+.ticket-description-table {
+  margin: 0 0 12px;
+  overflow-x: auto;
+}
+.ticket-description-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.ticket-description-body :is(th, td) {
+  padding: 6px 10px;
+  border: 1px solid #dce3e8;
+  text-align: left;
+}
+.ticket-description-dialog .dialog-footer {
+  align-items: center;
+  margin-top: 18px;
+}
+.ticket-description-synced {
+  margin-right: auto;
+}
+.workspace-directory-picker {
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  margin-block: 16px;
+}
+.workspace-directory-picker[aria-busy="true"] {
+  pointer-events: none;
+  opacity: 0.6;
+}
+.workspace-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding-right: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.workspace-folder-row:hover {
+  background: #f0f6ff;
+}
+.workspace-folder-row.selected {
+  background: #d9ebff;
+  color: #203751;
+}
+.workspace-folder-row > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-folder-expand {
+  flex-shrink: 0;
+  padding: 4px 8px;
+}
+.workspace-directory-path,
+.workspace-repository-choice,
+.workspace-new-folder {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+}
+.workspace-directory-path code {
+  overflow-wrap: anywhere;
+}
+.workspace-reuse-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-block: 12px;
+}
+.workspace-reuse-choice small {
+  display: block;
+}
+
+.terminal-history > summary[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-shell .agent-heading .terminal-history > summary {
+  color: var(--text, #172c36);
+}
+
+/* Terminal sessions: right-aligned view tabs, named session strip, new session
+   menu, and the floating jump-to-bottom control. */
+.agent-heading:has(> .terminal-view-tabs) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.agent-heading:has(> .terminal-view-tabs) > .agent-heading-actions {
+  align-self: center;
+}
+.agent-heading > .terminal-view-tabs {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+  margin-bottom: 0;
+}
+.agent-dialog-fullscreen > .agent-heading > .terminal-view-tabs {
+  display: flex;
+}
+/* Tabs sit on the dialog surface, above the terminal box. */
+.session-tabs {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+/* The selected tab sits on a top border of its own color, joining the
+   terminal. Only the left corner is square, where the tabs start. */
+.session-tabs + .agent-terminal-section {
+  margin-top: 0;
+  border-top: 3px solid var(--active-session-color, #374151);
+  border-top-left-radius: 0;
+}
+.agent-dialog-fullscreen .session-tabs + .agent-terminal-section {
+  border-top-right-radius: 0;
+}
+.agent-dialog-fullscreen .session-tabs {
+  padding: 0 12px;
+}
+.session-tab-row {
+  display: flex;
+  align-items: flex-end;
+}
+.session-tab-row > .new-session-control {
+  flex-shrink: 0;
+}
+/* The + sits left of the scrolling strip so its menu isn't clipped. */
+.app-shell .session-new-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 33px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: #064e3b;
+  box-shadow: none;
+  color: #a7f3d0;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.app-shell .session-new-tab:hover,
+.app-shell .session-new-tab[aria-expanded="true"] {
+  background: #047857;
+  box-shadow: none;
+  color: #fff;
+}
+.app-shell .session-new-tab:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: -2px;
+}
+.session-tab-strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+}
+.session-tab {
+  --session-color: #374151;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  max-width: 280px;
+  margin-top: 4px;
+  border-radius: 8px 8px 0 0;
+  background: var(--session-color);
+  color: #fff;
+  transition:
+    filter 150ms ease,
+    margin-top 150ms ease;
+}
+.session-tab:hover {
+  filter: brightness(1.12);
+}
+.session-tab[data-selected="true"] {
+  margin-top: 0;
+  padding-bottom: 8px;
+}
+.app-shell .session-tab button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+.app-shell .session-tab button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 16%);
+  box-shadow: none;
+}
+.app-shell .session-tab button:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: -2px;
+}
+.app-shell .session-tab .session-tab-label {
+  gap: 7px;
+  min-width: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.session-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-tab-marker {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+}
+.session-tab-actions {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 2px;
+  padding-right: 4px;
+}
+.app-shell .session-tab-actions button {
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+.session-tab-rename input {
+  width: 200px;
+  margin: 3px;
+  padding: 4px 8px;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 6px;
+  background: rgb(17 24 39 / 55%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.session-tab-rename input:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 1px;
+}
+.session-tab-popover,
+.new-session-menu {
+  position: absolute;
+  z-index: 30;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid #3b4a63;
+  border-radius: 10px;
+  background: #243247;
+  color: #e5e7eb;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 40%);
+}
+.session-tab-popover {
+  top: calc(100% - 2px);
+}
+.app-shell .new-session-menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.app-shell .new-session-menu [role="menuitem"]:hover:not(:disabled),
+.app-shell .new-session-menu [role="menuitem"]:focus-visible {
+  outline: none;
+  background: #33445f;
+  box-shadow: none;
+}
+.app-shell .new-session-menu [role="menuitem"]:disabled {
+  color: #7c8aa0;
+  cursor: not-allowed;
+}
+.session-color-picker {
+  margin: 0;
+  padding: 4px;
+  border: 0;
+}
+.session-color-picker legend {
+  padding: 4px 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.session-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 28px);
+  gap: 8px;
+}
+.app-shell .session-color-swatches button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.app-shell .session-color-swatches button:hover {
+  border-color: rgb(255 255 255 / 55%);
+  box-shadow: none;
+}
+.app-shell .session-color-swatches button[aria-pressed="true"] {
+  border-color: #f8fafc;
+  box-shadow: 0 0 0 2px #243247 inset;
+}
+.app-shell .session-color-swatches button:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: 2px;
+}
+.terminal-empty-state {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin: 0;
+  padding: 48px 16px;
+  color: #94a3b8;
+  font-size: 14px;
+}
+.session-tabs-error {
+  margin: 0 0 6px;
+  color: #b91c1c;
+  font-size: 12px;
+}
+.new-session-control {
+  position: relative;
+  display: inline-flex;
+}
+.new-session-menu {
+  top: calc(100% + 6px);
+  right: 0;
+}
+.new-session-control[data-variant="tab"] .new-session-menu {
+  top: calc(100% + 3px);
+  right: auto;
+  left: 0;
+}
+.agent-terminal-viewport {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.agent-terminal-viewport[hidden] {
+  display: none;
+}
+/* Round floating jump buttons: the terminal's jump-to-bottom and the
+   Workspace's jump-to-top. */
+.app-shell .jump-button {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  /* The app header's blue. */
+  border: 1px solid #294e79;
+  border-radius: 50%;
+  background: #345f8e;
+  color: #fff;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 45%);
+  transform: translateX(-50%);
+  animation: jump-button-in 150ms ease-out;
+}
+.app-shell .jump-button:hover {
+  background: #41709f;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 50%);
+}
+.app-shell .jump-button:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+.jump-button-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #0b1220;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 120ms ease;
+}
+.jump-button:hover .jump-button-hint,
+.jump-button:focus-visible .jump-button-hint {
+  opacity: 1;
+}
+.app-shell .jump-button-left {
+  left: 16.667%;
+}
+.app-shell .jump-button-right {
+  left: 83.333%;
+}
+/* Blinks like the Workspace's jump-to-top; holds still while hovered or
+   focused. */
+.app-shell .terminal-jump-button {
+  bottom: 40px;
+  animation: jump-button-blink 1.6s ease-in-out infinite;
+}
+.app-shell .terminal-jump-button:hover,
+.app-shell .terminal-jump-button:focus-visible {
+  animation: none;
+}
+
+/* JumpToFilters' arrows blink so what lies beneath them stays visible; they
+   hold still while hovered or focused. */
+.app-shell .workspace-jump-to-top {
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  box-shadow: none;
+  transform: translate(-50%, -50%);
+  animation: jump-button-blink 1.6s ease-in-out infinite;
+}
+.app-shell .workspace-jump-to-top:hover,
+.app-shell .workspace-jump-to-top:focus-visible {
+  box-shadow: none;
+  animation: none;
+}
+/* JumpToFilters: the same arrows, floating just below the app header once a
+   panel's filters scroll out of view. Only the buttons take clicks. */
+.jump-to-filters-anchor {
+  display: block;
+  height: 0;
+}
+.app-shell .jump-to-filters {
+  position: fixed;
+  z-index: 5;
+  height: 32px;
+  pointer-events: none;
+}
+.app-shell .jump-to-filters .jump-button {
+  pointer-events: auto;
+}
+@keyframes jump-button-blink {
+  50% {
+    opacity: 0.1;
+  }
+}
+.workspace-jump-to-top .jump-button-hint {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+@keyframes jump-button-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .jump-button {
+    animation: none;
+  }
+  .app-shell .workspace-jump-to-top:not(:hover):not(:focus-visible),
+  .app-shell .terminal-jump-button:not(:hover):not(:focus-visible) {
+    opacity: 0.5;
+  }
+  .session-tab,
+  .app-shell .session-new-tab {
+    transition: none;
+  }
+}
+
+.workspace-segmented-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  padding: 2px;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #fff;
+}
+.app-shell .workspace-segmented-filter button {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: #4b6789;
+  font-weight: 550;
+}
+.app-shell .workspace-segmented-filter button:hover {
+  background: #eaf3ff;
+  box-shadow: none;
+}
+.app-shell .workspace-segmented-filter button[aria-pressed="true"] {
+  background: #245fa5;
+  color: #fff;
+}
+
+.app-shell .terminal-icon-button[data-copied="true"] {
+  color: #2f7d4f;
+}
+
+.terminal-history-entry > button > * {
+  min-width: 0;
+}
+.terminal-history-name,
+.terminal-history-comment {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.terminal-history-comment {
+  color: var(--muted, #5b6b7f);
+  font-size: 0.8rem;
+  font-style: italic;
+}
+
+.app-shell td.tmux-session-actions,
+.app-shell th.tmux-session-actions {
+  width: 1%;
+  min-width: 0;
+  padding-inline: 12px 8px;
+  white-space: nowrap;
+}
+.tmux-session-filters {
+  margin: 16px 24px;
+}
+.tmux-session-scope-field {
+  flex: 0 0 auto;
+}
+.app-shell .tmux-session-actions > button + button {
+  margin-left: 0.35rem;
+}
+.app-shell .table-icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+  color: #245fa5;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+.app-shell .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: #eaf3ff;
+  border-color: #8fb6e4;
+}
+.app-shell .table-icon-button-danger:hover:not(:disabled) {
+  background: #fdecea;
+  border-color: #f1b4ad;
+  color: #b42318;
+}
+.app-shell .table-icon-button:disabled,
+.app-shell .table-icon-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.app-shell .directory-path-name[data-tooltip]::after,
+.app-shell .ticket-directory-link[data-tooltip]::after,
+.app-shell .branch-name[data-tooltip]::after,
+.app-shell .external-link[data-tooltip]::after,
+.app-shell .table-icon-button[data-tooltip]::after,
+.app-shell .terminal-history-peek[data-tooltip]::after,
+.app-shell .new-session-control > button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+.app-shell .directory-path-name[data-tooltip]:hover::after,
+.app-shell .ticket-directory-link[data-tooltip]:hover::after,
+.app-shell .ticket-directory-link[data-tooltip]:focus-visible::after,
+.app-shell .branch-name[data-tooltip]:hover::after,
+.app-shell .external-link[data-tooltip]:hover::after,
+.app-shell .external-link[data-tooltip]:focus-visible::after,
+.app-shell .table-icon-button[data-tooltip]:hover::after,
+.app-shell .table-icon-button[data-tooltip]:focus-visible::after,
+.app-shell .terminal-history-peek[data-tooltip]:hover::after,
+.app-shell .terminal-history-peek[data-tooltip]:focus-visible::after,
+.app-shell .terminal-history:not([open]) > summary[data-tooltip]:hover::after,
+.app-shell
+  .terminal-history:not([open])
+  > summary[data-tooltip]:focus-visible::after,
+.app-shell
+  .new-session-control
+  > button[data-tooltip][aria-expanded="false"]:hover::after,
+.app-shell
+  .new-session-control
+  > button[data-tooltip][aria-expanded="false"]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* It sits at the top of the app header and the session view, so it opens
+   below. */
+.app-shell .terminal-history > summary[data-tooltip] {
+  position: relative;
+}
+.app-shell .terminal-history > summary[data-tooltip]::after,
+.app-shell .new-session-control > button[data-tooltip]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+/* The session view clips anything above its top edge, so tooltips in its
+   header open below. */
+.session-view .agent-heading [data-tooltip]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+
+.directory-path {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.directory-path + .directory-path {
+  margin-top: 0.25rem;
+}
+.workspace-context-links > .directory-path + .directory-path {
+  margin-top: 0;
+}
+.external-link-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.external-link {
+  position: relative;
+  white-space: nowrap;
+}
+.external-link:hover {
+  text-decoration: none;
+}
+.app-shell .external-link-actions .table-icon-button,
+.app-shell
+  .external-link-actions
+  .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]),
+.app-shell .directory-path-name + .table-icon-button,
+.app-shell
+  .directory-path-name
+  + .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]),
+.app-shell .terminal-title-line .table-icon-button,
+.app-shell
+  .terminal-title-line
+  .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: transparent;
+  background: transparent;
+}
+/* Link tooltips, like ticket titles, can be long, so their tooltip wraps instead of running off-screen. */
+.app-shell .external-link[data-tooltip]::after {
+  width: max-content;
+  max-width: 320px;
+  white-space: normal;
+}
+.ticket-directory-link {
+  position: relative;
+}
+.directory-path-name {
+  position: relative;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.directory-path .directory-parent-name {
+  margin-bottom: 0;
+}
+.directory-identity-cell > .directory-path {
+  margin-bottom: 0.5rem;
+}
+/* A Git branch: a monospace chip, linked to the branch on GitHub when the
+   repository is known. Long names are cut; the tooltip has it all. */
+.branch-name-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.branch-name {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 28ch;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #eef2f6;
+  color: #203751;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.branch-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.branch-link:hover {
+  text-decoration: none;
+}
+.branch-link:hover .branch-name-text {
+  text-decoration: underline;
+}
+.branch-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.branch-name-detached {
+  color: #61717d;
+  cursor: default;
+}
+/* Session headers and history show at most 20 characters of the branch. */
+.workspace-context-links .branch-name-text,
+.terminal-history-links .branch-name-text {
+  max-width: 20ch;
+}
+/* The history menu anchors tooltips to the row, like its links. */
+.app-shell .terminal-history-links .branch-name {
+  position: static;
+}
+/* Keeps the PR refresh button against the PR link. */
+.workspace-context-pr {
+  display: inline-flex;
+  align-items: center;
+}
+.terminal-title-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+/* The tmux session name and server socket, one per line. */
+.app-shell [id^="tmux-session-info-"][data-tooltip]::after {
+  white-space: pre;
+}
+.app-shell .table-icon-button-small {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+.app-shell .table-icon-button-small svg {
+  width: 14px;
+  height: 14px;
+}
+.app-shell #tmux-sessions-table td:last-child,
+.app-shell #tmux-sessions-table th:last-child {
+  max-width: none;
+}
+
+.session-tab-rename {
+  display: flex;
+  align-items: center;
+}
+
+.app-shell .session-tab .session-tab-close {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  margin-left: -6px;
+  padding: 0;
+  opacity: 0;
+}
+/* Other tabs reveal their close button on hover so the strip stays calm. */
+.app-shell .session-tab[data-selected="true"] .session-tab-close,
+.app-shell .session-tab:hover .session-tab-close,
+.app-shell .session-tab .session-tab-close:focus-visible {
+  opacity: 0.85;
+}
+.app-shell .session-tab-actions + .session-tab-close {
+  margin-left: 0;
+}
+.app-shell .session-tab .session-tab-close:hover:not(:disabled) {
+  opacity: 1;
+  background: rgb(255 255 255 / 22%);
+}
+.session-tab[draggable="true"] {
+  cursor: grab;
+}
+.session-tab[data-dragging] {
+  opacity: 0.4;
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-tab {
+    transition: none;
+  }
+}
+
+.terminal-comment {
+  position: relative;
+  min-width: 0;
+}
+.terminal-comment-line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: min(36rem, 72vw);
+  min-width: 0;
+}
+.app-shell .terminal-comment-edit {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: #4b6789;
+}
+.app-shell .terminal-comment-edit:hover {
+  background: #eaf3ff;
+  box-shadow: none;
+  color: #245fa5;
+}
+.terminal-comment-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+.app-shell .terminal-comment-add {
+  font-style: italic;
+  font-weight: 400;
+}
+.app-shell .terminal-comment-menu .terminal-comment-clear {
+  margin-left: auto;
+  color: #b42318;
+}
+
+.model-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.model-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 4px 4px 4px 10px;
+  transition: background-color 120ms ease;
+}
+.model-list li:hover {
+  background: #f3f6f8;
+}
+.model-add {
+  display: flex;
+  gap: 8px;
+}
+.model-add input {
+  flex: 1;
+}
+.model-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Session history sits first in the tab row, styled like the + tab. */
+.app-shell .session-tab-row > details.terminal-history {
+  flex-shrink: 0;
+  align-self: flex-end;
+}
+.app-shell .session-tab-row > .terminal-history > summary {
+  width: 34px;
+  height: 33px;
+  margin-top: 4px;
+  border-radius: 8px 8px 0 0;
+  background: #1f2937;
+  color: #cbd5e1;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+.app-shell .session-tab-row > .terminal-history > summary:hover,
+.app-shell .session-tab-row > .terminal-history[open] > summary {
+  background: #374151;
+  color: #fff;
+}
+.app-shell .session-tab-row > .terminal-history > summary:focus-visible {
+  outline: 2px solid #f8fafc;
+  outline-offset: -2px;
+}
+.session-tab-row > .terminal-history .terminal-history-menu {
+  top: calc(100% + 3px);
+}
+
+/* Reminders */
+.app-shell button.reminders-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #bfd5ef;
+  border-radius: 50%;
+  background: #d9ebff;
+  color: #25466b;
+}
+/* Settings, beside the reminders bell: a gear in the same circle. */
+.app-shell button.header-settings-button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #bfd5ef;
+  border-radius: 50%;
+  background: #d9ebff;
+  color: #25466b;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.app-shell button.header-settings-button:hover {
+  background: #c4ddfb;
+  box-shadow: 0 0 0 3px #ffffff30;
+}
+.app-shell button.header-settings-button[aria-current] {
+  background: #fff;
+  box-shadow: 0 0 0 3px #ffffff50;
+}
+.app-shell button.header-settings-button > span {
+  transition: transform 0.3s ease;
+}
+.app-shell button.header-settings-button:hover > span {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell button.header-settings-button > span {
+    transition: none;
+  }
+}
+.app-shell button.reminders-button:hover {
+  background: #c4ddfb;
+  box-shadow: 0 0 0 3px #ffffff30;
+}
+.reminders-count {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid #345f8e;
+  border-radius: 9px;
+  background: #e8873a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+.reminder-duration {
+  display: inline-flex;
+  gap: 8px;
+}
+dialog .reminder-duration input {
+  width: 84px;
+}
+.reminder-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+}
+.reminder-at {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.reminder-at input {
+  cursor: pointer;
+}
+dialog .reminder-at-picker {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: 6px 10px;
+}
+.reminder-when legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 12px;
+}
+.reminder-mode {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #f4f8fd;
+}
+dialog .reminder-mode button {
+  border-color: transparent;
+  background: transparent;
+  color: #264f80;
+  padding: 6px 14px;
+}
+dialog .reminder-mode button:hover {
+  background: #e3eefb;
+  box-shadow: none;
+}
+dialog .reminder-mode button[aria-pressed="true"] {
+  background: #245fa5;
+  color: #fff;
+}
+.reminder-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #e3ebf3;
+}
+.reminder-list h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 650;
+}
+/* Fills the window's spare height and scrolls under its sticky header. The
+   zero height keeps the rows from sizing the window; the minimum (header plus
+   about three rows) sets how small the window can be resized. */
+.reminder-table-scroll {
+  flex: 1 1 auto;
+  height: 0;
+  min-height: calc(32px + 3 * 64px);
+  overflow-y: auto;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+}
+.app-shell .reminder-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 12px;
+  font-size: 11px;
+}
+.app-shell .reminder-table td {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 10px 12px;
+  font-size: 15px;
+  vertical-align: middle;
+}
+.app-shell .reminder-table tr:last-child td {
+  border-bottom: 1px solid #c4d9f1;
+}
+.reminder-list-message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.app-shell .reminder-table td.reminder-when-cell {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.app-shell .reminder-when-cell small {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  font-weight: 550;
+  color: #4b6789;
+}
+.app-shell .reminder-table td.reminder-actions-cell {
+  width: 1%;
+}
+/* A floating, draggable window: no backdrop, the page behind stays usable. */
+dialog.reminders-dialog {
+  position: fixed;
+  inset: 72px 24px auto auto;
+  z-index: 50;
+  margin: 0;
+  resize: both;
+  min-width: min(380px, calc(100vw - 48px));
+  max-width: calc(100vw - 48px);
+  min-height: min-content;
+  max-height: calc(100dvh - 96px);
+}
+dialog.reminders-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.reminders-dialog[open] > :not(.reminder-list) {
+  flex: none;
+}
+.reminders-dialog-heading {
+  /* Reaches into the dialog's top and side padding so the whole top edge drags. */
+  margin: -28px -28px 0;
+  padding: 28px 28px 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.reminders-dialog-heading:active {
+  cursor: grabbing;
+}
+.app-shell .reminder-table td.reminder-table-empty {
+  text-align: center;
+  padding-block: 24px;
+}
+dialog.reminder-alert {
+  width: 420px;
+  padding: 32px 28px 24px;
+  text-align: center;
+  animation: reminder-pop 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.reminder-alert-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #fff1e3;
+  color: #c2621a;
+  animation: reminder-ring 900ms ease-in-out 200ms 2;
+}
+.reminder-alert-icon svg {
+  width: 26px;
+  height: 26px;
+}
+.reminder-alert h2 {
+  margin: 14px 0 4px;
+  color: #8a4a17;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+dialog p.reminder-alert-message {
+  margin: 0;
+  color: #203751;
+  font-size: 18px;
+  font-weight: 550;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+dialog p.reminder-alert-due {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+.reminder-snooze {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+dialog button.reminder-dismiss {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 15px;
+  font-size: 13px;
+}
+@keyframes reminder-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+@keyframes reminder-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20%,
+  60% {
+    transform: rotate(-12deg);
+  }
+  40%,
+  80% {
+    transform: rotate(12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.reminder-alert,
+  .reminder-alert-icon {
+    animation: none;
+  }
+}
+
+/* Skills: the launch form's generated fields and the Settings editor. */
+.skill-field small,
+.skill-field-editor small,
+.skill-editor small {
+  font-weight: 400;
+  color: #61717d;
+}
+.skill-warning {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.875rem;
+}
+.skill-values {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: #61717d;
+}
+.skill-values dd {
+  margin: 0;
+}
+.skill-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.skill-preview code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: #f3f6f8;
+  padding: 8px 10px;
+}
+.skill-settings-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #dce3e8;
+  border-radius: 10px;
+  padding: 10px 14px;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+.skill-list li:hover {
+  border-color: #b9c7d2;
+  background: #fafcfd;
+}
+.skill-list li.skill-disabled {
+  opacity: 0.65;
+}
+.skill-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.skill-summary code {
+  overflow-wrap: anywhere;
+  color: #245fa5;
+}
+.skill-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.skill-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  align-items: end;
+  border: 0;
+  padding: 0;
+}
+.skill-editor label,
+.skill-field-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+.skill-editor label.agent-yolo-toggle,
+.skill-field-editor label.agent-yolo-toggle {
+  flex-direction: row;
+  align-items: center;
+}
+.skill-field-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+  background: #fbfcfd;
+}
+.skill-template {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875rem;
+}
+.stop-session-dialog-host {
+  display: contents;
+}
+.app-shell button.danger {
+  border-color: #c2414b;
+  background: #c2414b;
+  color: #fff;
+}
+.app-shell button.danger:hover:not(:disabled) {
+  background: #a3333c;
+}
+.skill-editor .agent-review-mode label {
+  flex-direction: row;
+  align-items: center;
+  font-weight: 400;
+}
+.agent-form > label.skill-field.agent-yolo-toggle {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.agent-form > label.skill-field.agent-yolo-toggle small {
+  flex-basis: 100%;
+}
+
+/* Skills settings: filter, bulk actions and the import review. */
+.skill-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.skill-toolbar input[type="search"] {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.skill-summary input[type="checkbox"] {
+  align-self: center;
+}
+.skill-notice {
+  border-radius: 8px;
+  background: #eef7f1;
+  color: #1f6a3c;
+  padding: 8px 12px;
+}
+.skill-import {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  border: 1px solid #e2c675;
+  border-radius: 10px;
+  background: #fffbf0;
+  padding: 14px 16px;
+}
+.skill-import h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.skill-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skill-import-list code {
+  color: #61717d;
+}
+
+/* A workspace link (directory, branch, ticket, PR) led by a muted icon. */
+.icon-labeled {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.link-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--muted, #5b6b7f);
+}
+/* A link's icon shows the same hover text as the link it leads. */
+.app-shell
+  .icon-labeled:has(> .link-icon:hover)
+  :is(.directory-path-name, .branch-name, .external-link)[data-tooltip]::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+/* A Workspace link's tooltip has the path, then where the link goes. */
+.app-shell .directory-path-link .directory-path-name[data-tooltip]::after,
+.app-shell .ticket-directory-link[data-tooltip]::after,
+.app-shell .branch-name[data-tooltip]::after {
+  white-space: pre;
+}
+/* A directory's folder icon leads its name, inside the link when there is one. */
+.directory-path-link,
+.ticket-directory-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.app-shell
+  .directory-path:has(> .link-icon:hover)
+  .directory-path-name[data-tooltip]::after,
+.app-shell
+  .directory-path-link:hover
+  .directory-path-name[data-tooltip]::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* The ticket name, not the ticket ID, takes the wide column. */
+.app-shell #tickets-table td.ticket-col-actions,
+.app-shell #tickets-table td.ticket-col-identifier {
+  width: auto;
+}
+.app-shell #tickets-table td.ticket-col-actions {
+  min-width: 0;
+}
+.app-shell #tickets-table td.ticket-col-next {
+  min-width: 320px;
+  max-width: 480px;
+}
+.app-shell #tickets-table td.ticket-col-title {
+  width: 35%;
+  min-width: 380px;
+}
+.ticket-link .ticket-name {
+  font-weight: 400;
+  font-size: 13px;
+}
+.ticket-link:hover .ticket-name {
+  text-decoration: underline;
+}
+/* The ticket ID matches the reserved directory name's type. */
+.app-shell #tickets-table td.ticket-col-identifier .external-link-label {
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: normal;
+}
+
+/* Branch names get more room in the sessions table before truncating. */
+/* Clicking a running session's row opens it. */
+.app-shell #tmux-sessions-table tr.tmux-session-openable {
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.app-shell #tmux-sessions-table tr.tmux-session-openable:hover {
+  background: #eef5fd;
+}
+.app-shell #tmux-sessions-table td.tmux-session-branch {
+  min-width: 300px;
+}
+.app-shell #tmux-sessions-table .tmux-session-branch .branch-name {
+  max-width: 48ch;
+}
+.filters .workspace-filter-choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+/* gh account selectors for repositories and work items */
+.repository-identities {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line, rgba(127, 127, 127, 0.2));
+}
+.repository-identities h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.repository-identities .muted {
+  margin: 0;
+}
+.github-identity {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+.github-identity select {
+  min-width: 0;
+  max-width: 100%;
+}
+.github-identity .error {
+  font-size: 0.8rem;
+}
+
+/* Which agent runs PR health checks */
+.review-check-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin: 16px 0 4px;
+  padding: 0;
+  border: 0;
+}
+.review-check-agent legend {
+  float: left;
+  margin-right: 6px;
+  font-weight: 600;
+}
+.review-check-agent label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-check-agent input {
+  margin: 0;
+  accent-color: #264f80;
+  color-scheme: light;
+}
+.field-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #9aa7b1;
+  border-radius: 50%;
+  color: #61717d;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+}
+.field-help:hover,
+.field-help:focus-visible {
+  border-color: #61717d;
+  color: #1f2a33;
+}
+.field-help:focus-visible {
+  outline: 2px solid #12765e;
+  outline-offset: 2px;
+}
+.external-link:has(> .link-icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.external-link > .link-icon-ticket {
+  color: #5e6ad2;
+}
+
+/* A session's tmux screen, shown after hovering its entry for half a second. */
+.terminal-preview {
+  position: fixed;
+  z-index: 2000;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  border: 1px solid #294e79;
+  border-radius: 9px;
+  background: #0f1b2b;
+  color: #dce9f8;
+  box-shadow: 0 16px 40px #0f1b2b55;
+  pointer-events: none;
+  animation: terminal-preview-in 0.15s ease-out;
+}
+.terminal-preview pre {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre;
+  overflow: hidden;
+}
+.terminal-preview-status {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+/* A preview that opens its session takes the pointer and lights up on hover. */
+.terminal-preview-openable {
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.terminal-preview-openable:hover {
+  border-color: #6ea8ec;
+  box-shadow:
+    0 0 0 2px #6ea8ec66,
+    0 16px 40px #0f1b2b55;
+}
+@keyframes terminal-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .terminal-preview {
+    animation: none;
+  }
+}
+/* The Sessions table's eye button stays highlighted while its preview shows. */
+.app-shell .table-icon-button.terminal-history-peek[aria-pressed="true"] {
+  background: #d9eaff;
+  color: #245fa5;
+}
+
+/* A workspace's Sessions button leads with its session count in a circle. */
+.app-shell button.session-count-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-block: 4px;
+}
+.session-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #245fa5;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+/* A header's ? help icon: its tooltip wraps and opens below the header. */
+.app-shell .table-icon-button.help-tip,
+.app-shell .table-icon-button.help-tip:hover:not(:disabled) {
+  vertical-align: middle;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.app-shell .table-icon-button.help-tip[data-tooltip]::after {
+  top: calc(100% + 6px);
+  bottom: auto;
+  width: max-content;
+  max-width: 320px;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+/* Skill sample prompts: rich-text editors in Settings, readable cards on launch. */
+.sample-prompts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sample-prompts h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+.sample-prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sample-prompt-list > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sample-prompt-host {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+}
+.sample-prompt-host .ql-toolbar.ql-snow {
+  border: 1px solid #dce3e8;
+  border-radius: 8px 8px 0 0;
+  background: #f5f9fd;
+  font-family: inherit;
+}
+.sample-prompt-host .ql-toolbar.ql-snow + .ql-container.ql-snow {
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.sample-prompt-host .ql-container.ql-snow {
+  height: auto;
+  border: 1px solid #dce3e8;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  background: #fff;
+}
+.sample-prompt-host .ql-editor {
+  min-height: calc(3 * 1.55em + 20px);
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  line-height: 1.55;
+}
+.sample-prompt-host:focus-within:not(.sample-prompt-readonly) {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.sample-prompt-readonly .ql-container.ql-snow {
+  background: #f8fafb;
+  transition: border-color 150ms ease;
+}
+.sample-prompt-readonly .ql-editor {
+  min-height: 0;
+  max-height: 200px;
+}
+.sample-prompt-list > li:hover .sample-prompt-readonly .ql-container.ql-snow {
+  border-color: #b9c7d2;
+}
+.sample-prompt-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Applied-filter count chip with a circled x that clears the filters. */
+.filter-count-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 2px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.app-shell button.filter-count-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b6789;
+  box-shadow: none;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    transform 150ms ease;
+}
+.app-shell button.filter-count-clear:hover {
+  background: transparent;
+  box-shadow: none;
+  color: #c2414b;
+  transform: scale(1.1);
+}
+.app-shell button.filter-count-clear:focus-visible {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 1px;
+}
+
+/* A caution under a dialog field; empty until the chosen value calls for it. */
+.field-warning:empty {
+  display: none;
+}
+.field-warning {
+  display: block;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* In-app user guide (docs/user-guide.md rendered by react-markdown). */
+.user-guide .user-guide-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* The logo sits bare, without the border and spacing guide images get. */
+.user-guide .user-guide-title img {
+  flex-shrink: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.user-guide {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px 40px 48px;
+  line-height: 1.65;
+  color: #1f2a33;
+}
+.user-guide h1 {
+  margin: 0 0 16px;
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.user-guide h2 {
+  margin: 40px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #dce3e8;
+  font-size: 1.4rem;
+}
+.user-guide h3 {
+  margin: 28px 0 8px;
+  font-size: 1.1rem;
+}
+.user-guide :is(h1, h2, h3) {
+  /* Keeps a heading clear of the top bar after an in-page link. */
+  scroll-margin-top: 80px;
+}
+.user-guide p,
+.user-guide ul,
+.user-guide ol {
+  margin: 0 0 14px;
+}
+.user-guide :is(ul, ol) {
+  padding-left: 24px;
+}
+.user-guide li + li {
+  margin-top: 4px;
+}
+.user-guide a {
+  color: #245fa5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.user-guide a:hover {
+  color: #194c87;
+}
+.user-guide code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f0f4f7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+}
+.user-guide pre {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: #f3f6f8;
+}
+.user-guide pre code {
+  padding: 0;
+  background: none;
+}
+.user-guide blockquote {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid #fde68a;
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+}
+.user-guide blockquote p:last-child {
+  margin-bottom: 0;
+}
+.user-guide img {
+  display: block;
+  max-width: 100%;
+  margin: 8px 0 20px;
+  border: 1px solid #dce3e8;
+  border-radius: 10px;
+}
+.user-guide-table {
+  margin: 0 0 18px;
+  overflow-x: auto;
+}
+.user-guide table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.user-guide :is(th, td) {
+  padding: 8px 10px;
+  border: 1px solid #dce3e8;
+  text-align: left;
+  vertical-align: top;
+}
+.user-guide th {
+  background: #f5f9fd;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .user-guide {
+    padding: 20px 16px 32px;
+  }
+}
+
+/* tmux names and socket paths read whole, on one line. */
+.app-shell .tmux-session-name code,
+.app-shell .tmux-session-socket code {
+  font-size: 12px;
+  white-space: nowrap;
+}

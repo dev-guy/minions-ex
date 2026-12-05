@@ -1,0 +1,35 @@
+{
+  "dependencies": {
+    "@tanstack/react-query": "^5.108.4",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-unicode11": "^0.10.0-beta.334",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/xterm": "6.1.0-beta.340",
+    "date-fns": "^4.4.0",
+    "phoenix": "file:../deps/phoenix",
+    "phoenix_html": "file:../deps/phoenix_html",
+    "phoenix_live_view": "file:../deps/phoenix_live_view",
+    "quill": "^2.0.3",
+    "react": "^19.1.1",
+    "react-arborist": "^5.0.0",
+    "react-dom": "^19.1.1",
+    "react-markdown": "^10.1.0",
+    "rehype-slug": "^6.0.0",
+    "remark-gfm": "^4.0.1",
+    "topbar": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/phoenix": "^1.6.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.1.9",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:sort": "node --experimental-strip-types --test test/directory_sort.test.mjs",
+    "test:terminal": "node --experimental-strip-types --test test/terminal_keyboard.test.mjs test/terminal_mouse.test.mjs",
+    "format": "prettier --write js/index.tsx js/api.ts js/elapsed_time.tsx css/dashboard.css",
+    "test:queries": "node test/run_query_tests.mjs"
+  }
+}

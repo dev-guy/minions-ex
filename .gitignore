@@ -1,0 +1,92 @@
+# The directory Mix will write compiled artifacts to.
+/_build/
+
+# If you run "mix test --cover", coverage assets end up here.
+/cover/
+
+# The directory Mix downloads your dependencies sources to.
+/deps/
+
+# Where 3rd-party dependencies like ExDoc output generated docs.
+/doc/
+
+# Ignore .fetch files in case you like to edit your project deps locally.
+/.fetch
+
+# If the VM crashes, it generates a dump, let's ignore it too.
+erl_crash.dump
+
+# Also ignore archive artifacts (built via "mix archive.build").
+*.ez
+
+# Temporary files, for example, from tests.
+/tmp/
+
+# Ignore package tarball (built via "mix hex.build").
+minions-*.tar
+
+# Ignore assets that are produced by build tools.
+/priv/static/assets/
+
+# Ignore digested assets cache.
+/priv/static/cache_manifest.json
+
+# Elixir language server caches.
+.elixir_ls/
+.lexical/
+
+# Node.js dependencies and package manager caches.
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/unplugged/
+.yarn/install-state.gz
+.pnp.*
+
+# React build output and tooling caches.
+build/
+dist/
+.next/
+out/
+.vite/
+.cache/
+.parcel-cache/
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+
+# Test coverage and reports.
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Package manager debug logs.
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment files; keep shareable templates.
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Local secret configuration and private key files.
+.secrets/
+/config/*.secret.exs
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local workspace data and operating system files.
+/.local/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
