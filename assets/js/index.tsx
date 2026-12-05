@@ -2228,6 +2228,8 @@ type SettingsTab = (typeof settingsTabs)[number]["id"];
 
 function App() {
   const cache = useQueryClient();
+  // The wordmark bounces once when the app starts.
+  const [brandIntro, setBrandIntro] = useState(true);
   const skills = useSkillDefinitions();
   const topbarRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -2993,7 +2995,7 @@ function App() {
                 <button
                   id={`archive-ticket-${row.ticket.id}`}
                   type="button"
-                  className="quiet small"
+                  className="secondary small"
                   aria-busy={busy}
                   disabled={busy}
                   aria-label={`${row.ticket.archived ? "Unarchive" : "Archive"} ${row.ticket.identifier}`}
@@ -5373,18 +5375,6 @@ function App() {
                               Checkout
                             </button>
                           )}
-                          {/* Workspace shows Reserve in the Ticket column. */}
-                          {view !== "work" &&
-                            !active &&
-                            dir.available &&
-                            dir.repositoryId && (
-                              <button
-                                className="secondary small"
-                                onClick={() => setReserveDirectory(dir)}
-                              >
-                                Reserve
-                              </button>
-                            )}
                           {view === "work" && historicalItems.length > 0 && (
                             <button
                               className="secondary small"
@@ -5412,8 +5402,12 @@ function App() {
                             disabled={
                               !dir.available || item?.preparation === "running"
                             }
+                            // Workspace shows Reserve in the Ticket column.
                             onReserve={
-                              !active && dir.available && dir.repositoryId
+                              view !== "work" &&
+                              !active &&
+                              dir.available &&
+                              dir.repositoryId
                                 ? () => setReserveDirectory(dir)
                                 : undefined
                             }
@@ -5802,26 +5796,14 @@ function App() {
         )}
         <div className="actions">
           {reservation && directory && (
-            <>
-              <AgentActions
-                directory={directory}
-                ticket={ticket}
-                workItemId={item.id}
-                repository={repo?.name || ""}
-                disabled={
-                  !directory.available || item.preparation === "running"
-                }
-                onUnreserve={() => unreserveDirectory(item)}
-              />
-              <button
-                id={`unreserve-work-item-${item.id}`}
-                className="quiet"
-                disabled={busy}
-                onClick={() => unreserveDirectory(item)}
-              >
-                Unreserve
-              </button>
-            </>
+            <AgentActions
+              directory={directory}
+              ticket={ticket}
+              workItemId={item.id}
+              repository={repo?.name || ""}
+              disabled={!directory.available || item.preparation === "running"}
+              onUnreserve={() => unreserveDirectory(item)}
+            />
           )}
           <button
             className="quiet"
@@ -6128,7 +6110,10 @@ function App() {
         <div className="brand">
           <a
             id="nav-user-guide"
-            className="brand-link"
+            className={["brand-link", brandIntro && "brand-link-intro"]
+              .filter(Boolean)
+              .join(" ")}
+            onAnimationEnd={() => setBrandIntro(false)}
             href="/"
             title="User guide"
             aria-current={view === "guide" && !sessionOpen ? "page" : undefined}
@@ -6914,7 +6899,10 @@ function App() {
                             )}
                         </div>
                       )}
-                      <nav className="actions" aria-label="Ticket pagination">
+                      <nav
+                        className="actions table-pager"
+                        aria-label="Ticket pagination"
+                      >
                         <button
                           className="secondary"
                           aria-busy={query.isFetching}

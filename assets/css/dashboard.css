@@ -168,6 +168,10 @@ a:hover {
   text-decoration: none;
   animation: brand-bounce 0.7s ease-out;
 }
+/* The same bounce once when the app starts. */
+.brand-link-intro {
+  animation: brand-bounce 0.7s ease-out 0.3s;
+}
 @keyframes brand-bounce {
   20% {
     transform: translateY(-6px);
@@ -239,6 +243,46 @@ a:hover {
   /* Turns about the window's vertical center line. */
   transform-origin: 25.5px 18.5px;
   animation: brand-flip 2.2s ease-in-out;
+}
+.brand-mark[data-animation="drop"] .brand-window img {
+  animation: brand-drop 1.8s;
+}
+/* Ducks out the top, then falls back in from the sky, squashes on landing and
+   bounces twice. Squashes happen about the feet, the default origin. */
+@keyframes brand-drop {
+  0% {
+    transform: translateY(0);
+    animation-timing-function: ease-in;
+  }
+  12%,
+  30% {
+    transform: translateY(-26px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  55% {
+    transform: translateY(0) scale(1);
+    animation-timing-function: ease-out;
+  }
+  61% {
+    transform: translateY(0) scale(1.2, 0.8);
+    animation-timing-function: ease-out;
+  }
+  70% {
+    transform: translateY(-5px) scale(0.95, 1.05);
+    animation-timing-function: ease-in;
+  }
+  79% {
+    transform: translateY(0) scale(1.08, 0.92);
+    animation-timing-function: ease-out;
+  }
+  86% {
+    transform: translateY(-1.5px) scale(1);
+    animation-timing-function: ease-in;
+  }
+  93%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
 }
 @keyframes brand-peek {
   25%,
@@ -429,6 +473,7 @@ a:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .brand-link-intro,
   .brand-link:hover,
   .brand-window img,
   .brand-puzzle span {
@@ -1246,6 +1291,15 @@ dialog textarea {
   gap: 8px;
   flex-wrap: wrap;
   align-items: center;
+}
+/* Previous/Next stay on screen however long the table is. */
+.table-pager {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding: 12px 16px;
+  background: #fff;
+  border-top: 1px solid #e3edf8;
 }
 .manual-actions {
   border-top: 1px solid #e7ece2;
@@ -2940,7 +2994,9 @@ html:has(.agent-overlay) {
 .documents {
   display: grid;
   gap: 16px;
+  width: 100%;
   max-width: 1400px;
+  margin-inline: auto;
 }
 .document-picker-controls {
   padding: 16px;

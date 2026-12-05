@@ -519,7 +519,7 @@ lowers the maximum, longer choices are shortened to it.
 
 1. Find a ticket under **Tickets** and choose **Track ticket**.
 2. Reserve a free checkout for it, then prepare its branch.
-3. From the checkout's **Actions** menu, start one of your
+3. From the checkout's **New session** menu, start one of your
    [skills](#skills) or a plain Codex or Claude session.
 4. Watch and steer the agent in the browser terminal. Take control when you
    need to type.

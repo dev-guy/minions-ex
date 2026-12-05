@@ -115,9 +115,9 @@ export function AgentActions({
   repository: string;
   directory: DirectoryLabel;
   disabled?: boolean;
-  // Offered when the directory has no ticket and can take one.
+  // A Reserve button, when the directory has no ticket and can take one.
   onReserve?: () => void;
-  // Offered when the directory is reserved for a ticket.
+  // An Unreserve button, when the directory is reserved for a ticket.
   onUnreserve?: () => void;
 }) {
   const runs = useRuns();
@@ -130,7 +130,29 @@ export function AgentActions({
   const agentUnavailable = disabled || runs.isPending || runs.isError;
   return (
     <>
-      {/* The Sessions button sits above the Actions menu, which ends the column. */}
+      {/* Reserve or Unreserve, then the Sessions button, sit above the New
+          session menu, which ends the column. */}
+      {onUnreserve ? (
+        <button
+          id={`unreserve-${workItemId || directory.id}`}
+          type="button"
+          className="secondary small"
+          onClick={onUnreserve}
+        >
+          Unreserve
+        </button>
+      ) : (
+        onReserve && (
+          <button
+            id={`reserve-${directory.id}`}
+            type="button"
+            className="secondary small"
+            onClick={onReserve}
+          >
+            Reserve
+          </button>
+        )
+      )}
       {runs.isError && <small role="status">Agent sessions unavailable</small>}
       <WorkspaceTerminals
         workItemId={workItemId}
@@ -144,20 +166,12 @@ export function AgentActions({
       />
       <select
         id={`agent-actions-${workItemId || directory.id}`}
-        aria-label={`Actions for ${directory.title || directory.path}`}
+        aria-label={`New session for ${directory.title || directory.path}`}
         value=""
-        disabled={agentUnavailable && !onReserve && !onUnreserve}
+        disabled={disabled}
         onChange={(event) => {
           if (event.target.value === "shell") {
             setTerminalsOpen(true);
-            return;
-          }
-          if (event.target.value === "reserve") {
-            onReserve?.();
-            return;
-          }
-          if (event.target.value === "unreserve") {
-            onUnreserve?.();
             return;
           }
           const kind = event.target.value as ActionKind;
@@ -167,28 +181,21 @@ export function AgentActions({
           }));
         }}
       >
-        <option value="">Actions…</option>
-        <optgroup label="New session">
-          {sessionTypes({ skills: skills.data }).map((type) => (
-            <option
-              key={type.id}
-              value={type.id}
-              title={type.disabledReason}
-              disabled={
-                type.id === "shell"
-                  ? disabled
-                  : !!type.disabledReason || agentUnavailable
-              }
-            >
-              {type.label}
-            </option>
-          ))}
-        </optgroup>
-        {onUnreserve ? (
-          <option value="unreserve">Unreserve…</option>
-        ) : (
-          onReserve && <option value="reserve">Reserve…</option>
-        )}
+        <option value="">New session…</option>
+        {sessionTypes({ skills: skills.data }).map((type) => (
+          <option
+            key={type.id}
+            value={type.id}
+            title={type.disabledReason}
+            disabled={
+              type.id === "shell"
+                ? disabled
+                : !!type.disabledReason || agentUnavailable
+            }
+          >
+            {type.label}
+          </option>
+        ))}
       </select>
     </>
   );
