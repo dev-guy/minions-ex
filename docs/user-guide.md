@@ -13,10 +13,10 @@ checkouts. It tracks which Linear ticket each checkout is reserved for, watches
 the checkout's branch and pull request on GitHub, and launches Codex or Claude
 sessions in tmux that you can watch and control from the browser.
 
-It runs on your own machine. The server only accepts requests from this computer,
+minions runs on your own computer. The server only accepts requests from this computer,
 and everyone signed in shares the same tickets, checkouts and sessions.
 
-![The Workspace page: reserved checkouts with their tickets, workflow status, pull request and review signals](images/workspace.png)
+![The Workspace page: reserved checkouts with their tickets, workflow status, pull request and review signals](images/workspace.webp)
 
 ## What it does
 
@@ -35,6 +35,34 @@ and everyone signed in shares the same tickets, checkouts and sessions.
 
 minions never commits, pushes or merges for you. Workflow statuses change only
 when you change them; GitHub and Linear data only inform what you see.
+
+### A quick tour
+
+In cards view, **Workspace** puts each checkout's ticket, branch, pull request,
+checks, approvals and PR assessment on one card.
+
+![A Workspace card: ticket, workflow status, repository, branch, pull request, checks, approvals and PR assessment](images/workspace-cards.webp)
+
+**Tickets** shows the tickets you track, with counts at the top. The eye icon in
+the Description column opens the ticket's Linear description.
+
+![The Tickets page: tracked tickets with their status, assignee and checkout](images/tickets.webp)
+
+![A ticket's description, opened from the Tickets page](images/ticket-description.webp)
+
+**Directories** lists every checkout found under your root directories, with
+its Git state, reservation and branch.
+
+![The Directories page: checkouts with their Git status, workflow status, repository and branch](images/directories.webp)
+
+**Pull Requests** lists the pull requests found for your checkouts.
+
+![The Pull Requests page: each PR with its title, checkout, ticket, repository and branch](images/pull-requests.webp)
+
+**Sessions** lists every tmux session on the machine, with who started it and
+what it's running.
+
+![The Sessions page: tmux sessions with their user, checkout, ticket, pull request, branch and status](images/sessions.webp)
 
 ## Requirements
 
@@ -183,6 +211,8 @@ the teams you choose, by ticket prefix (the `ENG` in `ENG-123`).
 secret are encrypted with `.local/vault.key`. Back it up; without it, saved
 Linear credentials can't be read and every user has to reconnect.
 
+![Settings → Linear: connection method, workspace for ticket links, and OAuth settings](images/settings-linear.webp)
+
 ## Skills
 
 A skill is a saved agent command with a launch form. A new installation has
@@ -202,6 +232,8 @@ Each skill has:
   run on;
 - **sample prompts**, which the launch form's **Add** copies into Additional
   instructions.
+
+![Settings → Skills: each skill's label, command and number of launch-form fields](images/settings-skills.webp)
 
 ## How minions uses tmux
 
@@ -298,6 +330,8 @@ The account that applies is the work item's own, then its repository's, then
 `gh`'s active account. A checkout follows the work item reserved in it, or its
 repository when nothing is reserved.
 
+![Settings → GitHub: the gh account each repository uses](images/settings-github.webp)
+
 **What happens when a skill or agent runs**
 
 When minions starts an agent session, a skill, or a browser terminal, it asks
@@ -309,8 +343,8 @@ that one tmux session only:
 - Git is pointed at `gh` for HTTPS credentials in the same session, and other
   credential helpers (such as Git Credential Manager) are turned off there, so
   `git fetch`, `pull` and `push` over HTTPS also use that account.
-- minions' own GitHub work (syncing pull requests and approvals, the PR health
-  check) uses the same rule.
+- minions' own GitHub work (syncing pull requests and approvals, and
+  [pull request assessments](#pull-request-assessments)) uses the same rule.
 
 Nothing changes globally. `gh auth switch` is never run, so two sessions can act
 as different accounts at the same time, and your own terminals outside minions
@@ -328,7 +362,7 @@ keep `gh`'s active account.
 - **The account must stay signed in to `gh`.** If `gh` can't produce its token,
   the session doesn't start and minions tells you to run `gh auth login` for it.
 
-## PR health check
+## Pull Request Assessments
 
 **Assess PR** asks an agent to account for every piece of review feedback
 on a checkout's pull request and say whether anything still needs your
@@ -477,7 +511,7 @@ flowchart LR
   Term --> CLI
 ```
 
-![minions architecture diagram](architecture.png)
+![minions architecture diagram](images/architecture.webp)
 
 [View this diagram on mermaid.ai](https://mermaid.ai/d/471eff8f-7c16-4033-bd8d-409a00e7922e)
 
@@ -511,7 +545,7 @@ background jobs, and periodic refreshes. A crash in one process is restarted by
 its supervisor without taking down the rest.
 
 - **Oban** runs background work from queues stored in Postgres, one job at a time
-  per queue: GitHub sync, directory scans, ticket refreshes, and PR health checks.
+  per queue: GitHub sync, directory scans, ticket refreshes, and pull request assessments.
   Failed jobs retry with backoff.
 - **erlexec** starts `tmux attach` for each browser terminal and streams it over a
   WebSocket.
