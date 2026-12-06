@@ -69,3 +69,7 @@ cd assets && npm run typecheck
 
 Use `mix ash.migrate` (not `mix ecto.migrate`) for migrations. `AGENTS.md` has
 the coding conventions for this repository.
+
+## Why
+
+The goal of this project is to be a tool for a robot coordinator. I’m currently the supervisor. A lot of what I do can be automated. I’m hoping to free myself up to do product management and design. https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963
