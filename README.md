@@ -36,6 +36,7 @@ which needs `make`, a C++17 compiler and a `SHELL` environment variable.
    ```
 
 4. Open [localhost:4000](http://localhost:4000) and sign in as `admin`.
+   To serve HTTPS instead, see [Optional: use HTTPS](#optional-use-https).
 
 [Getting started](docs/user-guide.md#getting-started) in the user guide walks
 through each step, creating your own account, and connecting Linear and GitHub.
@@ -51,11 +52,89 @@ a new installation has none.
 | `PORT` | Server port (default `4000`) |
 | `SECRET_KEY_BASE` | Generated in `.local/secret_key_base` on first start; signs browser sessions |
 | `TOKEN_SIGNING_SECRET` | Generated in `.local/token_signing_secret`; signs sign-in tokens |
+| `MINIONS_AGENT_NOTIFICATIONS` | Turns the [agent inbox](docs/user-guide.md#agent-inbox) on (`true`) or off (`false`) for sessions started afterwards; on by default with `mix phx.server`, off in production builds |
+| `MINIONS_AGENT_NOTIFICATIONS_DIR` | Moves the agent inbox's private spool and hook helper; keep it outside every repository |
 | `MINIONS_VAULT_KEY` | Base64 32-byte key, generated in `.local/vault.key`; encrypts saved Linear credentials |
 
 Keep `.local/` private (Git ignores it) and back up `vault.key` separately from
 the database: losing it makes saved Linear credentials unreadable. Deleting a
 signing secret signs everyone out.
+
+## Optional: use HTTPS
+
+minions serves plain HTTP at `http://localhost:4000` by default. Browsers
+already treat `localhost` as secure, so HTTPS is optional. To use it, make a
+certificate your browsers trust with
+[mkcert](https://github.com/FiloSottile/mkcert):
+
+```sh
+brew install mkcert nss   # macOS; nss lets mkcert add its root to Firefox
+# Debian/Ubuntu instead: sudo apt install mkcert libnss3-tools
+mkcert -install           # once per machine; asks for your password
+mkdir -p .local/tls
+mkcert -cert-file .local/tls/localhost.pem \
+  -key-file .local/tls/localhost-key.pem localhost 127.0.0.1 ::1
+```
+
+On Linux, Chrome and Firefox both keep their trusted roots in NSS, so install
+`certutil` (`libnss3-tools` on Debian/Ubuntu, `nss-tools` on Fedora) before
+`mkcert -install`. Homebrew on Linux also works with the `brew` line.
+
+Restart the server. While both files exist in `.local/tls/`, minions serves
+HTTPS only, at `https://localhost:4000`, and plain HTTP gets no answer. Delete
+them and restart to go back to HTTP.
+
+Before switching, know that:
+
+- **The browser starts fresh.** Browsers keep local storage separately for
+  `http://` and `https://`, so the Sessions list in the sidebar, saved filters,
+  layout choices and session tab order start empty. You stay signed in.
+- **mkcert's root key is powerful.** `mkcert -install` adds a root certificate
+  authority to your system and browser trust stores. Its private key, in
+  `mkcert -CAROOT`, can sign a certificate for any site, so never share it.
+- **The certificate expires** in about two years. When the server won't start
+  because of it, run the last command again and restart.
+- **Some tools need mkcert's root.** Node.js programs, including Claude Code,
+  use their own list of trusted certificates instead of the system's; see
+  [Tidewave over HTTPS](#tidewave-over-https). `curl` on some systems needs
+  `--cacert "$(mkcert -CAROOT)/rootCA.pem"`.
+
+### Tidewave over HTTPS
+
+[Tidewave](https://tidewave.ai) serves its MCP endpoint from the minions
+server at `/tidewave/mcp`, so once minions serves HTTPS, an agent pointed at
+`http://localhost:4000/tidewave/mcp` can no longer reach it. For Claude Code:
+
+1. Point the MCP server at the HTTPS address:
+
+   ```sh
+   claude mcp remove tidewave -s local
+   claude mcp add --transport http -s local tidewave https://localhost:4000/tidewave/mcp
+   ```
+
+2. Make Claude Code trust mkcert's root. Add this to your shell profile
+   (`~/.zshrc` or `~/.bashrc`) so every new shell gets it:
+
+   ```sh
+   export NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootCA.pem"
+   ```
+
+   Node reads it only when a process starts, so restart Claude Code after
+   adding it. Claude sessions that minions starts don't read your shell
+   profile: they get the environment of minions' own tmux server, which keeps
+   the environment of the minions server that started it. Restart minions from
+   a shell that has the variable, then end every minions session (or run
+   `tmux -L minions-<hash> kill-server`, using the socket name described in
+   [How minions uses tmux](docs/user-guide.md#how-minions-uses-tmux)) so the
+   next session starts a new tmux server.
+
+3. Run `claude mcp get tidewave` and check that it says **Connected**.
+
+Don't use `NODE_TLS_REJECT_UNAUTHORIZED=0` instead: it turns off certificate
+checking for every connection Claude Code makes, not just this one.
+
+To go back to HTTP, delete the certificate files and point the MCP server at
+`http://localhost:4000/tidewave/mcp` again.
 
 ## Development
 

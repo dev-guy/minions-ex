@@ -1,0 +1,1 @@
+{"session_id":"019a5f2e-codex-session","transcript_path":"/tmp/fixture/rollout.jsonl","cwd":"/tmp/fixture/checkout","hook_event_name":"PermissionRequest","model":"gpt-fixture","turn_id":"turn-7","permission_mode":"on-request","tool_name":"Bash","tool_input":{"command":"curl -H 'Authorization: Bearer FIXTURE_SECRET' https://example.test","description":"Fetch with a token"}}

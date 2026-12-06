@@ -39,6 +39,7 @@ defmodule Minions.Agents.ClaudeTest do
     File.write!(binary, """
     #!/bin/sh
     printf '%s\\n' "$CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" > '#{launch}.env'
+    printf '%s' "$MINIONS_LAUNCH_ID" > '#{launch}.launch_id'
     printf '%s\\n' "$@" > '#{launch}'
     exec sleep 60
     """)
@@ -114,6 +115,35 @@ defmodule Minions.Agents.ClaudeTest do
     refute owner.codex_fullscreen
     assert {:ok, %{fullscreen: true}} = Actions.run("claude_details", %{}, owner)
     assert {:ok, %{fullscreen: false}} = Actions.run("codex_details", %{}, owner)
+  end
+
+  test "with notifications on, Claude gets Minions-owned hooks and a launch ID", ctx do
+    root = Path.join(ctx.root, "notifications")
+    Application.put_env(:minions, :agent_notifications, enabled: true, root: root)
+    on_exit(fn -> Application.delete_env(:minions, :agent_notifications) end)
+
+    assert {:ok, run} =
+             Actions.run("start_claude", %{"directory_id" => ctx.directory.id}, ctx.owner)
+
+    session = Store.get(Session, run.session_id)
+    on_exit(fn -> Runtime.stop(session.tmux_name) end)
+
+    assert ["--model", _, "--effort", _, "--settings", settings | _] = await_launch(ctx.launch)
+    assert settings == Minions.Agents.Notifications.claude_settings_path()
+    assert session.launch_id
+    assert File.read!(ctx.launch <> ".launch_id") == session.launch_id
+  end
+
+  test "with notifications off, Claude starts without hooks or a launch ID", ctx do
+    assert {:ok, run} =
+             Actions.run("start_claude", %{"directory_id" => ctx.directory.id}, ctx.owner)
+
+    session = Store.get(Session, run.session_id)
+    on_exit(fn -> Runtime.stop(session.tmux_name) end)
+
+    refute "--settings" in await_launch(ctx.launch)
+    refute session.launch_id
+    assert File.read!(ctx.launch <> ".launch_id") == ""
   end
 
   test "Claude rejects efforts its CLI does not support", ctx do

@@ -1,0 +1,1 @@
+{"session_id":"8f1c2d3e-claude-session","prompt_id":"prompt-42","transcript_path":"/tmp/fixture/transcript.jsonl","cwd":"/tmp/fixture/checkout","permission_mode":"default","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"Done. FIXTURE_SECRET"}

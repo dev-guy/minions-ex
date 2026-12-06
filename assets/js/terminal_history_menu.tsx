@@ -124,6 +124,11 @@ export function useOpenSession() {
       );
       return dashboard.tickets.find((t) => t.id === item?.ticketId);
     },
+    // The comment on the reservation that holds a directory.
+    comment: (directoryId: string) =>
+      dashboard.reservations.find(
+        (r) => r.directoryId === directoryId && !r.releasedAt,
+      )?.comment,
     ticketByIdentifier: (identifier: string) =>
       dashboard.tickets.find((t) => t.identifier === identifier),
     // A directory's own PR, else its work item's PR on the directory's branch.
@@ -157,6 +162,31 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
   const [filter, setFilter] = useState("");
   const snapshot = useSessionSnapshot();
   const stop = useStopSession("stop-menu-session-dialog");
+  // Hovering the button opens the menu after the sidebar cards' delay, and
+  // leaving closes it again. A click, or using the menu, keeps it open.
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const openedByHover = useRef(false);
+  const hoverOpen = () => {
+    window.clearTimeout(hoverTimer.current);
+    if (details.current?.open) return;
+    hoverTimer.current = window.setTimeout(() => {
+      if (!details.current || details.current.open) return;
+      openedByHover.current = true;
+      details.current.open = true;
+    }, CARD_HOVER_DELAY_MS);
+  };
+  const hoverClose = (event: React.MouseEvent) => {
+    window.clearTimeout(hoverTimer.current);
+    // The terminal preview sits outside the menu but belongs to it.
+    if ((event.relatedTarget as Element | null)?.closest?.(".terminal-preview"))
+      return;
+    if (!openedByHover.current) return;
+    hoverTimer.current = window.setTimeout(() => {
+      if (openedByHover.current && details.current)
+        details.current.open = false;
+    }, 300);
+  };
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   useEffect(() => {
     const refresh = () => setHistory(readTerminalHistory());
     window.addEventListener(historyChanged, refresh);
@@ -277,7 +307,27 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
       <details
         className="terminal-history terminal-history-beside"
         ref={details}
+        onMouseEnter={() => window.clearTimeout(hoverTimer.current)}
+        onMouseLeave={hoverClose}
+        onPointerDown={(event) => {
+          // A click on the button keeps a hover-opened menu open.
+          if (
+            openedByHover.current &&
+            (event.target as Element).closest("summary")
+          ) {
+            openedByHover.current = false;
+            event.currentTarget.addEventListener(
+              "click",
+              (click) => click.preventDefault(),
+              { once: true, capture: true },
+            );
+            return;
+          }
+          openedByHover.current = false;
+        }}
         onToggle={() => {
+          const hovered = openedByHover.current;
+          if (!details.current?.open) openedByHover.current = false;
           setFilter("");
           terminalPreview.hide();
           const summary = details.current?.querySelector("summary");
@@ -286,7 +336,8 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
             const rect = summary.getBoundingClientRect();
             menu.current.style.left = `${rect.right + 12}px`;
           }
-          if (details.current?.open) filterInput.current?.focus();
+          // Opening on hover leaves focus where it was.
+          if (details.current?.open && !hovered) filterInput.current?.focus();
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape" && details.current?.open) {
@@ -301,7 +352,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
           id={id}
           className="quiet"
           aria-label="Sessions"
-          title={SESSIONS_NAV_HINT}
+          onMouseEnter={hoverOpen}
         >
           <span className="hero-command-line size-5" aria-hidden="true" />
         </summary>
@@ -409,30 +460,13 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                     if (details.current) details.current.open = false;
                     context.select(entry);
                   };
-                  const target = { ...entry, open: openEntry };
+                  const target = { ...entry, open: openEntry, comment };
                   return (
                     <div
                       className="terminal-history-entry"
                       key={sessionKey(entry)}
                       {...terminalPreview.hoverProps(target)}
                     >
-                      <button
-                        type="button"
-                        className="terminal-history-peek"
-                        data-tooltip="Preview"
-                        aria-label={`Preview ${entry.name}`}
-                        aria-pressed={
-                          terminalPreview.showing === sessionKey(entry)
-                        }
-                        onClick={(event) =>
-                          terminalPreview.toggle(
-                            target,
-                            event.currentTarget.parentElement!,
-                          )
-                        }
-                      >
-                        <span className="hero-eye size-4" aria-hidden="true" />
-                      </button>
                       <button type="button" onClick={openEntry}>
                         <span>
                           {entry.name} ·{" "}
@@ -611,6 +645,7 @@ export function SessionNavButton() {
   const snapshot = useSessionSnapshot();
   const history = useTerminalHistory();
   const sessionName = useSessionName();
+  const directoryName = useDirectoryName();
   const tooltip = useSidebarTooltip("nav-session-tooltip");
   const stop = useStopSession("stop-nav-session-dialog");
   // The open panel's session is the latest visit, so this is also the session shown.
@@ -642,9 +677,14 @@ export function SessionNavButton() {
         <span aria-hidden>
           <span className="hero-command-line size-3.5" />
         </span>
-        <span className="sidebar-session-name">
-          {last ? sessionName(last) : "Current Session"}
-        </span>
+        {last ? (
+          <SidebarSessionLabel
+            directory={directoryName(last)}
+            name={sessionName(last)}
+          />
+        ) : (
+          <span className="sidebar-session-name">Current Session</span>
+        )}
       </button>
       {tooltip.element}
       {stop.element}
@@ -921,6 +961,74 @@ function useSessionName() {
   };
 }
 
+// A session's directory name, as the Sessions menu shows it.
+function useDirectoryName() {
+  const context = useContext(TerminalHistoryContext);
+  return (entry: TerminalVisit) => {
+    const dir = context?.dashboard?.directories.find(
+      (d) => d.id === entry.directoryId,
+    );
+    return (
+      dir?.title ||
+      dir?.path.split("/").filter(Boolean).at(-1) ||
+      entry.directoryName
+    );
+  };
+}
+
+// A sidebar session's label: its directory, then its name, each cut short
+// with an ellipsis when the sidebar is too narrow for it. The directory is cut
+// here rather than by CSS, whose ellipsis leaves the box at its flex width and
+// so a gap before the separator.
+function SidebarSessionLabel({
+  directory,
+  name,
+}: {
+  directory: string;
+  name: string;
+}) {
+  const directoryRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = directoryRef.current;
+    const container = element?.parentElement?.parentElement;
+    if (!element || !container) return;
+    const fit = () => {
+      element.textContent = directory;
+      element.style.flex = "";
+      const available = element.clientWidth;
+      if (element.scrollWidth <= available) return;
+      // The longest prefix that still fits with its ellipsis.
+      let low = 0;
+      let high = directory.length - 1;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        element.textContent = `${directory.slice(0, mid).trimEnd()}…`;
+        if (element.scrollWidth <= available) low = mid;
+        else high = mid - 1;
+      }
+      element.textContent = `${directory.slice(0, low).trimEnd()}…`;
+      element.style.flex = "none";
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(container);
+    fit();
+    return () => observer.disconnect();
+  }, [directory, name]);
+  return (
+    <span className="sidebar-session-name">
+      <span
+        ref={directoryRef}
+        className="sidebar-session-directory"
+        title={directory}
+      />
+      <span className="sidebar-session-separator" aria-hidden>
+        ·
+      </span>
+      <span className="sidebar-session-terminal">{name}</span>
+    </span>
+  );
+}
+
 // The sidebar's recent sessions after the current one: one per directory, by
 // name, as many as fit above Settings.
 export function RecentSessionLinks() {
@@ -928,6 +1036,7 @@ export function RecentSessionLinks() {
   const snapshot = useSessionSnapshot();
   const history = useTerminalHistory();
   const name = useSessionName();
+  const directoryName = useDirectoryName();
   const tooltip = useSidebarTooltip("nav-recent-session-tooltip");
   const stop = useStopSession("stop-recent-session-dialog");
   const list = useRef<HTMLUListElement>(null);
@@ -994,7 +1103,10 @@ export function RecentSessionLinks() {
                 <span aria-hidden>
                   <span className="hero-command-line size-3.5" />
                 </span>
-                <span className="sidebar-session-name">{label}</span>
+                <SidebarSessionLabel
+                  directory={directoryName(entry)}
+                  name={label}
+                />
               </button>
             </li>
           );

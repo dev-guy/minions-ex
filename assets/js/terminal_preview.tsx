@@ -8,6 +8,8 @@ type PreviewTarget = {
   kind: "agent" | "shell";
   sessionId: string;
   open?: () => void;
+  // The session's reservation comment, shown above its screen.
+  comment?: string | null;
 };
 
 export const HOVER_DELAY_MS = 500;
@@ -20,6 +22,7 @@ type Preview = {
   top: number;
   left: number;
   width: number;
+  comment?: string | null;
   output?: string;
   error?: string;
 };
@@ -94,7 +97,7 @@ export function useTerminalPreview(menu?: React.RefObject<HTMLElement | null>) {
       GAP,
       Math.min(menuRight + GAP, window.innerWidth - width - GAP),
     );
-    setPreview({ key, top: anchor.top, left, width });
+    setPreview({ key, top: anchor.top, left, width, comment: entry.comment });
     loadTerminalPreview(entry)
       .then((output) => {
         if (current.current === key)
@@ -182,7 +185,7 @@ function TerminalPreview({
   // Keeps the preview inside the window once its content sets its height.
   useEffect(() => {
     if (box.current) onPlaced(box.current.offsetHeight);
-  }, [preview.output, preview.error]);
+  }, [preview.output, preview.error, preview.comment]);
   return (
     <div
       ref={box}
@@ -194,6 +197,9 @@ function TerminalPreview({
       onPointerLeave={onPointerLeave}
       onClick={onOpen}
     >
+      {preview.comment && (
+        <p className="terminal-preview-comment">{preview.comment}</p>
+      )}
       {preview.output !== undefined ? (
         <pre style={{ fontSize: fitFontSize(preview.output, preview.width) }}>
           {preview.output || " "}

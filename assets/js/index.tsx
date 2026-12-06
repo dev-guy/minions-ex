@@ -53,6 +53,7 @@ import { SkillSettings } from "./skill_settings";
 import { useSkillDefinitions } from "./skills";
 import { DocumentsView } from "./documents";
 import { ReminderAlerts, RemindersButton } from "./reminders";
+import { AgentInbox } from "./agent_inbox";
 import { TerminalSettings } from "./terminal_settings";
 import { RefreshSettings, useRefreshSettings } from "./refresh_settings";
 import { AgentProfileSettings } from "./agent_profiles";
@@ -72,6 +73,7 @@ import {
 import { TableScroll } from "./table_scroll";
 import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
+import { useTopBarPopup } from "./top_bar_popups";
 // Loaded on first open, so Markdown rendering stays out of the main bundle.
 const UserGuide = React.lazy(() => import("./user_guide"));
 const TicketDescription = React.lazy(() => import("./ticket_description"));
@@ -819,8 +821,10 @@ function CodexOutputDialog({
           className="secondary"
           autoFocus
           onClick={() => dialog.current?.close()}
+          aria-label="Close output"
+          title="Close output"
         >
-          Close output
+          ×
         </button>
       </header>
       <pre className="full-review-report">
@@ -1183,22 +1187,22 @@ function Modal({
             {error}
           </p>
         )}
-        <div className="dialog-footer">
-          <button
-            type="button"
-            className="secondary"
-            aria-busy={busy}
-            disabled={busy}
-            onClick={close}
-          >
-            {config.onSubmit ? "Cancel" : "Close"}
-          </button>
-          {config.onSubmit && (
+        {config.onSubmit && (
+          <div className="dialog-footer">
+            <button
+              type="button"
+              className="secondary"
+              aria-busy={busy}
+              disabled={busy}
+              onClick={close}
+            >
+              Cancel
+            </button>
             <button aria-busy={busy} disabled={busy || choiceMissing}>
               {busy ? "Working…" : config.submit || "Confirm"}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </form>
     </dialog>
   );
@@ -1657,35 +1661,34 @@ function UserMenu({
   editProfile: () => void;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useTopBarPopup("account", open, () => {
+    if (menu.current) menu.current.open = false;
+  });
   const name = [firstName, lastName].filter(Boolean).join(" ");
   const initials = [firstName, lastName]
     .map((part) => Array.from(part?.trim() || "")[0] || "")
     .join("")
     .toLocaleUpperCase();
+  // Like the agent inbox, the menu stays open until it is closed or another
+  // top bar popup opens.
   useEffect(() => {
-    const dismiss = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !menu.current?.contains(event.target) &&
-        menu.current
-      )
-        menu.current.open = false;
-    };
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && menu.current?.open) {
         menu.current.open = false;
         menu.current.querySelector("summary")?.focus();
       }
     };
-    document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("keydown", escape);
-    };
+    return () => document.removeEventListener("keydown", escape);
   }, []);
   return (
-    <details id="user-account-menu" className="user-account-menu" ref={menu}>
+    <details
+      id="user-account-menu"
+      className="user-account-menu"
+      ref={menu}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary
         aria-label={`Account menu for ${username}`}
         aria-describedby="user-account-tooltip"
@@ -1698,6 +1701,18 @@ function UserMenu({
         </span>
       </summary>
       <div className="user-account-panel">
+        <button
+          id="close-user-account-menu"
+          type="button"
+          className="secondary user-account-close"
+          aria-label="Close account menu"
+          title="Close account menu"
+          onClick={() => {
+            if (menu.current) menu.current.open = false;
+          }}
+        >
+          ×
+        </button>
         <small>Signed in as</small>
         {name && <strong>{name}</strong>}
         <small>{username}</small>
@@ -2448,9 +2463,14 @@ function App() {
     workspaceHash,
     workspaceVisit,
   );
-  const [expandedDirectory, setExpandedDirectory] = useState<string | null>(
-    null,
-  );
+  // The row whose work item history is open, and those work items.
+  const [history, setHistory] = useState<{
+    view: string;
+    subject: string;
+    itemIds: string[];
+  } | null>(null);
+  const historyItemIds =
+    history?.view === view ? [...history.itemIds].sort() : [];
   // The ticket whose description modal is open.
   const [descriptionTicketId, setDescriptionTicketId] = useState<string | null>(
     null,
@@ -2551,7 +2571,7 @@ function App() {
       search,
       ticketOptions,
       ticketsTab,
-      expandedDirectory,
+      historyItemIds,
     ],
     queryFn: () =>
       loadDashboard(cache, {
@@ -2559,7 +2579,7 @@ function App() {
         search,
         ticketOptions,
         ticketsVisible: view === "tickets" && ticketsTab === "tracked",
-        expandedDirectory: view === "work" ? expandedDirectory : null,
+        historyItemIds,
       }),
     placeholderData: keepPreviousData,
     refetchOnWindowFocus: "always",
@@ -2690,11 +2710,18 @@ function App() {
   const [dialog, setDialog] = useState<DialogConfig | null>(null);
   const [notice, setNotice] = useState(() => {
     const result = new URLSearchParams(location.search).get("linear");
-    return result === "connected"
-      ? "Linear connected for your account. Search for a ticket to get started."
-      : result
-        ? "Linear authorization did not complete. Check settings and reconnect."
-        : "";
+    switch (result) {
+      case null:
+        return "";
+      case "connected":
+        return "Linear connected for your account. Search for a ticket to get started.";
+      case "configure_first":
+        return "Linear OAuth isn't set up yet. An administrator must enter the OAuth app's client ID and secret in Settings → Linear → OAuth app settings.";
+      case "denied":
+        return "Linear authorization was cancelled. Nothing changed.";
+      default:
+        return "Linear authorization did not complete. Check the OAuth app settings and reconnect; the server log names the cause.";
+    }
   });
   useEffect(() => {
     if (!notice) return;
@@ -2959,6 +2986,7 @@ function App() {
     ticket: Ticket;
     directory: Dashboard["directories"][number] | null;
     first: boolean;
+    last: boolean;
   };
   const ticketRows = filtered.flatMap((ticket): TicketRow[] => {
     const directories = reservedDirectories(ticket);
@@ -2967,8 +2995,9 @@ function App() {
           ticket,
           directory,
           first: index === 0,
+          last: index === directories.length - 1,
         }))
-      : [{ ticket, directory: null, first: true }];
+      : [{ ticket, directory: null, first: true, last: true }];
   });
   const columns: {
     id: string;
@@ -3017,6 +3046,11 @@ function App() {
                   disabled={busy || ticketHasReservations(row.ticket)}
                   onClick={() => deleteTicket(row.ticket)}
                 />
+                {historyButton(
+                  `ticket-${row.ticket.id}`,
+                  ticketItemIds(row.ticket),
+                  row.ticket.identifier,
+                )}
               </div>
             )}
             {directory && (
@@ -3692,128 +3726,150 @@ function App() {
               </thead>
               <tbody>
                 {filtered.map((row) => (
-                  <tr key={row.dir.id} id={`pull-request-row-${row.dir.id}`}>
-                    {/* The Directories table's actions menu. */}
-                    <td className="directory-actions-cell">
-                      <div className="stack-tight directory-actions">
-                        <AgentActions
-                          directory={row.dir}
-                          ticket={row.ticket}
-                          workItemId={row.item?.id}
-                          repository={row.values.repository || ""}
-                          disabled={
-                            !row.dir.available ||
-                            row.item?.preparation === "running"
-                          }
-                          onReserve={
-                            !row.item &&
-                            row.dir.available &&
-                            row.dir.repositoryId
-                              ? () => setReserveDirectory(row.dir)
-                              : undefined
-                          }
-                          onUnreserve={
-                            row.item
-                              ? () => unreserveDirectory(row.item!)
-                              : undefined
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td>
-                      <PullRequestLink href={row.url} title={row.title} icon>
-                        #{row.number}
-                      </PullRequestLink>
-                    </td>
-                    <td className="pull-request-title-cell">
-                      {row.title || <span className="muted">—</span>}
-                    </td>
-                    <td>
-                      <span className="external-link-actions">
-                        <a
-                          id={`pull-request-directory-${row.dir.id}`}
-                          href={`#workspace-directory-${row.dir.id}`}
-                          onClick={openInWorkspace}
-                          className="ticket-link ticket-directory-link"
-                          data-tooltip={`${row.dir.path}\n${WORKSPACE_ROW_HINT}`}
-                          aria-label={`View ${row.values.directory} in Workspace`}
-                        >
-                          <LinkIcon kind="directory" />
-                          <strong>{row.values.directory}</strong>
-                        </a>
-                        <CopyIconButton
-                          text={row.dir.path}
-                          label={`Copy path of ${row.values.directory}`}
-                          tooltip="Copy full path"
-                        />
-                      </span>
-                    </td>
-                    <td>
-                      {row.tickets.length ? (
-                        <div className="stack-tight">
-                          {row.tickets.map((ticket) => (
-                            <TicketLink key={ticket.id} ticket={ticket} icon />
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {row.values.repository ? (
-                        <a
-                          className="external-link"
-                          href={githubRepositoryUrl(row.values.repository)}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Open repository ${row.values.repository} on GitHub`}
-                        >
-                          {row.values.repository}
-                        </a>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {row.dir.repositoryId && row.dir.branch ? (
-                        <IconLabeled kind="branch">
-                          <BranchName
-                            branch={row.dir.branch}
-                            repositoryId={row.dir.repositoryId}
+                  <React.Fragment key={row.dir.id}>
+                    <tr id={`pull-request-row-${row.dir.id}`}>
+                      {/* The Directories table's actions menu. */}
+                      <td className="directory-actions-cell">
+                        <div className="stack-tight directory-actions">
+                          {historyButton(
+                            `pull-request-${row.dir.id}`,
+                            pullRequestItemIds(row.dir, row.url),
+                            `pull request #${row.number}`,
+                          )}
+                          <AgentActions
+                            directory={row.dir}
+                            ticket={row.ticket}
+                            workItemId={row.item?.id}
+                            repository={row.values.repository || ""}
+                            disabled={
+                              !row.dir.available ||
+                              row.item?.preparation === "running"
+                            }
+                            onReserve={
+                              !row.item &&
+                              row.dir.available &&
+                              row.dir.repositoryId
+                                ? () => setReserveDirectory(row.dir)
+                                : undefined
+                            }
+                            onUnreserve={
+                              row.item
+                                ? () => unreserveDirectory(row.item!)
+                                : undefined
+                            }
                           />
-                        </IconLabeled>
-                      ) : (
-                        <span className="muted">—</span>
-                      )}
-                    </td>
-                    <td>
-                      <GitStatus directory={row.dir} />
-                    </td>
-                    <td>
-                      <PRStatus state={row.state} draft={row.draft} />
-                    </td>
-                    <td className="pr-approval-cell">
-                      <PRApproval
-                        directory={row.dir}
-                        reviewCheck={row.health}
-                      />
-                    </td>
-                    <td>
-                      <ChecksPassed
-                        item={row.health}
-                        prUrl={row.url}
-                        headSha={row.headSha}
-                      />
-                    </td>
-                    <td>
-                      <MergeConflicts
-                        item={row.health}
-                        prUrl={row.url}
-                        prState={row.state}
-                        headSha={row.headSha}
-                      />
-                    </td>
-                  </tr>
+                        </div>
+                      </td>
+                      <td>
+                        <PullRequestLink href={row.url} title={row.title} icon>
+                          #{row.number}
+                        </PullRequestLink>
+                      </td>
+                      <td className="pull-request-title-cell">
+                        {row.title || <span className="muted">—</span>}
+                      </td>
+                      <td>
+                        <span className="external-link-actions">
+                          <a
+                            id={`pull-request-directory-${row.dir.id}`}
+                            href={`#workspace-directory-${row.dir.id}`}
+                            onClick={openInWorkspace}
+                            className="ticket-link ticket-directory-link"
+                            data-tooltip={`${row.dir.path}\n${WORKSPACE_ROW_HINT}`}
+                            aria-label={`View ${row.values.directory} in Workspace`}
+                          >
+                            <LinkIcon kind="directory" />
+                            <strong>{row.values.directory}</strong>
+                          </a>
+                          <CopyIconButton
+                            text={row.dir.path}
+                            label={`Copy path of ${row.values.directory}`}
+                            tooltip="Copy full path"
+                          />
+                        </span>
+                      </td>
+                      <td>
+                        {row.tickets.length ? (
+                          <div className="stack-tight">
+                            {row.tickets.map((ticket) => (
+                              <TicketLink
+                                key={ticket.id}
+                                ticket={ticket}
+                                icon
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {row.values.repository ? (
+                          <a
+                            className="external-link"
+                            href={githubRepositoryUrl(row.values.repository)}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Open repository ${row.values.repository} on GitHub`}
+                          >
+                            {row.values.repository}
+                          </a>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {row.dir.repositoryId && row.dir.branch ? (
+                          <IconLabeled kind="branch">
+                            <BranchName
+                              branch={row.dir.branch}
+                              repositoryId={row.dir.repositoryId}
+                            />
+                          </IconLabeled>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
+                      <td>
+                        <GitStatus directory={row.dir} />
+                      </td>
+                      <td>
+                        <PRStatus state={row.state} draft={row.draft} />
+                      </td>
+                      <td className="pr-approval-cell">
+                        <PRApproval
+                          directory={row.dir}
+                          reviewCheck={row.health}
+                        />
+                      </td>
+                      <td>
+                        <ChecksPassed
+                          item={row.health}
+                          prUrl={row.url}
+                          headSha={row.headSha}
+                        />
+                      </td>
+                      <td>
+                        <MergeConflicts
+                          item={row.health}
+                          prUrl={row.url}
+                          prState={row.state}
+                          headSha={row.headSha}
+                        />
+                      </td>
+                    </tr>
+                    {historyOpen(`pull-request-${row.dir.id}`) && (
+                      <tr>
+                        <td className="directory-detail-cell" colSpan={12}>
+                          {workItemHistory(
+                            pullRequestItemIds(row.dir, row.url),
+                            "Work items associated with this pull request",
+                            "Each work item’s history follows it across directories.",
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
@@ -5375,20 +5431,10 @@ function App() {
                               Checkout
                             </button>
                           )}
-                          {view === "work" && historicalItems.length > 0 && (
-                            <button
-                              className="secondary small"
-                              aria-expanded={expandedDirectory === dir.id}
-                              onClick={() =>
-                                setExpandedDirectory(
-                                  expandedDirectory === dir.id ? null : dir.id,
-                                )
-                              }
-                            >
-                              {expandedDirectory === dir.id
-                                ? "Hide details"
-                                : "History"}
-                            </button>
+                          {historyButton(
+                            `directory-${dir.id}`,
+                            historicalItems.map((i) => i.id),
+                            directoryName(dir),
                           )}
                           <AgentActions
                             directory={dir}
@@ -5486,7 +5532,7 @@ function App() {
                           );
                         })}
                       </ItemRow>
-                      {view === "work" && expandedDirectory === dir.id && (
+                      {historyOpen(`directory-${dir.id}`) && (
                         <DetailRow
                           className={
                             cards ? "workspace-card-history" : undefined
@@ -5496,52 +5542,11 @@ function App() {
                             className="directory-detail-cell"
                             colSpan={cards ? undefined : columnOrder.length}
                           >
-                            <div className="directory-detail">
-                              <h3>Work items associated with this directory</h3>
-                              <p className="muted">
-                                History is retained after reservations are
-                                removed. Each work item’s history follows it
-                                across directories.
-                              </p>
-                              {historicalItems.map((historyItem) => {
-                                const historyTicket = d.tickets.find(
-                                  (t) => t.id === historyItem.ticketId,
-                                );
-                                if (!historyTicket) return null;
-                                return (
-                                  <section key={historyItem.id}>
-                                    <h4>
-                                      {historyTicket.identifier} ·{" "}
-                                      {historyTicket.title}
-                                    </h4>
-                                    {reservations
-                                      .filter(
-                                        (r) => r.workItemId === historyItem.id,
-                                      )
-                                      .map((r) => (
-                                        <div key={r.id}>
-                                          <p className="muted">
-                                            Reserved {date(r.insertedAt)} ·{" "}
-                                            {r.releasedAt
-                                              ? `Unreserved ${date(r.releasedAt)}`
-                                              : "Active reservation"}
-                                          </p>
-                                          {r.comment && (
-                                            <p className="reservation-comment">
-                                              {r.comment}
-                                            </p>
-                                          )}
-                                        </div>
-                                      ))}
-                                    {itemActions(
-                                      historyItem,
-                                      historyTicket,
-                                      true,
-                                    )}
-                                  </section>
-                                );
-                              })}
-                            </div>
+                            {workItemHistory(
+                              historicalItems.map((i) => i.id),
+                              "Work items associated with this directory",
+                              "History is retained after reservations are removed. Each work item’s history follows it across directories.",
+                            )}
                           </DetailCell>
                         </DetailRow>
                       )}
@@ -5677,6 +5682,102 @@ function App() {
               terminal.directory_id === directory.id && !terminal.closed,
           )),
     );
+  }
+  // Shows or hides a row's work item history: one row's at a time.
+  // `subject` names the row, unique within the view.
+  function historyButton(subject: string, itemIds: string[], label: string) {
+    if (!itemIds.length) return null;
+    const open = historyOpen(subject);
+    return (
+      <button
+        id={`history-${subject}`}
+        type="button"
+        className="secondary small"
+        aria-expanded={open}
+        aria-label={`${open ? "Hide" : "Show"} work item history for ${label}`}
+        onClick={() => setHistory(open ? null : { view, subject, itemIds })}
+      >
+        {open ? "Hide history" : "History"}
+      </button>
+    );
+  }
+  function historyOpen(subject: string) {
+    return history?.view === view && history.subject === subject;
+  }
+  // The work items for a row, each with its reservations, review rounds and
+  // activity. Shared by every table with a History button.
+  function workItemHistory(itemIds: string[], heading: string, note: string) {
+    if (!d) return null;
+    return (
+      <div className="directory-detail">
+        <h3>{heading}</h3>
+        <p className="muted">{note}</p>
+        {d.items
+          .filter((item) => itemIds.includes(item.id))
+          .map((item) => {
+            const ticket = d.tickets.find((t) => t.id === item.ticketId);
+            if (!ticket) return null;
+            return (
+              <section key={item.id}>
+                <h4>
+                  {ticket.identifier} · {ticket.title}
+                </h4>
+                {d.reservations
+                  .filter((r) => r.workItemId === item.id)
+                  .map((r) => {
+                    const dir = d.directories.find(
+                      (dir) => dir.id === r.directoryId,
+                    );
+                    const dirName =
+                      dir?.title || dir?.path.split("/").filter(Boolean).at(-1);
+                    return (
+                      <div key={r.id}>
+                        <p className="muted">
+                          Reserved{dirName ? ` in ${dirName}` : ""}{" "}
+                          {date(r.insertedAt)} ·{" "}
+                          {r.releasedAt
+                            ? `Unreserved ${date(r.releasedAt)}`
+                            : "Active reservation"}
+                        </p>
+                        {r.comment && (
+                          <p className="reservation-comment">{r.comment}</p>
+                        )}
+                      </div>
+                    );
+                  })}
+                {itemActions(item, ticket, true)}
+              </section>
+            );
+          })}
+      </div>
+    );
+  }
+  // The work items a PR belongs to: those with that PR, and those reserved in
+  // its directory on its branch.
+  function pullRequestItemIds(
+    dir: Dashboard["directories"][number],
+    url: string,
+  ) {
+    if (!d) return [];
+    return d.items
+      .filter(
+        (item) =>
+          d.prs.some((pr) => pr.url === url && pr.workItemId === item.id) ||
+          (item.branch === dir.branch &&
+            d.reservations.some(
+              (r) => r.directoryId === dir.id && r.workItemId === item.id,
+            )),
+      )
+      .map((item) => item.id);
+  }
+  function ticketItemIds(ticket: Ticket) {
+    return (d?.items || [])
+      .filter(
+        (item) =>
+          item.ticketId === ticket.id ||
+          item.additionalTickets.some((t) => t.id === ticket.id),
+      )
+      .map((item) => item.id);
   }
   function itemActions(item: WorkItem, _ticket: Ticket, showHistory = false) {
     if (!d) return null;
@@ -6220,6 +6321,7 @@ function App() {
                   : "Refresh"}
               </button>
             )}
+            <AgentInbox />
             <RemindersButton />
             <button
               id="nav-settings"
@@ -6372,13 +6474,15 @@ function App() {
                             id="close-ticket-search-results"
                             type="button"
                             className="quiet small"
+                            aria-label="Close results"
+                            title="Close results"
                             onClick={() => {
                               if (linearSearchTimer.current)
                                 clearTimeout(linearSearchTimer.current);
                               setTicketSearchActive(false);
                             }}
                           >
-                            Close results
+                            ×
                           </button>
                         )}
                       </form>
@@ -6834,23 +6938,41 @@ function App() {
                             </thead>
                             <tbody>
                               {ticketRows.map((row) => (
-                                <tr
+                                <React.Fragment
                                   key={`${row.ticket.id}:${row.directory?.id ?? ""}`}
-                                  id={
-                                    row.directory
-                                      ? `tickets-directory-${row.directory.id}`
-                                      : undefined
-                                  }
                                 >
-                                  {columns.map((column) => (
-                                    <td
-                                      key={column.id}
-                                      className={`ticket-col-${column.id}`}
-                                    >
-                                      {column.cell(row)}
-                                    </td>
-                                  ))}
-                                </tr>
+                                  <tr
+                                    id={
+                                      row.directory
+                                        ? `tickets-directory-${row.directory.id}`
+                                        : undefined
+                                    }
+                                  >
+                                    {columns.map((column) => (
+                                      <td
+                                        key={column.id}
+                                        className={`ticket-col-${column.id}`}
+                                      >
+                                        {column.cell(row)}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                  {row.last &&
+                                    historyOpen(`ticket-${row.ticket.id}`) && (
+                                      <tr>
+                                        <td
+                                          className="directory-detail-cell"
+                                          colSpan={columns.length}
+                                        >
+                                          {workItemHistory(
+                                            ticketItemIds(row.ticket),
+                                            "Work items associated with this ticket",
+                                            "Each work item’s history follows it across directories.",
+                                          )}
+                                        </td>
+                                      </tr>
+                                    )}
+                                </React.Fragment>
                               ))}
                             </tbody>
                           </table>
@@ -7383,12 +7505,14 @@ function App() {
                                     >
                                       Use personal API key
                                     </button>
-                                    <button
-                                      className="secondary"
-                                      onClick={configure}
-                                    >
-                                      OAuth app settings
-                                    </button>
+                                    {d.session.admin && (
+                                      <button
+                                        className="secondary"
+                                        onClick={configure}
+                                      >
+                                        OAuth app settings
+                                      </button>
+                                    )}
                                     <form
                                       method="post"
                                       action="/integrations/linear/connect"

@@ -656,6 +656,7 @@ export function TmuxSessions() {
                     kind: app.kind,
                     sessionId: app.session_id,
                     open: reason ? undefined : open,
+                    comment: dir && openSession?.comment(dir.id),
                   };
                   return (
                     <tr

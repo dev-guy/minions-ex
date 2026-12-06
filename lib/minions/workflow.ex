@@ -84,6 +84,13 @@ defmodule Minions.Workflow do
       rpc_action :autosave_document_revision, :autosave
     end
 
+    resource Minions.Agents.Notification do
+      rpc_action :list_agent_notifications_needing_attention, :needs_attention
+      rpc_action :list_recent_agent_notifications, :recent
+      rpc_action :mark_agent_notification_seen, :mark_seen
+      rpc_action :close_agent_notification, :close
+    end
+
     resource Minions.Workflow.Reminder do
       rpc_action :list_reminders, :list
       rpc_action :create_reminder, :create
@@ -159,6 +166,7 @@ defmodule Minions.Workflow do
       rpc_action :linear_ticket_titles, :linear_ticket_titles
       rpc_action :pull_request_titles, :pull_request_titles
       rpc_action :recommendations, :recommendations
+      rpc_action :agent_notification_health, :agent_notification_health
     end
   end
 
@@ -170,6 +178,7 @@ defmodule Minions.Workflow do
     resource Minions.Agents.ShellSession
     resource Minions.Agents.Session
     resource Minions.Agents.ActionRun
+    resource Minions.Agents.Notification
     resource Minions.Agents.SkillDefinition
     resource Minions.Workflow.AgentSettings
     resource Minions.Workflow.ModelVendor

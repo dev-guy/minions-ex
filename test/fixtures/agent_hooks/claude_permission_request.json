@@ -1,0 +1,1 @@
+{"session_id":"8f1c2d3e-claude-session","transcript_path":"/tmp/fixture/transcript.jsonl","cwd":"/tmp/fixture/checkout","permission_mode":"default","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"echo FIXTURE_SECRET > ~/.netrc","description":"Write credentials"},"permission_suggestions":[]}

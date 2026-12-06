@@ -35,8 +35,9 @@ defmodule Minions.Agents.Runtime do
     end)
   end
 
-  def start(session, run, cwd, history_limit, env \\ []) do
-    argv = start_gate(session.tmux_name) ++ agent_argv(run, cwd)
+  # hook_args are the agent's notification hook options, or [] when they are off.
+  def start(session, run, cwd, history_limit, env \\ [], hook_args \\ []) do
+    argv = start_gate(session.tmux_name) ++ agent_argv(run, cwd, hook_args)
 
     # The dead pane keeps the agent's exit status readable by exit_code/1.
     window_options =
@@ -108,22 +109,24 @@ defmodule Minions.Agents.Runtime do
   # agent stays off the alternate screen so its output lands in tmux history for
   # scrollback. In fullscreen mode it owns the screen and the mouse, so clicks reach
   # its menus.
-  defp agent_argv(%{agent: "claude"} = run, _cwd) do
+  defp agent_argv(%{agent: "claude"} = run, _cwd, hook_args) do
     if(fullscreen?(run),
       do: [],
       else: [executable!("env"), "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1"]
     ) ++
       [executable!(claude_executable()), "--model", run.model, "--effort", run.effort] ++
       if(Map.get(run, :yolo, false), do: ["--dangerously-skip-permissions"], else: []) ++
+      hook_args ++
       claude_prompt_args(run)
   end
 
-  defp agent_argv(run, cwd) do
+  defp agent_argv(run, cwd, hook_args) do
     codex = executable!(codex_executable())
 
     [codex] ++
       if(fullscreen?(run), do: [], else: ["--no-alt-screen"]) ++
       Minions.Agents.LaunchOptions.permission_args(Map.get(run, :yolo, false)) ++
+      hook_args ++
       [
         "--model",
         run.model,
@@ -370,7 +373,7 @@ defmodule Minions.Agents.Runtime do
   def socket_path,
     do: Path.join([System.get_env("TMUX_TMPDIR") || "/tmp", "tmux-#{uid()}", socket()])
 
-  defp uid do
+  def uid do
     with :none <- :persistent_term.get({__MODULE__, :uid}, :none) do
       {output, 0} = Command.run("id", ["-u"])
       uid = String.trim(output)
