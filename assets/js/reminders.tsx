@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { IconButton } from "./icon_button";
+import { useTopBarPopup } from "./top_bar_popups";
 import {
   useMutation,
   useQuery,
@@ -254,6 +255,7 @@ function BellIcon() {
 export function RemindersButton() {
   const reminders = useReminders();
   const [open, setOpen] = useState(false);
+  useTopBarPopup("reminders", open, () => setOpen(false));
   const count = reminders.data?.length ?? 0;
   const next = reminders.data?.[0];
   const hint = next
@@ -337,8 +339,9 @@ function RemindersDialog({
   const [position, setPosition] = useState<{ x: number; y: number } | null>(
     null,
   );
-  // Floats without a backdrop so the page behind stays usable. Opens under
-  // the bell, pinned by its top-left so the resize grip grows it rightward.
+  // Floats without a backdrop so the page behind stays usable. Opens at the
+  // agent inbox's height (set in CSS) and lined up with the bell, pinned by
+  // its top-left so the resize grip grows it rightward.
   useEffect(() => {
     const current = dialog.current;
     if (!current) return;
@@ -354,26 +357,12 @@ function RemindersDialog({
               8,
               Math.min(bell.left, window.innerWidth - rect.width - 8),
             ),
-            y: bell.bottom + 8,
+            y: rect.top,
           }
         : { x: rect.left, y: rect.top },
     );
     return () => current.close();
   }, []);
-  // A click elsewhere on the page closes the list. The bell button toggles it
-  // itself, and clicks in a modal dialog above it (a due reminder) leave it open.
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (dialog.current?.contains(target)) return;
-      if (target.closest("#open-reminders, dialog:modal")) return;
-      close();
-    };
-    document.addEventListener("pointerdown", closeOutside, true);
-    return () =>
-      document.removeEventListener("pointerdown", closeOutside, true);
-  }, [close]);
   // Drags the window by its heading, kept within the viewport.
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
     const current = dialog.current;
@@ -448,8 +437,10 @@ function RemindersDialog({
         <h2 id="reminders-dialog-title">Reminders</h2>
         <button
           type="button"
+          id="close-reminders"
           className="secondary"
           aria-label="Close reminders"
+          title="Close reminders"
           onClick={close}
         >
           ×
@@ -551,14 +542,6 @@ function RemindersDialog({
             aria-busy={create.isPending}
           >
             {create.isPending ? "Adding…" : "Add reminder"}
-          </button>
-          <button
-            id="close-reminders"
-            type="button"
-            className="secondary"
-            onClick={close}
-          >
-            Close
           </button>
         </div>
       </form>

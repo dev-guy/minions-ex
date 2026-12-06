@@ -439,6 +439,8 @@ defmodule Minions.Agents.Actions do
 
     additional_prompt = Minions.Agents.LaunchOptions.additional_prompt(params)
     Enum.each(["tmux", Runtime.agent_executable(agent)], &Runtime.executable!/1)
+    # Prepared before the session exists so its launch ID is saved with it.
+    notifications = Minions.Agents.Notifications.launch(agent)
 
     {session, run, cwd} =
       case transaction(fn ->
@@ -470,7 +472,8 @@ defmodule Minions.Agents.Actions do
                  owner_id: actor.id,
                  color:
                    SessionColor.pick(Minions.Agents.DirectorySessions.open_colors(directory.id)),
-                 tmux_name: "agent-" <> Ash.UUID.generate()
+                 tmux_name: "agent-" <> Ash.UUID.generate(),
+                 launch_id: notifications && notifications.launch_id
                })
 
              run =
@@ -500,7 +503,17 @@ defmodule Minions.Agents.Actions do
       case transaction(fn ->
              current = get(Session, session.id)
              active!(current)
-             :ok = Runtime.start(current, run, cwd, history_limit, identity_env(current))
+
+             :ok =
+               Runtime.start(
+                 current,
+                 run,
+                 cwd,
+                 history_limit,
+                 identity_env(current) ++ ((notifications && notifications.env) || []),
+                 (notifications && notifications.args) || []
+               )
+
              {:ok, terminal} = Minions.Agents.Terminal.ensure(current)
 
              # Claude starts with its prompt; Codex has it typed once its screen is ready.

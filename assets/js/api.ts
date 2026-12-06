@@ -280,7 +280,8 @@ export async function loadDashboard(
     search: string;
     ticketOptions?: TicketListOptions;
     ticketsVisible: boolean;
-    expandedDirectory: string | null;
+    // Work items whose review and activity history is open.
+    historyItemIds: string[];
   },
 ) {
   const {
@@ -288,7 +289,7 @@ export async function loadDashboard(
     search,
     ticketsVisible,
     ticketOptions = {},
-    expandedDirectory,
+    historyItemIds,
   } = options;
   const h = { headers: headers() };
   const [reference, workspace, ticketPage] = await Promise.all([
@@ -321,18 +322,6 @@ export async function loadDashboard(
     reference;
   const { directories, items, reservations, prs, recommendations, prReports } =
     workspace;
-  const historyItemIds = items
-    .filter(
-      (item) =>
-        !!expandedDirectory &&
-        reservations.some(
-          (reservation) =>
-            reservation.directoryId === expandedDirectory &&
-            reservation.workItemId === item.id,
-        ),
-    )
-    .map((item) => item.id)
-    .sort();
   const { cycles, events } = historyItemIds.length
     ? await cache.fetchQuery({
         queryKey: ["dashboard", "history", historyItemIds],

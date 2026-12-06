@@ -20,8 +20,23 @@ if System.get_env("PHX_SERVER") do
   config :minions, MinionsWeb.Endpoint, server: true
 end
 
-config :minions, MinionsWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+port = String.to_integer(System.get_env("PORT", "4000"))
+
+if config_env() != :dev do
+  config :minions, MinionsWeb.Endpoint, http: [port: port]
+end
+
+# Agent notification inbox: on by default in dev, opt-in elsewhere.
+# MINIONS_AGENT_NOTIFICATIONS=true or false overrides the default.
+# MINIONS_AGENT_NOTIFICATIONS_DIR moves its private spool and hook helper; it must
+# be outside every repository and worktree.
+if config_env() != :test do
+  notifications_default = if config_env() == :dev, do: "true", else: "false"
+
+  config :minions, :agent_notifications,
+    enabled: System.get_env("MINIONS_AGENT_NOTIFICATIONS", notifications_default) in ~w(1 true),
+    root: System.get_env("MINIONS_AGENT_NOTIFICATIONS_DIR")
+end
 
 if config_env() == :dev do
   # Signing secrets come from the environment or from files generated once in
@@ -53,6 +68,26 @@ if config_env() == :dev do
   end
 
   dev_secret_key_base = dev_secret.("SECRET_KEY_BASE", "secret_key_base", 64)
+
+  # Loopback only. HTTPS only, when a certificate made by mkcert is in .local/tls;
+  # plain HTTP otherwise. See "Optional: use HTTPS" in README.md.
+  tls_directory = Path.expand("../.local/tls", __DIR__)
+  certfile = Path.join(tls_directory, "localhost.pem")
+  keyfile = Path.join(tls_directory, "localhost-key.pem")
+
+  if File.exists?(certfile) and File.exists?(keyfile) do
+    config :minions, MinionsWeb.Endpoint,
+      url: [host: "localhost", scheme: "https", port: port],
+      https: [
+        ip: {127, 0, 0, 1},
+        port: port,
+        cipher_suite: :strong,
+        certfile: certfile,
+        keyfile: keyfile
+      ]
+  else
+    config :minions, MinionsWeb.Endpoint, http: [ip: {127, 0, 0, 1}, port: port]
+  end
 
   config :minions, MinionsWeb.Endpoint, secret_key_base: dev_secret_key_base
 
@@ -91,12 +126,12 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
-
   config :minions, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :minions, MinionsWeb.Endpoint,
-    url: [host: host, port: 443, scheme: "https"],
+    # minions answers only on localhost (MinionsWeb.LocalOnly), so generated URLs,
+    # such as the Linear OAuth callback, point at the loopback listener below.
+    url: [host: "localhost", port: port, scheme: "http"],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

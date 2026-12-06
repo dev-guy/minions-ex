@@ -6,6 +6,42 @@
 export type UUID = string;
 export type UtcDateTimeUsec = string;
 
+// AgentNotification Schema
+export type AgentNotificationResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
+  closeReason: string | null;
+  closedAt: UtcDateTimeUsec | null;
+  eventId: UUID;
+  id: UUID;
+  kind: string;
+  occurredAt: UtcDateTimeUsec;
+  provider: string;
+  receivedAt: UtcDateTimeUsec;
+  seenAt: UtcDateTimeUsec | null;
+  sessionId: UUID | null;
+  toolLabel: string | null;
+};
+
+
+
+export type AgentNotificationAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
+  closeReason: string | null;
+  closedAt: UtcDateTimeUsec | null;
+  eventId: UUID;
+  id: UUID;
+  kind: string;
+  occurredAt: UtcDateTimeUsec;
+  provider: string;
+  receivedAt: UtcDateTimeUsec;
+  seenAt: UtcDateTimeUsec | null;
+  sessionId: UUID | null;
+  toolLabel: string | null;
+};
+
+
 // SkillDefinition Schema
 export type SkillDefinitionResourceSchema = {
   __type: "Resource";
@@ -737,6 +773,140 @@ export type WorkingDirectoryAttributesOnlySchema = {
 };
 
 
+export type AgentNotificationFilterInput = {
+  and?: Array<AgentNotificationFilterInput>;
+  or?: Array<AgentNotificationFilterInput>;
+  not?: Array<AgentNotificationFilterInput>;
+
+  closeReason?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  closedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  eventId?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  kind?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  occurredAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  provider?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  receivedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  seenAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  sessionId?: {
+    isNil?: boolean;
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  toolLabel?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+
+};
 export type SkillDefinitionFilterInput = {
   and?: Array<SkillDefinitionFilterInput>;
   or?: Array<SkillDefinitionFilterInput>;
@@ -3183,6 +3353,9 @@ export type WorkingDirectoryFilterInput = {
 };
 
 
+export const agentNotificationFilterFields = ["closeReason", "closedAt", "eventId", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
+export type AgentNotificationFilterField = (typeof agentNotificationFilterFields)[number];
+
 export const skillDefinitionFilterFields = ["branchNot", "description", "enabled", "fields", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
 export type SkillDefinitionFilterField = (typeof skillDefinitionFilterFields)[number];
 
@@ -3244,6 +3417,9 @@ export type WorkItemFilterField = (typeof workItemFilterFields)[number];
 export const workingDirectoryFilterFields = ["available", "branch", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone", "repository"] as const;
 export type WorkingDirectoryFilterField = (typeof workingDirectoryFilterFields)[number];
 
+
+export const agentNotificationSortFields = ["closeReason", "closedAt", "eventId", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
+export type AgentNotificationSortField = (typeof agentNotificationSortFields)[number];
 
 export const skillDefinitionSortFields = ["branchNot", "description", "enabled", "fields", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
 export type SkillDefinitionSortField = (typeof skillDefinitionSortFields)[number];

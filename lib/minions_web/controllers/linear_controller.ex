@@ -1,5 +1,6 @@
 defmodule MinionsWeb.LinearController do
   use MinionsWeb, :controller
+  require Logger
   alias Minions.Integrations.Linear
 
   def connect(conn, _params) do
@@ -22,17 +23,33 @@ defmodule MinionsWeb.LinearController do
     saved = get_session(conn, :linear_oauth)
     conn = delete_session(conn, :linear_oauth)
 
-    if saved && saved.user_id == conn.assigns.current_user.id && is_binary(params["state"]) &&
-         is_binary(params["code"]) &&
-         System.system_time(:second) - saved.at < 600 &&
-         Plug.Crypto.secure_compare(saved.state, params["state"]) do
-      Linear.exchange(params["code"], conn.assigns.current_user)
-      redirect(conn, to: "/?linear=connected")
-    else
-      redirect(conn, to: "/?linear=authorization_failed")
+    cond do
+      not valid_state?(saved, conn.assigns.current_user, params) ->
+        redirect(conn, to: "/?linear=authorization_failed")
+
+      # Linear sends the user back with `error` (access_denied) when they decline.
+      is_binary(params["error"]) ->
+        redirect(conn, to: "/?linear=denied")
+
+      is_binary(params["code"]) ->
+        Linear.exchange(params["code"], conn.assigns.current_user)
+        redirect(conn, to: "/?linear=connected")
+
+      true ->
+        redirect(conn, to: "/?linear=authorization_failed")
     end
   rescue
     _ in Minions.Workflow.Error ->
-      conn |> delete_session(:linear_oauth) |> redirect(to: "/?linear=authorization_failed")
+      redirect(conn, to: "/?linear=authorization_failed")
+
+    exception ->
+      Logger.error("Linear OAuth callback failed: " <> Exception.format_banner(:error, exception))
+      redirect(conn, to: "/?linear=authorization_failed")
+  end
+
+  defp valid_state?(saved, user, params) do
+    saved && saved.user_id == user.id && is_binary(params["state"]) &&
+      System.system_time(:second) - saved.at < 600 &&
+      Plug.Crypto.secure_compare(saved.state, params["state"])
   end
 end

@@ -8,10 +8,10 @@
 > the server only accepts requests from this computer; do not change that or put
 > it behind a proxy that reaches the Internet.
 
-## Use Case
+## Use case
 
 minions is a local web server-based React
-application that tracks coding agents' (including you) progress
+application that tracks the progress of coding agents (and you)
 from start to finish, including issues, directories,
 branches, terminal sessions, and pull requests.
 It launches configurable shell, Codex, and
@@ -25,12 +25,12 @@ was made for you.
 A single instance of minions is intended to
 orchestrate work on a single machine, which
 is probably your laptop. Some settings are
-user-specific, such as a Linear credentials,
+user-specific, such as Linear credentials,
 but those are rare. Every user shares
 the same tickets, pull request links, clone
-directories, etc.. Your minions instance will
+directories, and so on. Your minions instance will
 probably consist of one administrator and one
-"regular" user.
+regular user.
 
 ## Integrations
 
@@ -40,7 +40,7 @@ It can also create
 directories. It does not modify files or delete directories.
 
 minions runs the git and gh CLI, both of which must
-be configured for access control, etc.. minions does not
+be configured for access control and so on. minions does not
 provide any configuration settings for these programs.
 
 minions only reads from systems that extend beyond the local
@@ -49,20 +49,19 @@ minions never commits, pushes or merges for you. It doesn't modify
 ticket statuses. Such behavior is delegated
 to you and your agents.
 
-minions is opinionated against using GitHub
-worktrees. It currently only supports Linear - not
-Github Issues or Jira.
+minions is opinionated against using Git
+worktrees. It currently only supports Linear, not
+GitHub Issues or Jira.
 
-minions doesn't care if you use claude or codex,
+minions doesn't care if you use Claude or Codex,
 but it assumes you use either or both. It only uses
-the CLI since it tracks their tmux sessions.
+the CLIs because it tracks their tmux sessions.
 
 minions assumes the harnesses are configured with
-credentials, skills, plugins, MCP servers, etc..
+credentials, skills, plugins, MCP servers, and so on.
 minions works with your agent setup.
 
-That said, minions has its own terminal 
-interface which features a convenient tabbed
+That said, minions has its own tabbed terminal
 interface. It works great with zsh, shell
 configs including aliases and functions, and
 it supports mouse interaction,
@@ -70,10 +69,10 @@ copy/paste, and tmux's scrollback buffer.
 
 Despite all this, you will obviously prefer
 to use your own terminal program, which you
-can do, but at expense of some of minions'
+can do, but at the expense of some of minions'
 key productivity-enhancing features.
-Tracking sessions a very big deal when you
-have 5+agents working at different speeds on
+Tracking sessions is a very big deal when you
+have 5+ agents working at different speeds on
 different projects.
 
 minions won't ever replace Warp or Herdr but it
@@ -247,13 +246,18 @@ user connects with a click:
 1. In Linear, open **Settings → API → OAuth applications** and create an
    application.
 2. Set its callback URL to `http://localhost:4000/integrations/linear/callback`.
-   If you run minions on another port, use that port; **OAuth app settings**
+   If you run minions on another port or scheme, change the URL to match; **OAuth app settings**
    in minions shows the exact URL.
 3. In minions, choose **Settings → Linear → OAuth app settings** and enter the
-   application's client ID and client secret. They are stored encrypted and
-   shared by every user of this installation.
+   application's client ID and client secret. Only administrators see this
+   button. The values are stored encrypted and shared by every user of this
+   installation.
 4. Each user chooses **Connect with OAuth ↗** and approves read access in
    Linear. minions refreshes the token as needed.
+
+If connecting fails, the server log records Linear's reason, such as a callback
+URL that doesn't match the application or a wrong client secret, without the
+secret itself.
 
 **Workspace for ticket links.** Tickets minions has fetched from Linear carry
 their own links. To also link ticket IDs that minions hasn't fetched, such as
@@ -515,6 +519,160 @@ longer than the default shows a warning: an unattended browser stays signed in,
 with access to this machine's terminals, for that long. If an administrator
 lowers the maximum, longer choices are shortened to it.
 
+## Agent inbox
+
+The agent inbox collects two kinds of events from the Codex and Claude sessions
+minions starts: **Tool approval requested** and **Response finished**. Open it
+from the inbox button in the top bar; its badge counts approvals still waiting,
+including ones you have already looked at. It is off until you turn it on.
+
+![The agent inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss; below it, a finished response and a handled approval](images/agent-inbox.webp)
+
+- **Needs attention** lists approvals nobody has closed, oldest first, with the
+  agent, ticket, session, tool name and age. **Open terminal** opens that
+  session's terminal and marks the item seen. Seen is not resolved: the item
+  stays until you choose **Handled** or **Dismiss**.
+- **Recent activity** lists finished responses and closed approvals, newest
+  first. A finished response means the agent stopped talking, not that the
+  ticket is done, the tests passed, or the PR is ready.
+- When an approval arrives while minions is open, a notice with **Open
+  terminal** appears in the corner. Hiding it leaves the item in the inbox, and
+  reloading the page shows the inbox without repeating old notices.
+
+  ![A notice in the corner: Codex is asking for approval to use Bash, with Open terminal](images/agent-inbox-toast.webp)
+
+- Closing an item only clears it in minions. It sends nothing to the terminal;
+  approve or deny in the agent's own prompt. If the session has ended, the item
+  shows **Session unavailable** and can still be dismissed.
+
+The inbox stores only the event kind, the agent, a session identifier, the time
+and the tool's name. It never stores prompts, commands, tool arguments,
+transcripts or environment values.
+
+### Turning it on
+
+The inbox is on by default when you run minions with `mix phx.server`. A
+production build leaves it off; start it with `MINIONS_AGENT_NOTIFICATIONS=true`
+to turn it on. Either way, Node.js must be installed, since the hook helper runs
+on it. Each Codex or Claude session minions starts afterwards gets:
+
+- a `MINIONS_LAUNCH_ID` environment variable, an opaque ID minions maps to that
+  terminal, and
+- PermissionRequest and Stop hooks that run a small helper through a launcher
+  that starts the current Node.js. minions installs both in its private
+  directory, `~/.local/state/minions-<id>/agent-notifications`
+  (`MINIONS_AGENT_NOTIFICATIONS_DIR` moves it; keep it outside every repository
+  and worktree). Claude gets them through `--settings` pointing at a file there;
+  Codex gets them as `-c hooks.PermissionRequest=…` and `-c hooks.Stop=…`
+  options.
+
+Neither changes your user or project hook configuration, and your own hooks
+keep running. The helper never approves, denies or continues anything: it
+prints nothing, always exits successfully, and gives up after three seconds.
+If it can't save an event, the agent carries on and the inbox's status line
+says what went wrong.
+
+### Approving the hooks
+
+A hook is a command the agent runs when it asks for approval or finishes a
+reply. Each agent decides whether to run the minions hooks.
+
+**Codex runs only hooks you have approved.** The first time a Codex session
+starts with the minions hooks:
+
+1. Type `/hooks` in that Codex session.
+2. Trust the two minions entries: PermissionRequest and Stop. Each command runs
+   `minions-agent-hook`.
+3. Trigger an approval and check that it appears in the inbox.
+
+Codex skips a hook it hasn't approved and shows no error, and so does minions:
+the inbox just stays empty for Codex. If Codex approvals stop arriving, check
+`/hooks` first.
+
+Codex remembers an approval by a fingerprint of the hook's exact command. The
+command names only a launcher in the minions directory, `minions-agent-hook`,
+which minions rewrites to point at the current Node.js. Upgrading or switching
+Node.js, for example with nvm, therefore keeps the approval. Codex asks again,
+and skips the hooks until you approve, only after one of these changes:
+
+- **The minions directory changes.** Setting `MINIONS_AGENT_NOTIFICATIONS_DIR`
+  or moving the minions checkout, whose path names the default directory,
+  changes the helper's path.
+- **minions changes the hook command** in an update.
+
+Approve the new entries the same way. Don't use
+`--dangerously-bypass-hook-trust`: it would also run hooks you haven't
+reviewed.
+
+**Claude Code** has no separate step for hooks passed with `--settings`; it
+runs them along with your own. It still asks its usual question about trusting
+a folder the first time a session starts in it, and the hooks run only after
+you accept. If Claude asks you to review the minions hooks, approve the entries
+that run `minions-agent-hook`.
+
+**Your answers in the agent stay yours.** Approving the hooks lets them report
+events; it doesn't approve any tool. The agent still asks you before each tool
+call it would ask about anyway, and minions never answers for you.
+
+Sessions started before you turned the inbox on don't report events; start a
+new session.
+
+### What it covers
+
+- Codex reports approvals and stops through its PermissionRequest and Stop
+  hooks. A stop that repeats within one turn is recorded once.
+- Claude Code reports approvals through PermissionRequest and stops through
+  Stop; a repeated stop for the same prompt is recorded once. PermissionRequest
+  does not fire for a sandboxed command's network request, so those prompts
+  never reach the inbox. minions does not also listen to Claude's delayed
+  `permission_prompt` notification, which would report the same approval twice.
+- Two approvals for the same tool are two items. minions can't tell when you
+  answered a prompt, so it never closes an item on its own.
+
+Verified with real sessions of codex-cli 0.174.0 and Claude Code 2.1.332. In
+both, an approval reached the inbox within half a second while the agent showed
+its own prompt as usual, and each finished response arrived keyed by Codex's
+turn ID or Claude's prompt ID. Codex lists the minions hooks under a
+`<session-flags>` source in `/hooks`, and Claude under "Startup settings
+(--settings option)"; your own hooks keep running alongside them.
+
+An agent asks for approval only when its own settings say to. A Codex session
+started in YOLO mode never asks, and Claude's auto mode handles many prompts on
+its own, so those sessions mostly report finished responses. Switch Claude to
+manual mode with Shift+Tab to see every approval.
+
+To confirm on your own installation:
+
+1. Start a Codex session from minions and approve its hooks in `/hooks`.
+2. In it, trigger an approval and let a response finish. Check that both reach
+   the inbox, that **Open terminal** opens that session, and that the agent's
+   own prompt still works.
+3. Do the same with a Claude session, accepting the folder trust question if
+   Claude asks.
+
+### Turning it off
+
+Restart minions with `MINIONS_AGENT_NOTIFICATIONS=false` (in a production
+build, without `MINIONS_AGENT_NOTIFICATIONS`). New sessions start
+without the minions hooks or launch ID, and running sessions keep theirs until
+they end; with ingestion stopped, their events stay in the spool directory and
+are picked up if you turn the inbox on again. The inbox and its history stay
+visible until you clear them. Nothing to remove from Codex or Claude
+configuration: the hooks were only ever passed on each session's command line.
+To also drop the trusted entries from Codex, use `/hooks`.
+
+### How events travel
+
+The helper writes each event as a small JSON file into a private spool directory
+(`0700`, files `0600`), writing a temporary file and renaming it when complete.
+minions reads the spool at startup and every half second, checks each file's
+format and that its launch ID belongs to a session of that agent, and saves it.
+It deletes a file only after the row is saved or found to be a duplicate, so an
+event survives a restart and appears once. Files it can't read are moved to a
+`quarantine` directory, kept for at most seven days and 200 files. A full spool
+(1,000 waiting files) makes the helper skip new events rather than slow the
+agent down; the inbox reports it.
+
 ## Typical workflow
 
 1. Find a ticket under **Tickets** and choose **Track ticket**.
@@ -743,8 +901,8 @@ documents and sample prompts.
   document, setting and workflow record.
 - **Keep the minions database login unprivileged.** It should own only
   `minions_dev` and `minions_test`, without superuser or create-database rights.
-- **Protect the secrets on disk.** Keep `config/database.secret.exs` and
-  `.local/vault.key` readable only by you (`chmod 600`), out of Git, and backed up
+- **Protect the secrets on disk.** Keep `config/database.secret.exs`
+  and everything in `.local/` readable only by you (`chmod 600`), out of Git, and backed up
   separately from the database.
 - **Leave sign-up off.** Only administrators should create accounts; give each
   person their own, and keep `admin` for recovery.
@@ -769,6 +927,11 @@ documents and sample prompts.
   Only user accounts and the Sign-in limits require an administrator.
 - **History is not tamper-proof.** The workflow history is append-only in the
   app, but anyone with database access can change it.
+- **The agent inbox sees only what the hooks report.** Claude Code's sandboxed
+  network prompts never reach it. Codex reports nothing, and shows no error,
+  until you approve its hooks in `/hooks`, and asks again if the minions
+  directory moves. Closing an item doesn't tell minions the prompt was
+  answered. See [Approving the hooks](#approving-the-hooks).
 - **Sessions end on restart.** Restarting the machine kills tmux, so running
   agent sessions are marked interrupted and must be started again.
 - **The encryption key is not recoverable.** Losing `.local/vault.key` makes

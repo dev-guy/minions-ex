@@ -1,5 +1,6 @@
 defmodule Minions.Integrations.Linear do
   require Ash.Query
+  require Logger
   import Minions.Workflow.Store
   alias Minions.Workflow.{Credential, Ticket, Integration, LinearConnection}
 
@@ -242,21 +243,37 @@ defmodule Minions.Integrations.Linear do
   end
 
   defp token_request(form) do
-    case Req.post("https://api.linear.app/oauth/token",
-           form: form,
-           retry: false,
-           receive_timeout: 15_000
-         ) do
+    opts =
+      Keyword.merge(
+        [form: form, retry: false, receive_timeout: 15_000],
+        Application.get_env(:minions, :linear_req_options, [])
+      )
+
+    case Req.post("https://api.linear.app/oauth/token", opts) do
       {:ok, %{status: 200, body: %{"access_token" => _} = body}} ->
         body
 
-      _ ->
+      result ->
+        # Linear's error code and description name the cause (a callback URL that
+        # does not match the app, a wrong secret, an expired code) without
+        # repeating the secret or the code.
+        Logger.warning(
+          "Linear OAuth #{form.grant_type} failed: #{token_failure(result)} " <>
+            "(callback #{callback_url()})"
+        )
+
         fail(
           "linear_auth_failed",
           "Linear authorization failed. Check OAuth settings and reconnect."
         )
     end
   end
+
+  defp token_failure({:ok, %{status: status, body: %{"error" => error} = body}}),
+    do: "HTTP #{status} #{error}: #{body["error_description"] || "no description"}"
+
+  defp token_failure({:ok, %{status: status}}), do: "HTTP #{status}"
+  defp token_failure({:error, exception}), do: Exception.message(exception)
 
   def teams(user) do
     {auth_type, credential} = credentials(user)

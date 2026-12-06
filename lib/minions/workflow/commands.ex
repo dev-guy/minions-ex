@@ -222,6 +222,10 @@ defmodule Minions.Workflow.Commands do
       run fn input, _ -> Minions.Workflow.RefreshSettings.save(input.arguments) end
     end
 
+    action :agent_notification_health, :map do
+      run fn _, _ -> {:ok, Minions.Agents.NotificationDrainer.health()} end
+    end
+
     action :session_settings, :map do
       run fn _, _ -> {:ok, Minions.Workflow.SessionSettings.current()} end
     end
@@ -284,7 +288,14 @@ defmodule Minions.Workflow.Commands do
       argument :client_secret, :string, allow_nil?: false, sensitive?: true
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:configure_linear, input.arguments, context.actor)
+        if context.actor && context.actor.admin,
+          do: Minions.Workflow.Actions.run(:configure_linear, input.arguments, context.actor),
+          else:
+            {:error,
+             Minions.Workflow.Error.exception(
+               code: "forbidden",
+               detail: "Only administrators can change the Linear OAuth app settings."
+             )}
       end
     end
 

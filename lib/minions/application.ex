@@ -21,6 +21,7 @@ defmodule Minions.Application do
       Minions.Agents.SkillCache,
       {Registry, keys: :unique, name: Minions.AgentRegistry},
       {DynamicSupervisor, strategy: :one_for_one, name: Minions.AgentSupervisor},
+      Minions.Agents.NotificationDrainer,
       MinionsWeb.Endpoint,
       {AshAuthentication.Supervisor, [otp_app: :minions]}
     ]

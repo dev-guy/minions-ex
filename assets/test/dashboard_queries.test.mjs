@@ -13,7 +13,7 @@ const options = {
   workflowStatus: "",
   selected: null,
   ticketsVisible: false,
-  expandedDirectory: null,
+  historyItemIds: [],
 };
 const item = { id: "work-1", ticketId: "ticket-1", additionalTickets: [] };
 const ticket = { id: "ticket-1", identifier: "TEST-1" };
@@ -98,8 +98,8 @@ test("ticket pages load only when visible and retain their pagination and filter
   assert.equal(count("list_tickets"), 1);
 });
 
-test("opening directory or ticket details loads only the relevant history", async () => {
-  await loadDashboard(cache, { ...options, expandedDirectory: "directory-1" });
+test("opening a row's history loads only its work items' history", async () => {
+  await loadDashboard(cache, { ...options, historyItemIds: ["work-1"] });
   const history = calls.filter((call) =>
     ["list_workflow_events", "list_review_cycles"].includes(call.action),
   );
@@ -112,9 +112,9 @@ test("opening directory or ticket details loads only the relevant history", asyn
 });
 
 test("mutation invalidation refreshes cached settings and history", async () => {
-  await loadDashboard(cache, { ...options, expandedDirectory: "directory-1" });
+  await loadDashboard(cache, { ...options, historyItemIds: ["work-1"] });
   await cache.invalidateQueries({ queryKey: ["dashboard"] });
-  await loadDashboard(cache, { ...options, expandedDirectory: "directory-1" });
+  await loadDashboard(cache, { ...options, historyItemIds: ["work-1"] });
   assert.equal(count("list_agent_settings"), 2);
   assert.equal(count("list_workflow_events"), 2);
 });

@@ -11,7 +11,7 @@ defmodule Minions.Agents.Session do
 
     create :create do
       primary? true
-      accept [:tmux_name, :reservation_id, :directory_id, :owner_id, :color]
+      accept [:tmux_name, :reservation_id, :directory_id, :owner_id, :color, :launch_id]
 
       change fn changeset, _context ->
         case Ash.Changeset.get_attribute(changeset, :reservation_id) do
@@ -46,6 +46,9 @@ defmodule Minions.Agents.Session do
     attribute :color, :string, constraints: [match: ~r/^#[0-9a-f]{6}$/]
 
     attribute :closed_at, :utc_datetime_usec
+
+    # Opaque ID passed to the agent's notification hooks; nil when notifications were off.
+    attribute :launch_id, :uuid
     create_timestamp :inserted_at
     update_timestamp :updated_at
   end
@@ -54,5 +57,9 @@ defmodule Minions.Agents.Session do
     belongs_to :reservation, Minions.Workflow.Reservation
     belongs_to :directory, Minions.Workflow.WorkingDirectory, allow_nil?: false
     belongs_to :owner, Minions.Accounts.User, allow_nil?: false
+  end
+
+  identities do
+    identity :unique_launch_id, [:launch_id]
   end
 end
