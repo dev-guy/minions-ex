@@ -9,7 +9,7 @@ defmodule Minions.Agents.SkillContext do
   """
   import Minions.Workflow.Store
   alias Minions.Agents.{SkillSources, SkillTemplate}
-  alias Minions.Workflow.{ReviewCheck, Repository, Ticket}
+  alias Minions.Workflow.{ReviewCheck, Repository, Ticket, WorkingDirectory, WorkItem}
 
   @eager ~w(ticket.identifier ticket.url ticket.title pr.url pr.branch branch repository directory.path)
   @release ~w(release.latest.tag release.latest.name release.latest.url)
@@ -39,20 +39,24 @@ defmodule Minions.Agents.SkillContext do
 
   defp pr(nil, directory, repository, _branch), do: directory_pr(directory, repository)
 
-  # The stored PR can lag a branch switch or a newly opened PR until the next
-  # sync, so a PR on another branch is refreshed once before it is used.
+  # The stored PR can lag a branch switch, a newly opened PR or a reservation
+  # that reused an older work item until the next sync, so a PR on another branch
+  # is refreshed once before it is used. Syncing the checkout first lets the work
+  # item follow it to its ticket's branch and that branch's PR. A missing PR waits
+  # for the regular sync, which keeps building the context free of GitHub calls.
   defp pr(item, directory, repository, branch) do
     case item_pr(item, directory, repository) do
       %{branch: other} = stale when other != branch ->
         try do
-          Minions.Integrations.GitHub.refresh_work_item(item)
-          item_pr(item, directory, repository)
+          Minions.Integrations.GitHub.sync_directories([get(WorkingDirectory, directory.id)])
+          Minions.Integrations.GitHub.refresh_work_item(get(WorkItem, item.id))
+          item_pr(item, get(WorkingDirectory, directory.id), repository)
         rescue
           Minions.Workflow.Error -> stale
         end
 
-      pr ->
-        pr
+      current ->
+        current
     end
   end
 

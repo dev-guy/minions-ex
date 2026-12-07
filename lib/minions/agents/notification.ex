@@ -1,7 +1,7 @@
 defmodule Minions.Agents.Notification do
   @moduledoc """
-  One agent event in its owner's inbox: an approval request, or a finished turn
-  waiting for the operator's next prompt. Ingestion stores only allowlisted
+  One agent event in its owner's inbox: an approval request, a question asked
+  mid-turn, or a finished turn waiting for the operator's next prompt. Ingestion stores only allowlisted
   metadata. An item stays open until the operator closes it or a later event
   from the same launch makes it stale. Seeing an item and closing it are
   separate, and neither touches the terminal or the agent's approval.
@@ -15,7 +15,7 @@ defmodule Minions.Agents.Notification do
     extensions: [AshTypescript.Resource]
 
   @providers ~w(codex claude_code)
-  @kinds ~w(approval_requested response_finished)
+  @kinds ~w(approval_requested question_asked response_finished)
 
   def providers, do: @providers
   def kinds, do: @kinds
@@ -143,7 +143,7 @@ defmodule Minions.Agents.Notification do
     attribute :kind, :string,
       allow_nil?: false,
       public?: true,
-      constraints: [match: ~r/^(approval_requested|response_finished)$/]
+      constraints: [match: ~r/^(approval_requested|question_asked|response_finished)$/]
 
     attribute :launch_id, :uuid, allow_nil?: false
 

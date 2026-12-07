@@ -1,12 +1,12 @@
 // Minions agent notification hook. Installed by Minions outside any worktree and
 // run by Codex or Claude Code hooks as:
 //
-//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code> <permission_request|stop|prompt_submit>
+//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code> <permission_request|stop|prompt_submit|question>
 //
 // It stages a small JSON envelope for Minions and never decides anything: it
 // prints nothing and always exits 0, so the agent's own approval prompt and stop
 // behave as if no hook ran. Only allowlisted metadata leaves the hook payload;
-// a submitted prompt's text never does.
+// a submitted prompt's text and a question's text never do.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,7 +23,11 @@ const KINDS = {
   permission_request: "approval_requested",
   stop: "response_finished",
   prompt_submit: "prompt_submitted",
+  question: "question_asked",
 };
+// The tools an agent asks the operator a question with. The hook's matcher
+// already narrows PreToolUse to these; this guards a broader matcher.
+const QUESTION_TOOLS = /^(request_user_input(_async)?|AskUserQuestion)$/;
 const PROVIDERS = new Set(["codex", "claude_code"]);
 
 // Whatever happens, the agent continues as if no hook ran.
@@ -149,6 +153,7 @@ async function main() {
   const payload = fields(input);
   const sessionId = safe(payload.session_id, SAFE_ID);
   if (!sessionId) return diagnose(input.truncated ? "oversize_input" : "invalid_payload");
+  if (kind === "question_asked" && !QUESTION_TOOLS.test(payload.tool_name ?? "")) return;
   try {
     if (!privateDirectory(spool)) return diagnose("spool_unsafe");
     if (fs.readdirSync(spool).length >= MAX_SPOOL_FILES) return diagnose("spool_full");

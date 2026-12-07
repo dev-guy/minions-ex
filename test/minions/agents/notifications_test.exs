@@ -387,6 +387,37 @@ defmodule Minions.Agents.NotificationsTest do
       assert Enum.all?(rows(), &(&1.session_id == ctx.codex.id))
     end
 
+    test "questions stage no text; other tools stage nothing", ctx do
+      codex = [{"MINIONS_LAUNCH_ID", ctx.codex.launch_id}]
+      claude = [{"MINIONS_LAUNCH_ID", ctx.claude.launch_id}]
+
+      assert {"", 0} =
+               run_hook(ctx, "codex", "question", "codex_pre_tool_use_question.json", codex)
+
+      assert {"", 0} = run_hook(ctx, "codex", "question", "codex_pre_tool_use_exec.json", codex)
+
+      assert {"", 0} =
+               run_hook(
+                 ctx,
+                 "claude_code",
+                 "question",
+                 "claude_pre_tool_use_question.json",
+                 claude
+               )
+
+      for file <- File.ls!(Notifications.spool_dir()),
+          do: refute(File.read!(Path.join(Notifications.spool_dir(), file)) =~ "FIXTURE_SECRET")
+
+      assert [
+               %{"kind" => "question_asked", "provider" => "claude_code", "tool_label" => nil},
+               %{"kind" => "question_asked", "provider" => "codex", "tool_label" => nil}
+             ] = Enum.sort_by(staged(), & &1["provider"])
+
+      assert %{inserted: 2} = Notifications.drain()
+
+      assert Enum.sort(Enum.map(rows(), & &1.kind)) == ["question_asked", "question_asked"]
+    end
+
     test "a submitted prompt stages no text and closes the launch's open items", ctx do
       env = [{"MINIONS_LAUNCH_ID", ctx.codex.launch_id}]
       assert {"", 0} = run_hook(ctx, "codex", "stop", "codex_stop.json", env)
@@ -539,12 +570,24 @@ defmodule Minions.Agents.NotificationsTest do
 
       assert ["--settings", settings] = args
       hooks = settings |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
-      assert Map.keys(hooks) == ["PermissionRequest", "Stop", "UserPromptSubmit"]
+      assert Map.keys(hooks) == ["PermissionRequest", "PreToolUse", "Stop", "UserPromptSubmit"]
+
+      assert [%{"matcher" => "^AskUserQuestion$", "hooks" => [%{"command" => question}]}] =
+               hooks["PreToolUse"]
+
+      assert question =~ "'claude_code' 'question'"
 
       [%{"hooks" => [%{"command" => command, "type" => "command"}]}] = hooks["Stop"]
       assert command =~ "'claude_code' 'stop'"
 
-      assert %{args: ["-c", permission, "-c", stop, "-c", prompt]} = Notifications.launch("codex")
+      assert %{args: ["-c", permission, "-c", stop, "-c", prompt, "-c", question]} =
+               Notifications.launch("codex")
+
+      assert question =~
+               ~r/^hooks\.PreToolUse=\[\{matcher="\^request_user_input\(_async\)\?\$",hooks=\[/
+
+      assert question =~ "'codex' 'question'"
+      assert question =~ ~s(statusMessage="Minions inbox: questions")
       assert permission =~ ~r/^hooks\.PermissionRequest=\[\{hooks=\[\{type="command",command="/
       assert permission =~ "'codex' 'permission_request'"
 

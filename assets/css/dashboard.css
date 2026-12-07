@@ -1707,23 +1707,7 @@ dialog .dialog-radios input {
   margin-bottom: 0.5rem;
 }
 
-.app-shell td.reservation-comment-cell {
-  min-width: 220px;
-  max-width: 320px;
-}
-.reservation-comment {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-/* Reservation comments: a Quill editor, and the same view read-only. */
-dialog .comment-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 20px;
-  font-size: 12px;
-}
+/* Directory notes: a Quill editor, and the same view read-only. */
 .comment-editor-host .ql-toolbar.ql-snow {
   border: 1px solid #c4d9f1;
   border-radius: 6px 6px 0 0;
@@ -1832,6 +1816,61 @@ button.comment-viewer-close {
 }
 button.comment-viewer-close:hover {
   color: #203751;
+}
+.comment-viewer-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.app-shell button.comment-viewer-edit,
+button.comment-viewer-edit {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: #4b6789;
+}
+.app-shell button.comment-viewer-edit:hover,
+button.comment-viewer-edit:hover {
+  background: #eaf3ff;
+  box-shadow: none;
+  color: #245fa5;
+}
+#comment-viewer-form {
+  display: grid;
+  gap: 8px;
+}
+#comment-viewer-form .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#comment-viewer-clear {
+  margin-left: auto;
+  color: #b42318;
+}
+/* A table's comment column: one line, cut with an ellipsis. */
+.app-shell button.comment-peek.table-comment {
+  max-width: 200px;
+  font-size: 13px;
+}
+.app-shell button.comment-peek.table-comment-wrap {
+  display: -webkit-box;
+  max-width: 260px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.app-shell .table-comment-add {
+  white-space: nowrap;
 }
 /* The app's own paragraph and list margins would double Quill's spacing. */
 .comment-editor-host .ql-editor > *,
@@ -1956,7 +1995,6 @@ label.reservation-work-item-option {
 .app-shell
   :is(
     .reserved-ticket-cell,
-    .reservation-comment-cell,
     .review-check-cell,
     .directory-identity-cell,
     .work-item-ticket
@@ -4155,26 +4193,6 @@ input[id^="rename-terminal-name-"]::selection {
   flex: 0 1 auto;
   overflow-wrap: anywhere;
 }
-.terminal-comment-menu {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  left: 0;
-  z-index: 40;
-  width: min(40rem, 80vw);
-  max-height: 60vh;
-  overflow-y: auto;
-  padding: 0.75rem;
-  border: 1px solid var(--border, #dce3e8);
-  border-radius: 0.5rem;
-  background: var(--surface, white);
-  box-shadow: 0 12px 35px #0002;
-  display: grid;
-  gap: 0.5rem;
-}
-.terminal-comment form {
-  display: grid;
-  gap: 0.4rem;
-}
 .terminal-history-group {
   display: grid;
   /* Grid tracks and items would otherwise grow to the comment's full width. */
@@ -5203,30 +5221,6 @@ input[id^="rename-terminal-name-"]::selection {
   flex: 1 1 auto;
   min-width: 0;
 }
-.terminal-comment-line {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-width: 0;
-}
-.app-shell .terminal-comment-edit {
-  flex-shrink: 0;
-  display: inline-grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  box-shadow: none;
-  color: #4b6789;
-}
-.app-shell .terminal-comment-edit:hover {
-  background: #eaf3ff;
-  box-shadow: none;
-  color: #245fa5;
-}
 .terminal-comment-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5235,12 +5229,7 @@ input[id^="rename-terminal-name-"]::selection {
   font-style: italic;
 }
 .app-shell .terminal-comment-add {
-  font-style: italic;
-  font-weight: 400;
-}
-.app-shell .terminal-comment-menu .terminal-comment-clear {
-  margin-left: auto;
-  color: #b42318;
+  white-space: nowrap;
 }
 
 .model-list {

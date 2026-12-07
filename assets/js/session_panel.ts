@@ -29,3 +29,16 @@ export function useSessionPanelOpen() {
     () => panels.size > 0,
   );
 }
+
+// The session an open panel is showing, as "kind:sessionId", so opening that
+// session again can leave the panel alone instead of redrawing it.
+let shown: string | null = null;
+
+export function showingSession(key: string | null) {
+  shown = key;
+  return () => {
+    if (shown === key) shown = null;
+  };
+}
+
+export const shownSession = () => shown;

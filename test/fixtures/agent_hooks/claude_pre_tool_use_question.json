@@ -1,0 +1,1 @@
+{"session_id":"8f1c2d3e-claude-session","transcript_path":"/tmp/fixture/transcript.jsonl","cwd":"/tmp/fixture/checkout","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_use_id":"toolu_1","tool_input":{"questions":[{"question":"Keep FIXTURE_SECRET?","options":[{"label":"Yes"},{"label":"No"}]}]}}

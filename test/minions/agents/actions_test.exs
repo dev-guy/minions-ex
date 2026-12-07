@@ -381,7 +381,8 @@ defmodule Minions.Agents.ActionsTest do
     assert Minions.Agents.DirectorySessions.open_agent?(ctx.reservation.directory_id)
   end
 
-  test "a PR stored on another branch is refreshed before the branch check", ctx do
+  test "a PR stored on another branch is refreshed, or unlinked, before the branch check",
+       ctx do
     alias Minions.LocalGit.{Command, Paths}
     root = Path.join(System.tmp_dir!(), "minions-stale-pr-#{Ash.UUID.generate()}")
     File.mkdir_p!(root)
@@ -413,22 +414,58 @@ defmodule Minions.Agents.ActionsTest do
       })
 
     github_head = fn head ->
-      Application.put_env(:minions, :github_command, fn "gh", _args, _opts ->
-        {Jason.encode!(%{
-           "number" => 1,
-           "url" => "https://github.com/example/webapp/pull/1",
-           "title" => "Review",
-           "state" => "OPEN",
-           "isDraft" => false,
-           "headRefName" => head,
-           "headRefOid" => "def",
-           "reviews" => [],
-           "comments" => []
-         }), 0}
+      # The checkout's directory sync lists PR 1 only under its current branch.
+      Application.put_env(:minions, :directory_pr_lookup, fn _, branch ->
+        if branch == head,
+          do: [
+            %{
+              "number" => 1,
+              "url" => "https://github.com/example/webapp/pull/1",
+              "title" => "Review",
+              "state" => "OPEN",
+              "isDraft" => false
+            }
+          ],
+          else: []
+      end)
+
+      Application.put_env(:minions, :github_command, fn
+        "gh", ["pr", "list", "--repo", _, "--head", branch | _], _opts ->
+          listed =
+            if branch == head,
+              do: [
+                %{
+                  "number" => 1,
+                  "title" => "Review",
+                  "state" => "OPEN",
+                  "url" => "https://github.com/example/webapp/pull/1",
+                  "isDraft" => false,
+                  "updatedAt" => "2026-11-01T00:00:00Z"
+                }
+              ],
+              else: []
+
+          {Jason.encode!(listed), 0}
+
+        "gh", _args, _opts ->
+          {Jason.encode!(%{
+             "number" => 1,
+             "url" => "https://github.com/example/webapp/pull/1",
+             "title" => "Review",
+             "state" => "OPEN",
+             "isDraft" => false,
+             "headRefName" => head,
+             "headRefOid" => "def",
+             "reviews" => [],
+             "comments" => []
+           }), 0}
       end)
     end
 
-    on_exit(fn -> Application.delete_env(:minions, :github_command) end)
+    on_exit(fn ->
+      Application.delete_env(:minions, :github_command)
+      Application.delete_env(:minions, :directory_pr_lookup)
+    end)
 
     preview = %{
       "key" => "bot_review",
@@ -436,19 +473,22 @@ defmodule Minions.Agents.ActionsTest do
       "values" => %{"reviewers" => ["alice-dev"], "channel" => "#code-reviews"}
     }
 
-    # GitHub still reports the old branch, so the check names both.
+    # GitHub still reports the old branch. The checkout is on the ticket's own
+    # branch, which has no PR, so the work item follows it and drops the old PR.
     github_head.("OLD-1")
 
-    assert {:error, %{code: "branch_changed", detail: detail}} =
+    assert {:error, %{code: "pr_required"}} =
              Actions.run("preview_skill", preview, ctx.owner)
 
-    assert detail =~ "TEST-44"
-    assert detail =~ "OLD-1"
+    refute Store.find(Minions.Workflow.PullRequest, id: pr.id)
 
-    # Once GitHub reports the checkout's branch, the refreshed PR passes.
+    # Once GitHub reports the PR on the checkout's branch, the next sync links it.
     github_head.("TEST-44")
+    Minions.Integrations.GitHub.sync()
     assert {:ok, %{invocation: _}} = Actions.run("preview_skill", preview, ctx.owner)
-    assert Store.get(Minions.Workflow.PullRequest, pr.id).head == "TEST-44"
+
+    assert %{number: 1, head: "TEST-44"} =
+             Store.find(Minions.Workflow.PullRequest, work_item_id: ctx.item.id)
   end
 
   @tag skip: is_nil(System.find_executable("tmux"))

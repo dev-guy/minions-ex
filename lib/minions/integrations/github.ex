@@ -183,7 +183,9 @@ defmodule Minions.Integrations.GitHub do
   # work item not yet anchored to its own work follows its reserved checkout: same
   # branch, and that branch's PR. An open PR, or a branch named for one of the work
   # item's tickets, anchors it, so checking out another branch briefly (to test a
-  # coworker's PR, say) never retargets it.
+  # coworker's PR, say) never retargets it. A checkout on a branch named for one of
+  # its tickets always wins, though: a stacked PR's work item starts on the base
+  # branch, whose open PR would otherwise hold it there.
   defp follow_checkout(directory, repo, pr_number) do
     reservation = find(Reservation, directory_id: directory.id, released_at: nil)
     item = reservation && get(WorkItem, reservation.work_item_id)
@@ -192,7 +194,8 @@ defmodule Minions.Integrations.GitHub do
 
     if item && item.preparation != "running" && current.branch == directory.branch &&
          directory.branch && !default_branch?(repo, directory.branch) &&
-         item.branch != directory.branch && !anchored?(item, pr) do
+         item.branch != directory.branch &&
+         (!anchored?(item, pr) || own_branch?(item, directory.branch)) do
       update(item, %{branch: directory.branch})
 
       cond do
@@ -210,6 +213,9 @@ defmodule Minions.Integrations.GitHub do
     (pr && pr.state not in ["MERGED", "CLOSED"]) ||
       (is_binary(item.branch) && item.branch in ticket_identifiers(item))
   end
+
+  defp own_branch?(item, branch),
+    do: branch in ticket_identifiers(item) and item.branch not in ticket_identifiers(item)
 
   defp ticket_identifiers(item) do
     additional =

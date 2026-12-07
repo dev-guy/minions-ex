@@ -19,8 +19,8 @@ import { useTerminalPreview } from "./terminal_preview";
 
 type TerminalPreviewControl = ReturnType<typeof useTerminalPreview>;
 
-// One thing an agent is waiting on: an approval, or a finished turn awaiting the
-// next prompt. The inbox, not a toast, is the record: an item stays until the
+// One thing an agent is waiting on: an approval, a question asked mid-turn, or a
+// finished turn awaiting the next prompt. The inbox, not a toast, is the record: an item stays until the
 // operator closes it or the agent moves on, and closing it never reaches the
 // terminal.
 export type InboxItem = {
@@ -69,11 +69,18 @@ const TOAST_MS = 20_000;
 const providerName = (provider: string) =>
   provider === "claude_code" ? "Claude" : "Codex";
 
+const NOTICES: Record<string, string> = {
+  approval_requested: "is asking for approval",
+  question_asked: "is asking you a question",
+};
+const TITLES: Record<string, string> = {
+  approval_requested: "Tool approval requested",
+  question_asked: "Question for you",
+};
+
 const itemNotice = (item: InboxItem) =>
   `${providerName(item.provider)} ${
-    item.kind === "approval_requested"
-      ? "is asking for approval"
-      : "is waiting for your input"
+    NOTICES[item.kind] ?? "is waiting for your input"
   }`;
 
 // Browser notifications reach the operator when this tab is not in front. They
@@ -572,9 +579,7 @@ function DismissedSection({
 }
 
 function itemTitle(item: InboxItem) {
-  return item.kind === "approval_requested"
-    ? "Tool approval requested"
-    : "Waiting for your input";
+  return TITLES[item.kind] ?? "Waiting for your input";
 }
 
 function InboxRow({

@@ -564,6 +564,17 @@ export function EmbeddedTerminal({
             if (!payload.ended && !payload.controlled) {
               channel
                 .push("control", {})
+                // A session left scrolled up in tmux history opens at the live
+                // screen. Only the controller may leave tmux history.
+                .receive("ok", () =>
+                  channel
+                    .push("scroll_state", {})
+                    .receive("ok", (reply: { scrolled: boolean }) => {
+                      if (!reply.scrolled) return;
+                      channel.push("clear_selection", { return_to_live: true });
+                      setScrolled(false);
+                    }),
+                )
                 .receive("error", (reply) => setError(reply.message));
             }
           })

@@ -171,4 +171,107 @@ defmodule Minions.Integrations.PrChoiceTest do
     assert updated.pr_choice == 2
     assert updated.pr_number == 2
   end
+
+  # PRs keyed by number, each on its own head branch.
+  defp prs_by_head(prs) do
+    Application.put_env(:minions, :github_command, fn
+      "gh", ["auth" | _], _ ->
+        {"", 0}
+
+      "gh", ["pr", "list", "--repo", _, "--head", head | _], _ ->
+        {Jason.encode!(
+           for(
+             pr <- prs,
+             pr["head"] == head,
+             do: Map.put(pr, "updatedAt", "2026-11-01T00:00:00Z")
+           )
+         ), 0}
+
+      "gh", ["pr", "view", number | _], _ ->
+        pr = Enum.find(prs, &(to_string(&1["number"]) == number))
+
+        {Jason.encode!(%{
+           "number" => pr["number"],
+           "state" => pr["state"],
+           "url" => "https://github.com/example/app/pull/#{number}",
+           "headRefName" => pr["head"],
+           "headRefOid" => "sha#{number}"
+         }), 0}
+    end)
+
+    Application.put_env(:minions, :directory_pr_lookup, fn _, head ->
+      for pr <- prs,
+          pr["head"] == head,
+          do: Map.put(pr, "url", "https://github.com/example/app/pull/#{pr["number"]}")
+    end)
+  end
+
+  defp reserved_checkout(item, repo, branch) do
+    directory =
+      Store.create(WorkingDirectory, %{
+        path: "/tmp/pr-choice-#{branch}",
+        kind: "clone",
+        repository_id: repo.id,
+        branch: branch
+      })
+
+    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    directory
+  end
+
+  test "a stacked PR's work item follows its checkout off the base branch to its own",
+       %{item: item, repo: repo} do
+    # Reserved while the checkout was still on the stack's base branch.
+    item = Store.update(item, %{branch: "PROJ-0"})
+
+    prs_by_head([
+      %{"number" => 1, "state" => "OPEN", "head" => "PROJ-0"},
+      %{"number" => 2, "state" => "OPEN", "head" => "PROJ-1"}
+    ])
+
+    GitHub.sync()
+    assert linked(item).number == 1
+
+    reserved_checkout(item, repo, "PROJ-1")
+    GitHub.sync()
+
+    assert Store.get(WorkItem, item.id).branch == "PROJ-1"
+    assert %{number: 2, head: "PROJ-1"} = linked(item)
+  end
+
+  test "an open PR keeps its work item when the checkout visits another branch",
+       %{item: item, repo: repo} do
+    prs_by_head([
+      %{"number" => 1, "state" => "OPEN", "head" => "PROJ-1"},
+      %{"number" => 2, "state" => "OPEN", "head" => "coworker"}
+    ])
+
+    GitHub.sync()
+    reserved_checkout(item, repo, "coworker")
+    GitHub.sync()
+
+    assert Store.get(WorkItem, item.id).branch == "PROJ-1"
+    assert linked(item).number == 1
+  end
+
+  test "starting a skill right after reserving follows the checkout to its own PR",
+       %{item: item, repo: repo} do
+    # An older work item for the ticket, last used on the stack's base branch.
+    item = Store.update(item, %{branch: "PROJ-0"})
+
+    prs_by_head([
+      %{"number" => 1, "state" => "OPEN", "head" => "PROJ-0"},
+      %{"number" => 2, "state" => "OPEN", "head" => "PROJ-1"}
+    ])
+
+    GitHub.sync()
+    assert linked(item).number == 1
+
+    # Reserved again on the ticket's branch, with no sync since.
+    directory = reserved_checkout(item, repo, "PROJ-1")
+    context = Minions.Agents.SkillContext.build(item, directory, %{branch: "PROJ-1"})
+
+    assert context["pr.branch"] == "PROJ-1"
+    assert context["pr.url"] == "https://github.com/example/app/pull/2"
+  end
 end
