@@ -208,7 +208,7 @@ defmodule Minions.Agents.NotificationsTest do
     test "an operator's close is not overwritten", ctx do
       {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 1, "turn-1"))
       [row] = rows()
-      Ash.update!(row, %{reason: "dismissed"}, action: :close, actor: ctx.owner)
+      Ash.update!(row, %{}, action: :close, actor: ctx.owner)
       {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 2, "turn-2"))
       assert "dismissed" in Enum.map(rows(), & &1.close_reason)
     end
@@ -564,30 +564,76 @@ defmodule Minions.Agents.NotificationsTest do
       Map.put(ctx, :row, row)
     end
 
-    test "seeing an item does not close it; closing records the reason", ctx do
+    test "seeing an item does not close it; closing dismisses it", ctx do
       seen = Ash.update!(ctx.row, %{}, action: :mark_seen, actor: ctx.owner)
       assert seen.seen_at
       refute seen.closed_at
 
       assert [_] = Ash.read!(Notification, action: :needs_attention, actor: ctx.owner)
 
-      closed = Ash.update!(seen, %{reason: "dismissed"}, action: :close, actor: ctx.owner)
+      closed = Ash.update!(seen, %{}, action: :close, actor: ctx.owner)
       assert closed.close_reason == "dismissed"
       assert closed.seen_at == seen.seen_at
 
       assert [] = Ash.read!(Notification, action: :needs_attention, actor: ctx.owner)
 
-      again = Ash.update!(closed, %{reason: "handled"}, action: :close, actor: ctx.owner)
-      assert again.close_reason == "dismissed"
+      assert [%{id: id}] = Ash.read!(Notification, action: :dismissed, actor: ctx.owner)
+      assert id == closed.id
+
+      again = Ash.update!(closed, %{}, action: :close, actor: ctx.owner)
+      assert again.closed_at == closed.closed_at
     end
 
     test "the inbox belongs to its owner", ctx do
       assert [] = Ash.read!(Notification, action: :needs_attention, actor: ctx.other)
 
       assert {:error, %Ash.Error.Forbidden{}} =
-               Ash.update(ctx.row, %{reason: "handled"}, action: :close, actor: ctx.other)
+               Ash.update(ctx.row, %{}, action: :close, actor: ctx.other)
 
       assert {:error, _} = Ash.create(Notification, %{}, action: :ingest, actor: ctx.owner)
+
+      Ash.update!(ctx.row, %{}, action: :close, actor: ctx.owner)
+      assert [] = Ash.read!(Notification, action: :dismissed, actor: ctx.other)
+    end
+
+    test "dismissed lists most recent first, pages, and skips items the agent moved past",
+         ctx do
+      Ash.update!(ctx.row, %{}, action: :close, actor: ctx.owner)
+
+      later =
+        for n <- 1..2 do
+          {:ok, :inserted} =
+            Notifications.ingest(
+              envelope(ctx.codex, %{"event_id" => Ash.UUID.generate(), "occurred_at" => at(n)})
+            )
+
+          row = Enum.find(rows(), &is_nil(&1.closed_at))
+          Ash.update!(row, %{}, action: :close, actor: ctx.owner)
+        end
+
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 5, "turn-1"))
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 6, "turn-2"))
+      assert Enum.any?(rows(), &(&1.close_reason == "superseded"))
+
+      page =
+        Ash.read!(Notification,
+          action: :dismissed,
+          actor: ctx.owner,
+          page: [limit: 2, offset: 0, count: true]
+        )
+
+      assert page.count == 3
+      assert page.more?
+      assert Enum.map(page.results, & &1.id) == Enum.reverse(Enum.map(later, & &1.id))
+
+      next =
+        Ash.read!(Notification,
+          action: :dismissed,
+          actor: ctx.owner,
+          page: [limit: 2, offset: 2]
+        )
+
+      assert Enum.map(next.results, & &1.id) == [ctx.row.id]
     end
 
     test "needs attention is oldest first with a stable tie-break", ctx do

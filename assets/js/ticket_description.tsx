@@ -76,7 +76,7 @@ export default function TicketDescription({
         <button
           id="close-ticket-description"
           type="button"
-          className="secondary"
+          className="close-x"
           autoFocus
           aria-label="Close description"
           title="Close description"

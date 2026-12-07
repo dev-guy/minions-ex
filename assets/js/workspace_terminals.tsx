@@ -22,7 +22,6 @@ import {
 } from "./terminal_settings";
 import { headers, rpc, unwrap, type Dashboard } from "./api";
 import { EmbeddedTerminal } from "./embedded_terminal";
-import { showWorkspaceDirectory } from "./workspace_scroll";
 import { WorkItemStatusSelect } from "./work_item_status";
 import { registerSessionPanel } from "./session_panel";
 import { IconButton } from "./icon_button";
@@ -31,7 +30,7 @@ import {
   useBrowserFullScreen,
   useSessionFullScreen,
 } from "./session_full_screen";
-import { CopyIconButton, WORKSPACE_ROW_HINT } from "./directory_path";
+import { CopyIconButton, directoryRowLink } from "./directory_path";
 import {
   WorkspaceContextHeader,
   type WorkspaceContext,
@@ -336,16 +335,10 @@ export function WorkspaceTerminals({
                         </span>
                       }
                       directory={directory}
-                      directoryLink={{
-                        href: `#workspace-directory-${directory.id}`,
-                        label: `Show ${directory.title || directory.path} in Workspace`,
-                        hint: WORKSPACE_ROW_HINT,
-                        onClick: (event) => {
-                          event.preventDefault();
-                          close();
-                          showWorkspaceDirectory(directory.id);
-                        },
-                      }}
+                      directoryLink={directoryRowLink(
+                        directory.id,
+                        directory.title || directory.path,
+                      )}
                       ticket={agent ? agent.ticket || ticket : ticket}
                       prUrl={directory.prUrl || agent?.prUrl}
                       afterPr={

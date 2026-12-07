@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -54,6 +55,9 @@ const FIELDS = [
   "sessionId",
 ] as const;
 const attentionKey = ["agent-inbox", "attention"] as const;
+const dismissedKey = ["agent-inbox", "dismissed"] as const;
+const DISMISSED_PAGE_SIZE = 10;
+type DismissedPage = { results: InboxItem[]; count: number; hasMore: boolean };
 const healthKey = ["agent-inbox", "health"] as const;
 // The drainer runs every half second, so new items show within two seconds.
 const LIVE_POLL_MS = 1_500;
@@ -191,6 +195,9 @@ function useInbox(live: boolean) {
   });
 }
 
+const unseenCount = (items: InboxItem[]) =>
+  items.filter((item) => !item.seenAt).length;
+
 function replaceItem(cache: QueryClient, item: InboxItem) {
   cache.setQueryData<InboxItem[]>(attentionKey, (items) =>
     items?.map((old) => (old.id === item.id ? item : old)),
@@ -213,18 +220,11 @@ function useInboxActions() {
     onSettled: refresh,
   });
   const close = useMutation({
-    mutationFn: ({
-      id,
-      reason,
-    }: {
-      id: string;
-      reason: "handled" | "dismissed";
-    }) =>
+    mutationFn: (id: string) =>
       unwrap(
         rpc.closeAgentNotification({
           headers: headers(),
           identity: id,
-          input: { reason },
           fields: [...FIELDS],
         }),
       ) as Promise<InboxItem>,
@@ -235,6 +235,22 @@ function useInboxActions() {
 
 // The agent session an item came from, its directory, ticket, branch and PR,
 // and whether its terminal can still open.
+// The most recently dismissed items, one page at a time.
+function useDismissed(offset: number) {
+  return useQuery({
+    queryKey: [...dismissedKey, offset],
+    queryFn: () =>
+      unwrap(
+        rpc.listDismissedAgentNotifications({
+          headers: headers(),
+          fields: [...FIELDS],
+          page: { limit: DISMISSED_PAGE_SIZE, offset, count: true },
+        }),
+      ) as Promise<DismissedPage>,
+    placeholderData: keepPreviousData,
+  });
+}
+
 function useItemSession() {
   const snapshot = useSessionSnapshot();
   const openSession = useOpenSession();
@@ -302,7 +318,12 @@ export function AgentInbox() {
   const enabled = health.data?.enabled ?? false;
   const attention = useInbox(enabled);
   const [open, setOpen] = useState(false);
-  useTopBarPopup("agent-inbox", open, () => setOpen(false));
+  useTopBarPopup(
+    "agent-inbox",
+    open,
+    () => setOpen(false),
+    "#agent-inbox-dialog, #open-agent-inbox",
+  );
   // Following an item's directory link leaves the inbox for that row.
   useEffect(() => {
     const close = () => setOpen(false);
@@ -311,9 +332,11 @@ export function AgentInbox() {
   }, []);
   const waiting = attention.data ?? [];
   if (!enabled && waiting.length === 0) return null;
+  // Opened items stay listed but no longer count as waiting.
+  const unseen = unseenCount(waiting);
   const degraded = !!health.data?.degraded;
   const hint =
-    `Agent inbox: ${waiting.length} need${waiting.length === 1 ? "s" : ""} attention` +
+    `Agent inbox: ${unseen} need${unseen === 1 ? "s" : ""} attention` +
     (degraded ? `. ${health.data?.message ?? "Ingestion is degraded."}` : "");
   return (
     <>
@@ -328,13 +351,13 @@ export function AgentInbox() {
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <InboxIcon />
-        {waiting.length > 0 && (
+        {unseen > 0 && (
           <span
             id="agent-inbox-count"
             className="agent-inbox-count"
             aria-hidden="true"
           >
-            {waiting.length}
+            {unseen}
           </span>
         )}
         {degraded && (
@@ -417,7 +440,7 @@ function InboxDialog({
         <button
           id="close-agent-inbox"
           type="button"
-          className="secondary"
+          className="close-x"
           aria-label="Close agent inbox"
           title="Close agent inbox"
           onClick={close}
@@ -438,7 +461,9 @@ function InboxDialog({
       >
         <h3 id="agent-inbox-attention-title">
           Needs attention
-          <span className="agent-inbox-section-count">{attention.length}</span>
+          <span className="agent-inbox-section-count">
+            {unseenCount(attention)}
+          </span>
         </h3>
         <ul id="agent-inbox-attention" className="agent-inbox-list">
           {attention.map((item) => (
@@ -451,11 +476,74 @@ function InboxDialog({
           )}
         </ul>
       </section>
+      <DismissedSection onOpen={close} />
       <p className="agent-inbox-footnote">
-        An item clears when you close it or when its session gets a new prompt.
-        Closing it sends nothing; approve or deny in the terminal.
+        An item leaves Needs attention when you dismiss it or when its session
+        gets a new prompt. Dismissing sends nothing; approve or deny in the
+        terminal.
       </p>
     </dialog>
+  );
+}
+
+function DismissedSection({ onOpen }: { onOpen: () => void }) {
+  const [offset, setOffset] = useState(0);
+  const dismissed = useDismissed(offset);
+  const page = dismissed.data;
+  // Dismissing or a smaller total can leave this page past the end.
+  useEffect(() => {
+    if (page && offset > 0 && offset >= page.count)
+      setOffset(Math.max(0, offset - DISMISSED_PAGE_SIZE));
+  }, [page, offset]);
+  return (
+    <section
+      className="agent-inbox-section"
+      aria-labelledby="agent-inbox-dismissed-title"
+    >
+      <h3 id="agent-inbox-dismissed-title">Dismissed</h3>
+      {dismissed.error && (
+        <p role="alert" className="error">
+          {dismissed.error.message}
+        </p>
+      )}
+      <ul id="agent-inbox-dismissed" className="agent-inbox-list">
+        {page?.results.map((item) => (
+          <InboxRow key={item.id} item={item} onOpen={onOpen} dismissed />
+        ))}
+        {page && page.count === 0 && (
+          <li className="agent-inbox-empty muted">Nothing dismissed yet.</li>
+        )}
+      </ul>
+      {page && page.count > DISMISSED_PAGE_SIZE && (
+        <nav className="agent-inbox-pages" aria-label="Dismissed pagination">
+          <button
+            id="agent-inbox-dismissed-previous"
+            type="button"
+            className="secondary small"
+            aria-busy={dismissed.isFetching}
+            disabled={offset === 0 || dismissed.isFetching}
+            onClick={() => setOffset(Math.max(0, offset - DISMISSED_PAGE_SIZE))}
+          >
+            Previous
+          </button>
+          <span aria-live="polite">
+            {dismissed.isFetching
+              ? "Loading…"
+              : `${offset + 1}–${offset + page.results.length} of ${page.count}`}
+          </span>
+          <button
+            id="agent-inbox-dismissed-next"
+            type="button"
+            className="secondary small"
+            aria-busy={dismissed.isFetching}
+            disabled={!page.hasMore || dismissed.isFetching}
+            onClick={() => setOffset(offset + DISMISSED_PAGE_SIZE)}
+          >
+            Next
+          </button>
+        </nav>
+      )}
+    </section>
   );
 }
 
@@ -465,7 +553,15 @@ function itemTitle(item: InboxItem) {
     : "Waiting for your input";
 }
 
-function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
+function InboxRow({
+  item,
+  onOpen,
+  dismissed = false,
+}: {
+  item: InboxItem;
+  onOpen: () => void;
+  dismissed?: boolean;
+}) {
   const session = useItemSession()(item);
   const { seen, close } = useInboxActions();
   const [error, setError] = useState("");
@@ -477,19 +573,19 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
     session.open();
     onOpen();
   };
-  const closeItem = (reason: "handled" | "dismissed") => {
+  const dismiss = () => {
     setError("");
-    close.mutate(
-      { id: item.id, reason },
-      { onError: (e) => setError(e.message || "Could not update this item") },
-    );
+    close.mutate(item.id, {
+      onError: (e) => setError(e.message || "Could not update this item"),
+    });
   };
   return (
     <li
       id={`agent-inbox-item-${item.id}`}
       className={[
         "agent-inbox-item",
-        approval && "agent-inbox-item-approval",
+        approval && !dismissed && "agent-inbox-item-approval",
+        dismissed && "agent-inbox-item-dismissed",
         !item.seenAt && "agent-inbox-item-unseen",
       ]
         .filter(Boolean)
@@ -522,7 +618,11 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
             !session.loading && <span>Unknown session</span>
           )}
           <ElapsedTime since={Date.parse(item.occurredAt)} />
-          {item.seenAt && <span className="agent-inbox-state">Seen</span>}
+          {dismissed ? (
+            <span className="agent-inbox-state">Dismissed</span>
+          ) : (
+            item.seenAt && <span className="agent-inbox-state">Seen</span>
+          )}
         </p>
         {error && (
           <p role="alert" className="error">
@@ -551,26 +651,17 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
             </span>
           )
         )}
-        {approval && (
+        {!dismissed && (
           <button
-            id={`agent-inbox-handled-${item.id}`}
+            id={`agent-inbox-dismiss-${item.id}`}
             type="button"
             className="secondary small"
             disabled={busy}
-            onClick={() => closeItem("handled")}
+            onClick={dismiss}
           >
-            Handled
+            Dismiss
           </button>
         )}
-        <button
-          id={`agent-inbox-dismiss-${item.id}`}
-          type="button"
-          className="secondary small"
-          disabled={busy}
-          onClick={() => closeItem("dismissed")}
-        >
-          Dismiss
-        </button>
       </div>
     </li>
   );
@@ -703,20 +794,6 @@ function InboxToast({
         )}
       </div>
       <div className="agent-inbox-toast-actions">
-        {/* Kept clear of where the inbox's own close button opens. */}
-        <button
-          id={`agent-inbox-toast-inbox-${item.id}`}
-          type="button"
-          className="agent-inbox-toast-inbox"
-          aria-label="Open the agent inbox"
-          title="Open the agent inbox"
-          onClick={() => {
-            openInbox();
-            dismiss();
-          }}
-        >
-          <InboxIcon size={16} />
-        </button>
         {session.open ? (
           <button
             id={`agent-inbox-toast-open-${item.id}`}
@@ -731,6 +808,20 @@ function InboxToast({
             Open
           </button>
         ) : null}
+        {/* Kept clear of where the inbox's own close button opens. */}
+        <button
+          id={`agent-inbox-toast-inbox-${item.id}`}
+          type="button"
+          className="agent-inbox-toast-inbox"
+          aria-label="Open the agent inbox"
+          title="Open the agent inbox"
+          onClick={() => {
+            openInbox();
+            dismiss();
+          }}
+        >
+          <InboxIcon size={16} />
+        </button>
         <button
           id={`agent-inbox-toast-close-${item.id}`}
           type="button"

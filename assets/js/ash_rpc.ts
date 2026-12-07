@@ -202,10 +202,6 @@ export async function executeValidationRpcRequest<T>(
 
 
 
-export type CloseAgentNotificationInput = {
-  reason: string;
-};
-
 export type CloseAgentNotificationFields = UnifiedFieldSelection<AgentNotificationResourceSchema>[];
 
 export type InferCloseAgentNotificationResult<
@@ -226,7 +222,6 @@ export async function closeAgentNotification<Fields extends CloseAgentNotificati
   config: {
   tenant?: string;
   identity: UUID;
-  input: CloseAgentNotificationInput;
   fields?: Fields;
   headers?: Record<string, string>;
   fetchOptions?: RequestInit;
@@ -237,7 +232,6 @@ export async function closeAgentNotification<Fields extends CloseAgentNotificati
     action: "close_agent_notification",
     ...(config.tenant !== undefined && { tenant: config.tenant }),
     identity: config.identity,
-    input: config.input,
     ...(config.fields !== undefined && { fields: config.fields })
   };
 
@@ -258,7 +252,6 @@ export async function validateCloseAgentNotification(
   config: {
   tenant?: string;
   identity: UUID | string;
-  input: CloseAgentNotificationInput;
   headers?: Record<string, string>;
   fetchOptions?: RequestInit;
   customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -267,8 +260,94 @@ export async function validateCloseAgentNotification(
   const payload = {
     action: "close_agent_notification",
     ...(config.tenant !== undefined && { tenant: config.tenant }),
-    identity: config.identity,
-    input: config.input
+    identity: config.identity
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
+export type ListDismissedAgentNotificationsFields = UnifiedFieldSelection<AgentNotificationResourceSchema>[];
+
+
+export type InferListDismissedAgentNotificationsResult<
+  Fields extends ListDismissedAgentNotificationsFields | undefined,
+  Page extends ListDismissedAgentNotificationsConfig["page"] = undefined
+> = ConditionalPaginatedResult<Page, Array<InferResult<AgentNotificationResourceSchema, Fields>>, {
+  results: Array<InferResult<AgentNotificationResourceSchema, Fields>>;
+  hasMore: boolean;
+  limit: number;
+  offset: number;
+  count?: number | null;
+  type: "offset";
+}>;
+
+export type ListDismissedAgentNotificationsConfig = {
+  tenant?: string;
+  fields: ListDismissedAgentNotificationsFields;
+  filter?: AgentNotificationFilterInput;
+  sort?: SortString<AgentNotificationSortField> | SortString<AgentNotificationSortField>[];
+  page?: {
+    limit?: number;
+    offset?: number;
+    after?: never;
+    before?: never;
+    count?: boolean;
+  };
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+};
+
+export type ListDismissedAgentNotificationsResult<Fields extends ListDismissedAgentNotificationsFields, Page extends ListDismissedAgentNotificationsConfig["page"] = undefined> = | { success: true; data: InferListDismissedAgentNotificationsResult<Fields, Page>; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Read Notification records
+ *
+ * @ashActionType :read
+ */
+export async function listDismissedAgentNotifications<Fields extends ListDismissedAgentNotificationsFields, Config extends ListDismissedAgentNotificationsConfig = ListDismissedAgentNotificationsConfig>(
+  config: Config & { fields: Fields }
+): Promise<ListDismissedAgentNotificationsResult<Fields, Config["page"]>> {
+  const payload = {
+    action: "list_dismissed_agent_notifications",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    ...(config.fields !== undefined && { fields: config.fields }),
+    ...(config.filter && { filter: config.filter }),
+    ...(config.sort && { sort: Array.isArray(config.sort) ? config.sort.join(",") : config.sort }),
+    ...(config.page && { page: config.page })
+  };
+
+  return executeActionRpcRequest<ListDismissedAgentNotificationsResult<Fields, Config["page"]>>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Read Notification records
+ *
+ * @ashActionType :read
+ * @validation true
+ */
+export async function validateListDismissedAgentNotifications(
+  config: {
+  tenant?: string;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "list_dismissed_agent_notifications",
+    ...(config.tenant !== undefined && { tenant: config.tenant })
   };
 
   return executeValidationRpcRequest<ValidationResult>(

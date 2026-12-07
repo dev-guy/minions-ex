@@ -53,6 +53,19 @@ defmodule Minions.Agents.Notification do
       prepare build(sort: [occurred_at: :asc, event_id: :asc])
     end
 
+    # Items the operator closed, most recent first. Rows closed as "handled"
+    # before Dismiss was the only close count as dismissed.
+    read :dismissed do
+      filter expr(close_reason in ["dismissed", "handled"])
+      prepare build(sort: [closed_at: :desc, id: :desc])
+
+      pagination offset?: true,
+                 countable: true,
+                 default_limit: 10,
+                 max_page_size: 50,
+                 required?: false
+    end
+
     # The drainer's insert. Not exposed to the browser.
     create :ingest do
       accept [
@@ -87,13 +100,9 @@ defmodule Minions.Agents.Notification do
       end
     end
 
-    # Closing records the operator's call; it sends nothing to the terminal.
+    # Dismissing takes the item out of Needs attention; it sends nothing to the terminal.
     update :close do
       require_atomic? false
-
-      argument :reason, :string,
-        allow_nil?: false,
-        constraints: [match: ~r/^(handled|dismissed)$/]
 
       change fn changeset, _ ->
         if changeset.data.closed_at do
@@ -103,10 +112,7 @@ defmodule Minions.Agents.Notification do
 
           changeset
           |> Ash.Changeset.force_change_attribute(:closed_at, now)
-          |> Ash.Changeset.force_change_attribute(
-            :close_reason,
-            Ash.Changeset.get_argument(changeset, :reason)
-          )
+          |> Ash.Changeset.force_change_attribute(:close_reason, "dismissed")
           |> Ash.Changeset.force_change_attribute(:seen_at, changeset.data.seen_at || now)
         end
       end

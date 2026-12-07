@@ -86,6 +86,7 @@ defmodule Minions.Workflow do
 
     resource Minions.Agents.Notification do
       rpc_action :list_agent_notifications_needing_attention, :needs_attention
+      rpc_action :list_dismissed_agent_notifications, :dismissed
       rpc_action :mark_agent_notification_seen, :mark_seen
       rpc_action :close_agent_notification, :close
     end

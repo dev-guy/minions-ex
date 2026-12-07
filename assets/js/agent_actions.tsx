@@ -481,7 +481,7 @@ export function AgentDialog({
           </div>
           <div className="agent-heading-actions">
             <button
-              className="secondary"
+              className="close-x"
               onClick={close}
               aria-label="Close agent panel"
               title="Close agent panel"

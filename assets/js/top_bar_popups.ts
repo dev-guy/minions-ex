@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 
 // The top bar's popups (agent inbox, reminders, account menu) show one at a
-// time: opening one tells the others to close.
+// time: opening one tells the others to close, and so does a click anywhere
+// outside the open one.
 const OPENED = "minions:top-bar-popup-opened";
 
 export type TopBarPopup = "agent-inbox" | "reminders" | "account";
@@ -10,11 +11,14 @@ export function announceTopBarPopup(name: TopBarPopup) {
   window.dispatchEvent(new CustomEvent(OPENED, { detail: name }));
 }
 
-// Announces when `name` opens, and calls `close` when another popup opens.
+// Announces when `name` opens, and calls `close` when another popup opens or a
+// pointer goes down outside every element matching `inside` (the popup and the
+// button that toggles it).
 export function useTopBarPopup(
   name: TopBarPopup,
   open: boolean,
   close: () => void,
+  inside: string,
 ) {
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -25,7 +29,19 @@ export function useTopBarPopup(
       if ((event as CustomEvent<TopBarPopup>).detail !== name)
         closeRef.current();
     };
+    // The path is taken at dispatch, so a click that removes its own target
+    // (dismissing a row) still counts as inside.
+    const closeIfOutside = (event: PointerEvent) => {
+      const within = event
+        .composedPath()
+        .some((node) => node instanceof Element && node.matches(inside));
+      if (!within) closeRef.current();
+    };
     window.addEventListener(OPENED, closeIfOther);
-    return () => window.removeEventListener(OPENED, closeIfOther);
-  }, [name, open]);
+    document.addEventListener("pointerdown", closeIfOutside, true);
+    return () => {
+      window.removeEventListener(OPENED, closeIfOther);
+      document.removeEventListener("pointerdown", closeIfOutside, true);
+    };
+  }, [name, open, inside]);
 }

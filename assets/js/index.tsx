@@ -645,7 +645,7 @@ function FullReviewReport({
           />
           <button
             type="button"
-            className="secondary"
+            className="close-x"
             autoFocus
             onClick={() => dialog.current?.close()}
             aria-label="Close report"
@@ -826,7 +826,7 @@ function CodexOutputDialog({
         </div>
         <button
           type="button"
-          className="secondary"
+          className="close-x"
           autoFocus
           onClick={() => dialog.current?.close()}
           aria-label="Close output"
@@ -1074,7 +1074,7 @@ function Modal({
           <h2 id="dialog-title">{config.title}</h2>
           <button
             type="button"
-            className="secondary"
+            className="close-x"
             onClick={close}
             aria-busy={busy}
             disabled={busy}
@@ -1678,16 +1678,21 @@ function UserMenu({
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
-  useTopBarPopup("account", open, () => {
-    if (menu.current) menu.current.open = false;
-  });
+  useTopBarPopup(
+    "account",
+    open,
+    () => {
+      if (menu.current) menu.current.open = false;
+    },
+    "#user-account-menu",
+  );
   const name = [firstName, lastName].filter(Boolean).join(" ");
   const initials = [firstName, lastName]
     .map((part) => Array.from(part?.trim() || "")[0] || "")
     .join("")
     .toLocaleUpperCase();
-  // Like the agent inbox, the menu stays open until it is closed or another
-  // top bar popup opens.
+  // Like the agent inbox, the menu closes on Escape, a click outside it, or
+  // another top bar popup opening.
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && menu.current?.open) {
@@ -1720,7 +1725,7 @@ function UserMenu({
         <button
           id="close-user-account-menu"
           type="button"
-          className="secondary user-account-close"
+          className="close-x user-account-close"
           aria-label="Close account menu"
           title="Close account menu"
           onClick={() => {
@@ -2257,6 +2262,18 @@ const settingsTabs = [
 ] as const;
 type SettingsTab = (typeof settingsTabs)[number]["id"];
 
+// What the top bar's title and the sidebar call each view.
+const VIEW_TITLES = {
+  documents: "Documents",
+  directories: "Directories",
+  pullRequests: "Pull Requests",
+  tickets: "Tickets",
+  work: "Workspace",
+  tmux: "Sessions",
+  settings: "Settings",
+  guide: "User guide",
+} as const;
+
 function App() {
   const cache = useQueryClient();
   // The wordmark bounces once when the app starts.
@@ -2298,6 +2315,7 @@ function App() {
     return window.location.hash.startsWith("#workspace") ? "work" : "documents";
   });
   const sessionOpen = useSessionPanelOpen();
+  const pageTitle = sessionOpen ? "Current Session" : VIEW_TITLES[view];
   // Each view keeps its own scroll position; one not yet visited opens at the top.
   const viewScroll = useRef<Partial<Record<string, number>>>({});
   const scrolledView = useRef(view);
@@ -6251,16 +6269,24 @@ function App() {
         <nav aria-label="Main navigation">
           {(
             [
-              ["documents", "✎", "Documents"],
-              ["directories", <LinkIcon kind="directory" />, "Directories"],
-              ["pullRequests", <LinkIcon kind="pr" />, "Pull Requests"],
-              ["tickets", <LinkIcon kind="ticket" />, "Tickets"],
+              ["documents", "✎", VIEW_TITLES.documents],
+              [
+                "directories",
+                <LinkIcon kind="directory" />,
+                VIEW_TITLES.directories,
+              ],
+              [
+                "pullRequests",
+                <LinkIcon kind="pr" />,
+                VIEW_TITLES.pullRequests,
+              ],
+              ["tickets", <LinkIcon kind="ticket" />, VIEW_TITLES.tickets],
               [
                 "work",
                 <span className="hero-rocket-launch size-4" />,
-                "Workspace",
+                VIEW_TITLES.work,
               ],
-              ["tmux", null, "Sessions"],
+              ["tmux", null, VIEW_TITLES.tmux],
             ] as const
           ).map(([key, icon, title]) => (
             <React.Fragment key={key}>
@@ -6312,6 +6338,9 @@ function App() {
           ref={topbarRef}
           className={`topbar${view === "work" ? " workspace-topbar" : ""}`}
         >
+          <h1 id="page-title" className="topbar-title">
+            {pageTitle}
+          </h1>
           <div className="topbar-account">
             {!sessionOpen && (
               <span className="sync-indicator">
