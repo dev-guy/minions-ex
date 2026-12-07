@@ -21,7 +21,7 @@ const TOOLBAR = [
 ];
 const MAX_INSTRUCTIONS = 10_000;
 
-type Delta = { ops: { insert?: unknown }[] };
+export type Delta = { ops: { insert?: unknown }[] };
 
 const parse = (json: string): Delta => {
   try {
@@ -40,10 +40,12 @@ type Op = { insert?: unknown; attributes?: Record<string, unknown> };
 
 // The prompt as plain text: inline formats are dropped, but list items keep
 // their numbers, bullets, checkboxes and nesting so steps stay readable.
-export function samplePromptText(json: string) {
+export const samplePromptText = (json: string) => deltaText(parse(json));
+
+export function deltaText(delta: Delta) {
   const lines: { text: string; attributes: Record<string, unknown> }[] = [];
   let text = "";
-  for (const op of parse(json).ops as Op[]) {
+  for (const op of delta.ops as Op[]) {
     if (typeof op.insert !== "string") continue;
     const parts = op.insert.split("\n");
     parts.forEach((part, index) => {

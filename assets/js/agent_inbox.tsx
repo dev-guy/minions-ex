@@ -8,13 +8,17 @@ import {
 import { headers, rpc, unwrap } from "./api";
 import type { Run } from "./agent_actions";
 import { ElapsedTime } from "./elapsed_time";
-import { useOpenSession } from "./terminal_history_menu";
+import { SessionHeaderLinks, useOpenSession } from "./terminal_history_menu";
+import type { TerminalVisit } from "./terminal_history";
 import { agentSessionName } from "./workspace_session_switcher";
 import { useSessionSnapshot } from "./workspace_sessions";
 import { useTopBarPopup } from "./top_bar_popups";
+import { SHOW_DIRECTORY_ROW } from "./directory_path";
 
-// One agent event in the inbox. The inbox, not a toast, is the record: an item
-// stays until the operator closes it, and closing it never reaches the terminal.
+// One thing an agent is waiting on: an approval, or a finished turn awaiting the
+// next prompt. The inbox, not a toast, is the record: an item stays until the
+// operator closes it or the agent moves on, and closing it never reaches the
+// terminal.
 export type InboxItem = {
   id: string;
   eventId: string;
@@ -50,7 +54,6 @@ const FIELDS = [
   "sessionId",
 ] as const;
 const attentionKey = ["agent-inbox", "attention"] as const;
-const recentKey = ["agent-inbox", "recent"] as const;
 const healthKey = ["agent-inbox", "health"] as const;
 // The drainer runs every half second, so new items show within two seconds.
 const LIVE_POLL_MS = 1_500;
@@ -58,6 +61,106 @@ const TOAST_MS = 20_000;
 
 const providerName = (provider: string) =>
   provider === "claude_code" ? "Claude" : "Codex";
+
+const itemNotice = (item: InboxItem) =>
+  `${providerName(item.provider)} ${
+    item.kind === "approval_requested"
+      ? "is asking for approval"
+      : "is waiting for your input"
+  }`;
+
+// Browser notifications reach the operator when this tab is not in front. They
+// need the operator's permission; the in-page toasts show either way.
+type Permission = NotificationPermission | "unsupported";
+const notificationsSupported = () =>
+  typeof Notification !== "undefined" && window.isSecureContext;
+const currentPermission = (): Permission =>
+  notificationsSupported() ? Notification.permission : "unsupported";
+
+function useNotificationPermission() {
+  const [permission, setPermission] = useState(currentPermission);
+  useEffect(() => {
+    // Picks up a change made in the browser's site settings.
+    const sync = () => setPermission(currentPermission());
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  const request = async () => {
+    if (!notificationsSupported()) return;
+    setPermission(await Notification.requestPermission());
+  };
+  return { permission, request };
+}
+
+// The system notification for each item, by item ID, so it can be closed once
+// the item leaves the inbox.
+const browserNotices = new Map<string, Notification>();
+
+function showBrowserNotice(item: InboxItem, body: string, onClick: () => void) {
+  if (currentPermission() !== "granted") return;
+  // The page is in front, so its own toast is enough.
+  if (!document.hidden && document.hasFocus()) return;
+  try {
+    const notice = new Notification(
+      item.toolLabel
+        ? `${itemNotice(item)} · ${item.toolLabel}`
+        : itemNotice(item),
+      { body, tag: `agent-inbox-${item.id}` },
+    );
+    notice.onclick = () => {
+      window.focus();
+      onClick();
+      notice.close();
+    };
+    notice.onclose = () => browserNotices.delete(item.id);
+    browserNotices.set(item.id, notice);
+  } catch {
+    /* Some browsers allow notifications only from a service worker. */
+  }
+}
+
+function closeBrowserNotices(keep: Set<string>) {
+  for (const [id, notice] of browserNotices)
+    if (!keep.has(id)) {
+      notice.close();
+      browserNotices.delete(id);
+    }
+}
+
+function NotificationOptIn({ id }: { id: string }) {
+  const { permission, request } = useNotificationPermission();
+  if (permission === "unsupported") return null;
+  if (permission === "granted")
+    return (
+      <p id={id} className="agent-inbox-notify">
+        Browser notifications are on when this tab isn't in front.
+      </p>
+    );
+  if (permission === "denied")
+    return (
+      <p id={id} className="agent-inbox-notify">
+        Browser notifications are blocked. Allow them in this site's browser
+        settings to get alerts while you're in another tab or app.
+      </p>
+    );
+  return (
+    <p id={id} className="agent-inbox-notify">
+      <button
+        id={`${id}-enable`}
+        type="button"
+        className="secondary small"
+        onClick={() => void request()}
+      >
+        Turn on browser notifications
+      </button>
+      <span>Get alerts while you're in another tab or app.</span>
+    </p>
+  );
+}
 
 function useHealth() {
   return useQuery({
@@ -71,10 +174,10 @@ function useHealth() {
   });
 }
 
-// History stays readable after the feature is turned off; only live polling stops.
+// Open items stay readable after the feature is turned off; only live polling stops.
 function useInbox(live: boolean) {
   const interval = live ? LIVE_POLL_MS : 60_000;
-  const attention = useQuery({
+  return useQuery({
     queryKey: attentionKey,
     queryFn: () =>
       unwrap(
@@ -86,26 +189,12 @@ function useInbox(live: boolean) {
     refetchInterval: interval,
     staleTime: 0,
   });
-  const recent = useQuery({
-    queryKey: recentKey,
-    queryFn: () =>
-      unwrap(
-        rpc.listRecentAgentNotifications({
-          headers: headers(),
-          fields: [...FIELDS],
-        }),
-      ) as Promise<InboxItem[]>,
-    refetchInterval: interval,
-    staleTime: 0,
-  });
-  return { attention, recent };
 }
 
 function replaceItem(cache: QueryClient, item: InboxItem) {
-  for (const key of [attentionKey, recentKey])
-    cache.setQueryData<InboxItem[]>(key, (items) =>
-      items?.map((old) => (old.id === item.id ? item : old)),
-    );
+  cache.setQueryData<InboxItem[]>(attentionKey, (items) =>
+    items?.map((old) => (old.id === item.id ? item : old)),
+  );
 }
 
 function useInboxActions() {
@@ -144,7 +233,8 @@ function useInboxActions() {
   return { seen, close };
 }
 
-// The agent session an item came from, and whether its terminal can still open.
+// The agent session an item came from, its directory, ticket, branch and PR,
+// and whether its terminal can still open.
 function useItemSession() {
   const snapshot = useSessionSnapshot();
   const openSession = useOpenSession();
@@ -153,37 +243,44 @@ function useItemSession() {
       (r) => r.session_id === item.sessionId,
     );
     const directory = run && openSession?.directory(run.directory_id);
+    const visit = (): TerminalVisit | undefined =>
+      run && directory
+        ? {
+            sessionId: run.session_id,
+            kind: "agent",
+            directoryId: directory.id,
+            directoryName:
+              directory.title ||
+              directory.path.split("/").filter(Boolean).at(-1) ||
+              directory.path,
+            path: directory.path,
+            name: run.name || agentSessionName(run),
+            ticket: run.ticket || undefined,
+            visitedAt: Date.now(),
+          }
+        : undefined;
+    const entry = visit();
     const open =
-      run && !run.closed && directory && openSession
-        ? () =>
-            openSession.open({
-              sessionId: run.session_id,
-              kind: "agent",
-              directoryId: directory.id,
-              directoryName:
-                directory.title ||
-                directory.path.split("/").filter(Boolean).at(-1) ||
-                directory.path,
-              path: directory.path,
-              name: run.name || agentSessionName(run),
-              ticket: run.ticket || undefined,
-              visitedAt: Date.now(),
-            })
+      run && !run.closed && entry && openSession
+        ? () => openSession.open(visit()!)
         : undefined;
     return {
       name: run ? run.name || agentSessionName(run) : null,
       ticket: run?.ticket ?? null,
+      links: entry && (
+        <SessionHeaderLinks entry={entry} dashboard={openSession?.dashboard} />
+      ),
       loading: snapshot.isPending,
       open,
     };
   };
 }
 
-function InboxIcon() {
+function InboxIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -198,17 +295,22 @@ function InboxIcon() {
   );
 }
 
-// The top bar's agent inbox: a count of approvals needing attention, the inbox
-// window, and one toast per newly arrived approval.
+// The top bar's agent inbox: a count of items waiting on the operator, the inbox
+// window, and one toast per newly arrived item.
 export function AgentInbox() {
   const health = useHealth();
   const enabled = health.data?.enabled ?? false;
-  const { attention, recent } = useInbox(enabled);
+  const attention = useInbox(enabled);
   const [open, setOpen] = useState(false);
   useTopBarPopup("agent-inbox", open, () => setOpen(false));
+  // Following an item's directory link leaves the inbox for that row.
+  useEffect(() => {
+    const close = () => setOpen(false);
+    window.addEventListener(SHOW_DIRECTORY_ROW, close);
+    return () => window.removeEventListener(SHOW_DIRECTORY_ROW, close);
+  }, []);
   const waiting = attention.data ?? [];
-  const hasHistory = waiting.length > 0 || (recent.data?.length ?? 0) > 0;
-  if (!enabled && !hasHistory) return null;
+  if (!enabled && waiting.length === 0) return null;
   const degraded = !!health.data?.degraded;
   const hint =
     `Agent inbox: ${waiting.length} need${waiting.length === 1 ? "s" : ""} attention` +
@@ -242,18 +344,15 @@ export function AgentInbox() {
       {open && (
         <InboxDialog
           attention={waiting}
-          recent={recent.data ?? []}
-          loading={attention.isPending || recent.isPending}
-          loadError={attention.error?.message || recent.error?.message}
+          loading={attention.isPending}
+          loadError={attention.error?.message}
           health={health.data}
           close={() => setOpen(false)}
         />
       )}
-      {enabled && attention.data && (
-        <ApprovalToasts
-          items={attention.data}
-          openInbox={() => setOpen(true)}
-        />
+      {/* The open inbox shows every item, so its notices step aside. */}
+      {enabled && attention.data && !open && (
+        <InboxToasts items={attention.data} openInbox={() => setOpen(true)} />
       )}
     </>
   );
@@ -264,7 +363,7 @@ function HealthNote({ health }: { health?: Health }) {
   if (!health.enabled)
     return (
       <p id="agent-inbox-health" className="agent-inbox-health muted">
-        Agent notifications are off. History stays here.
+        Agent notifications are off. Open items stay here.
       </p>
     );
   return (
@@ -285,14 +384,12 @@ function HealthNote({ health }: { health?: Health }) {
 
 function InboxDialog({
   attention,
-  recent,
   loading,
   loadError,
   health,
   close,
 }: {
   attention: InboxItem[];
-  recent: InboxItem[];
   loading: boolean;
   loadError?: string;
   health?: Health;
@@ -329,6 +426,7 @@ function InboxDialog({
         </button>
       </div>
       <HealthNote health={health} />
+      {health?.enabled && <NotificationOptIn id="agent-inbox-notify" />}
       {loadError && (
         <p role="alert" className="error">
           {loadError}
@@ -347,26 +445,15 @@ function InboxDialog({
             <InboxRow key={item.id} item={item} onOpen={close} />
           ))}
           {!loading && attention.length === 0 && (
-            <li className="agent-inbox-empty muted">No approvals waiting.</li>
-          )}
-        </ul>
-      </section>
-      <section
-        className="agent-inbox-section"
-        aria-labelledby="agent-inbox-recent-title"
-      >
-        <h3 id="agent-inbox-recent-title">Recent activity</h3>
-        <ul id="agent-inbox-recent" className="agent-inbox-list">
-          {recent.map((item) => (
-            <InboxRow key={item.id} item={item} onOpen={close} />
-          ))}
-          {!loading && recent.length === 0 && (
-            <li className="agent-inbox-empty muted">No recent activity.</li>
+            <li className="agent-inbox-empty muted">
+              No agent is waiting on you.
+            </li>
           )}
         </ul>
       </section>
       <p className="agent-inbox-footnote">
-        Closing an item only clears it here. Approve or deny in the terminal.
+        An item clears when you close it or when its session gets a new prompt.
+        Closing it sends nothing; approve or deny in the terminal.
       </p>
     </dialog>
   );
@@ -375,7 +462,7 @@ function InboxDialog({
 function itemTitle(item: InboxItem) {
   return item.kind === "approval_requested"
     ? "Tool approval requested"
-    : "Response finished";
+    : "Waiting for your input";
 }
 
 function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
@@ -402,9 +489,8 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
       id={`agent-inbox-item-${item.id}`}
       className={[
         "agent-inbox-item",
-        approval && !item.closedAt && "agent-inbox-item-approval",
-        item.closedAt && "agent-inbox-item-closed",
-        !item.seenAt && !item.closedAt && "agent-inbox-item-unseen",
+        approval && "agent-inbox-item-approval",
+        !item.seenAt && "agent-inbox-item-unseen",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -421,8 +507,11 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
             <code className="agent-inbox-tool">{item.toolLabel}</code>
           )}
         </p>
+        {session.links && (
+          <div className="agent-inbox-links">{session.links}</div>
+        )}
         <p className="agent-inbox-item-meta">
-          {session.ticket && (
+          {!session.links && session.ticket && (
             <span className="agent-inbox-ticket">
               {session.ticket.identifier}
             </span>
@@ -433,13 +522,7 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
             !session.loading && <span>Unknown session</span>
           )}
           <ElapsedTime since={Date.parse(item.occurredAt)} />
-          {item.closedAt ? (
-            <span className="agent-inbox-state">
-              {item.closeReason === "handled" ? "Handled" : "Dismissed"}
-            </span>
-          ) : (
-            item.seenAt && <span className="agent-inbox-state">Seen</span>
-          )}
+          {item.seenAt && <span className="agent-inbox-state">Seen</span>}
         </p>
         {error && (
           <p role="alert" className="error">
@@ -447,57 +530,56 @@ function InboxRow({ item, onOpen }: { item: InboxItem; onOpen: () => void }) {
           </p>
         )}
       </div>
-      {!item.closedAt && (
-        <div className="agent-inbox-actions">
-          {session.open ? (
-            <button
-              id={`agent-inbox-open-${item.id}`}
-              type="button"
-              className="small"
-              onClick={openTerminal}
-            >
-              Open terminal
-            </button>
-          ) : (
-            !session.loading && (
-              <span
-                id={`agent-inbox-unavailable-${item.id}`}
-                className="agent-inbox-unavailable"
-              >
-                Session unavailable
-              </span>
-            )
-          )}
-          {approval && (
-            <button
-              id={`agent-inbox-handled-${item.id}`}
-              type="button"
-              className="secondary small"
-              disabled={busy}
-              onClick={() => closeItem("handled")}
-            >
-              Handled
-            </button>
-          )}
+      <div className="agent-inbox-actions">
+        {session.open ? (
           <button
-            id={`agent-inbox-dismiss-${item.id}`}
+            id={`agent-inbox-open-${item.id}`}
+            type="button"
+            title="Open this session's terminal"
+            className="small"
+            onClick={openTerminal}
+          >
+            Open
+          </button>
+        ) : (
+          !session.loading && (
+            <span
+              id={`agent-inbox-unavailable-${item.id}`}
+              className="agent-inbox-unavailable"
+            >
+              Session unavailable
+            </span>
+          )
+        )}
+        {approval && (
+          <button
+            id={`agent-inbox-handled-${item.id}`}
             type="button"
             className="secondary small"
             disabled={busy}
-            onClick={() => closeItem("dismissed")}
+            onClick={() => closeItem("handled")}
           >
-            Dismiss
+            Handled
           </button>
-        </div>
-      )}
+        )}
+        <button
+          id={`agent-inbox-dismiss-${item.id}`}
+          type="button"
+          className="secondary small"
+          disabled={busy}
+          onClick={() => closeItem("dismissed")}
+        >
+          Dismiss
+        </button>
+      </div>
     </li>
   );
 }
 
-// One nudge per approval that arrives while this page is open. Items already in
+// One nudge per item that arrives while this page is open. Items already in
 // the queue when the page loads are not replayed, and a toast going away leaves
 // its inbox item untouched.
-function ApprovalToasts({
+function InboxToasts({
   items,
   openInbox,
 }: {
@@ -508,6 +590,7 @@ function ApprovalToasts({
   const [toasts, setToasts] = useState<InboxItem[]>([]);
   useEffect(() => {
     const ids = new Set(items.map((item) => item.id));
+    closeBrowserNotices(ids);
     if (known.current === null) {
       known.current = ids;
       return;
@@ -545,7 +628,7 @@ function ApprovalToasts({
       aria-live="polite"
     >
       {toasts.slice(-3).map((toast) => (
-        <ApprovalToast
+        <InboxToast
           key={toast.id}
           item={toast}
           dismiss={() => remove(toast.id)}
@@ -556,7 +639,7 @@ function ApprovalToasts({
   );
 }
 
-function ApprovalToast({
+function InboxToast({
   item,
   dismiss,
   openInbox,
@@ -567,8 +650,22 @@ function ApprovalToast({
 }) {
   const session = useItemSession()(item);
   const { seen } = useInboxActions();
+  const { permission, request } = useNotificationPermission();
+  const meta =
+    [session.ticket?.identifier, session.name].filter(Boolean).join(" · ") ||
+    "Agent session";
+  const openItem = () => {
+    if (session.open) {
+      if (!item.seenAt) seen.mutate(item.id);
+      session.open();
+    } else openInbox();
+  };
+  const openRef = useRef(openItem);
+  openRef.current = openItem;
   useEffect(() => {
     const timer = window.setTimeout(dismiss, TOAST_MS);
+    // Outlives the toast: it stays until clicked or the item leaves the inbox.
+    showBrowserNotice(item, meta, () => openRef.current());
     return () => window.clearTimeout(timer);
     // The timer belongs to this toast; a new dismiss callback must not restart it.
   }, []);
@@ -580,7 +677,7 @@ function ApprovalToast({
     >
       <div className="agent-inbox-toast-body">
         <p className="agent-inbox-toast-title">
-          {providerName(item.provider)} is asking for approval
+          {itemNotice(item)}
           {item.toolLabel && (
             <>
               {" "}
@@ -589,38 +686,51 @@ function ApprovalToast({
           )}
         </p>
         <p className="agent-inbox-toast-meta">
-          {[session.ticket?.identifier, session.name]
-            .filter(Boolean)
-            .join(" · ") || "Agent session"}
+          {session.links ? session.name || "Agent session" : meta}
         </p>
+        {session.links && (
+          <div className="agent-inbox-links">{session.links}</div>
+        )}
+        {permission === "default" && (
+          <button
+            id={`agent-inbox-toast-notify-${item.id}`}
+            type="button"
+            className="agent-inbox-toast-notify"
+            onClick={() => void request()}
+          >
+            Get these as browser notifications
+          </button>
+        )}
       </div>
       <div className="agent-inbox-toast-actions">
+        {/* Kept clear of where the inbox's own close button opens. */}
+        <button
+          id={`agent-inbox-toast-inbox-${item.id}`}
+          type="button"
+          className="agent-inbox-toast-inbox"
+          aria-label="Open the agent inbox"
+          title="Open the agent inbox"
+          onClick={() => {
+            openInbox();
+            dismiss();
+          }}
+        >
+          <InboxIcon size={16} />
+        </button>
         {session.open ? (
           <button
             id={`agent-inbox-toast-open-${item.id}`}
             type="button"
+            title="Open this session's terminal"
             className="small"
             onClick={() => {
-              if (!item.seenAt) seen.mutate(item.id);
-              session.open?.();
+              openItem();
               dismiss();
             }}
           >
-            Open terminal
+            Open
           </button>
-        ) : (
-          <button
-            id={`agent-inbox-toast-inbox-${item.id}`}
-            type="button"
-            className="small"
-            onClick={() => {
-              openInbox();
-              dismiss();
-            }}
-          >
-            View inbox
-          </button>
-        )}
+        ) : null}
         <button
           id={`agent-inbox-toast-close-${item.id}`}
           type="button"

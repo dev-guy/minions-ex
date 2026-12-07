@@ -150,6 +150,96 @@ defmodule Minions.Agents.NotificationsTest do
     assert [%{tool_label: nil}] = rows()
   end
 
+  describe "stale items" do
+    defp at(seconds),
+      do: DateTime.to_iso8601(DateTime.add(~U[2026-01-01 00:00:00Z], seconds))
+
+    defp open_kinds(owner) do
+      Notification
+      |> Ash.read!(action: :needs_attention, actor: owner)
+      |> Enum.map(&{&1.kind, &1.occurred_at.second})
+    end
+
+    defp stop(session, seconds, key),
+      do:
+        envelope(session, %{
+          "kind" => "response_finished",
+          "provider_event_key" => key,
+          "tool_label" => nil,
+          "occurred_at" => at(seconds)
+        })
+
+    test "a finished turn waits on the operator", ctx do
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 1, "turn-1"))
+      assert open_kinds(ctx.owner) == [{"response_finished", 1}]
+    end
+
+    test "a submitted prompt closes everything earlier in that launch only", ctx do
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(1)}))
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 2, "turn-1"))
+
+      {:ok, :inserted} =
+        Notifications.ingest(
+          envelope(ctx.claude, %{"provider" => "claude_code", "occurred_at" => at(3)})
+        )
+
+      prompt = %{"kind" => "prompt_submitted", "tool_label" => nil, "occurred_at" => at(4)}
+      assert {:ok, :applied} = Notifications.ingest(envelope(ctx.codex, prompt))
+
+      assert open_kinds(ctx.owner) == [{"approval_requested", 3}]
+      assert length(rows()) == 3
+    end
+
+    test "a finished turn closes earlier approvals and finished turns", ctx do
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(1)}))
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 2, "turn-1"))
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 3, "turn-2"))
+      assert open_kinds(ctx.owner) == [{"response_finished", 3}]
+    end
+
+    test "a new approval reopens the turn but keeps parallel approvals", ctx do
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 1, "turn-1"))
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(2)}))
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(3)}))
+
+      assert open_kinds(ctx.owner) == [{"approval_requested", 2}, {"approval_requested", 3}]
+    end
+
+    test "an operator's close is not overwritten", ctx do
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 1, "turn-1"))
+      [row] = rows()
+      Ash.update!(row, %{reason: "dismissed"}, action: :close, actor: ctx.owner)
+      {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 2, "turn-2"))
+      assert "dismissed" in Enum.map(rows(), & &1.close_reason)
+    end
+
+    test "a finished turn in a closed terminal waits on no one; an approval stays", ctx do
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(1)}))
+
+      {:ok, :inserted} =
+        Notifications.ingest(
+          envelope(ctx.claude, %{
+            "provider" => "claude_code",
+            "kind" => "response_finished",
+            "tool_label" => nil,
+            "occurred_at" => at(2)
+          })
+        )
+
+      Store.update(ctx.codex, %{closed_at: DateTime.utc_now()})
+      Store.update(ctx.claude, %{closed_at: DateTime.utc_now()})
+      assert open_kinds(ctx.owner) == [{"approval_requested", 1}]
+    end
+
+    test "the browser cannot supersede", ctx do
+      {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex))
+      [row] = rows()
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.update(row, %{}, action: :supersede, actor: ctx.owner)
+    end
+  end
+
   test "an event for a closed session is kept for the inbox", ctx do
     Store.update(ctx.codex, %{closed_at: DateTime.utc_now()})
     assert {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex))
@@ -297,6 +387,24 @@ defmodule Minions.Agents.NotificationsTest do
       assert Enum.all?(rows(), &(&1.session_id == ctx.codex.id))
     end
 
+    test "a submitted prompt stages no text and closes the launch's open items", ctx do
+      env = [{"MINIONS_LAUNCH_ID", ctx.codex.launch_id}]
+      assert {"", 0} = run_hook(ctx, "codex", "stop", "codex_stop.json", env)
+      assert %{inserted: 1} = Notifications.drain()
+
+      assert {"", 0} =
+               run_hook(ctx, "codex", "prompt_submit", "codex_user_prompt_submit.json", env)
+
+      [file] = File.ls!(Notifications.spool_dir())
+      refute File.read!(Path.join(Notifications.spool_dir(), file)) =~ "FIXTURE_SECRET"
+
+      assert [%{"kind" => "prompt_submitted", "provider_event_key" => nil, "tool_label" => nil}] =
+               staged()
+
+      assert %{inserted: 0, quarantined: 0, backlog: 0} = Notifications.drain()
+      assert [%{close_reason: "superseded", closed_at: %DateTime{}}] = rows()
+    end
+
     test "Claude Code events stage only allowlisted metadata", ctx do
       env = [{"MINIONS_LAUNCH_ID", ctx.claude.launch_id}]
 
@@ -431,15 +539,21 @@ defmodule Minions.Agents.NotificationsTest do
 
       assert ["--settings", settings] = args
       hooks = settings |> File.read!() |> Jason.decode!() |> Map.fetch!("hooks")
-      assert Map.keys(hooks) == ["PermissionRequest", "Stop"]
+      assert Map.keys(hooks) == ["PermissionRequest", "Stop", "UserPromptSubmit"]
 
       [%{"hooks" => [%{"command" => command, "type" => "command"}]}] = hooks["Stop"]
       assert command =~ "'claude_code' 'stop'"
 
-      assert %{args: ["-c", permission, "-c", stop]} = Notifications.launch("codex")
+      assert %{args: ["-c", permission, "-c", stop, "-c", prompt]} = Notifications.launch("codex")
       assert permission =~ ~r/^hooks\.PermissionRequest=\[\{hooks=\[\{type="command",command="/
       assert permission =~ "'codex' 'permission_request'"
-      assert stop =~ "'codex' 'stop'\",timeout=10}]}]"
+
+      assert stop =~
+               "'codex' 'stop'\",timeout=10,statusMessage=\"Minions inbox: finished turns\"}]}]"
+
+      assert permission =~ ~s(statusMessage="Minions inbox: approval requests")
+      assert prompt =~ ~s(statusMessage="Minions inbox: new prompts")
+      assert prompt =~ ~r/^hooks\.UserPromptSubmit=.*'codex' 'prompt_submit'/
     end
   end
 
@@ -462,7 +576,6 @@ defmodule Minions.Agents.NotificationsTest do
       assert closed.seen_at == seen.seen_at
 
       assert [] = Ash.read!(Notification, action: :needs_attention, actor: ctx.owner)
-      assert [_] = Ash.read!(Notification, action: :recent, actor: ctx.owner)
 
       again = Ash.update!(closed, %{reason: "handled"}, action: :close, actor: ctx.owner)
       assert again.close_reason == "dismissed"

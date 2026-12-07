@@ -75,11 +75,7 @@ defmodule Minions.ReservationReuseTest do
     Store.create(WorkItemTicket, %{work_item_id: item.id, ticket_id: additional.id})
 
     reservation =
-      Store.create(Reservation, %{
-        work_item_id: item.id,
-        directory_id: original.id,
-        comment: "Original checkout notes"
-      })
+      Store.create(Reservation, %{work_item_id: item.id, directory_id: original.id})
 
     pr =
       Store.create(PullRequest, %{
@@ -177,7 +173,6 @@ defmodule Minions.ReservationReuseTest do
     assert Store.get(PullRequest, ctx.pr.id).head_sha == ctx.pr.head_sha
     assert [link] = Store.all(WorkItemTicket)
     assert link.ticket_id == ctx.additional.id
-    assert Store.get(Reservation, ctx.reservation.id).comment == "Original checkout notes"
     assert Store.get(Reservation, ctx.reservation.id).released_at
     assert Command.git!(ctx.original.path, ["branch", "--show-current"]) == "work-branch"
     assert Command.git!(ctx.target.path, ["branch", "--show-current"]) == "checkout-branch"

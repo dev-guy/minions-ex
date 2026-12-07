@@ -574,44 +574,36 @@ defmodule Minions.WorkflowTest do
     end
   end
 
-  test "comments belong to one reservation and survive release without carrying into the next", %{
+  test "a directory's comment needs no reservation and stays through reservations", %{
     item: item,
     directory: directory
   } do
     actor = Ash.Seed.seed!(Minions.Accounts.User, %{email: "comments@example.test"})
-    first = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
 
-    save = fn reservation_id, comment ->
+    save = fn comment ->
       Minions.Workflow.Commands
       |> Ash.ActionInput.for_action(
-        :update_reservation_comment,
-        %{reservation_id: reservation_id, comment: comment},
+        :update_directory_comment,
+        %{directory_id: directory.id, comment: comment},
         actor: actor
       )
       |> Ash.run_action()
     end
 
-    assert {:ok, _} = save.(first.id, "Test the save flow\nThen request review")
-    assert Store.get(Reservation, first.id).comment == "Test the save flow\nThen request review"
-    assert {:ok, _} = save.(first.id, "Updated next step")
-    assert Store.get(Reservation, first.id).comment == "Updated next step"
-    assert {:ok, _} = save.(first.id, nil)
-    assert Store.get(Reservation, first.id).comment == nil
-    assert {:error, _} = save.(first.id, String.duplicate("x", 5001))
-    assert {:ok, _} = save.(first.id, "Keep this with the old reservation")
+    comment = fn -> Store.get(WorkingDirectory, directory.id).comment end
+
+    assert {:ok, _} = save.("Test the save flow\nThen request review")
+    assert comment.() == "Test the save flow\nThen request review"
+    assert {:ok, _} = save.("Updated next step")
+    assert comment.() == "Updated next step"
+    assert {:ok, _} = save.(nil)
+    assert comment.() == nil
+    assert {:error, _} = save.(String.duplicate("x", 50_001))
+
+    assert {:ok, _} = save.("Survives reservations")
+    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
     assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: item.id}, actor)
-
-    second = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
-    assert second.comment == nil
-
-    assert {:error, %{code: "reservation_released"}} =
-             Actions.run(:update_reservation_comment, %{
-               reservation_id: first.id,
-               comment: "Stale edit"
-             })
-
-    assert Store.get(Reservation, first.id).comment == "Keep this with the old reservation"
-    assert Store.get(Reservation, second.id).comment == nil
+    assert comment.() == "Survives reservations"
     assert Store.get(WorkItem, item.id).status == "new"
   end
 

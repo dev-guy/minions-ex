@@ -1,12 +1,14 @@
 # minions user guide
 
 > [!WARNING]
-> **Do not run minions on the Internet.** It gives signed-in users live terminals
-> on this machine through tmux, so anyone who gets in can run commands as the
-> user running the server. It has user accounts (Ash Authentication, which you
-> can configure), but whether those defenses are enough is your call. By default
-> the server only accepts requests from this computer; do not change that or put
-> it behind a proxy that reaches the Internet.
+> **Do not expose minions to the Internet.** Anyone signed in to minions gets
+> live terminals on this machine through tmux, and can run any command as the
+> user running the Phoenix server. minions requires signing in (with Ash
+> Authentication, which you can configure), but you decide whether that is
+> protection enough. The server only accepts connections from this computer
+> (`127.0.0.1` in `config/runtime.exs`). Keep it that way: don't bind it to
+> another address, and don't put it behind a proxy or tunnel that reaches the
+> Internet.
 
 ## Use case
 
@@ -521,25 +523,45 @@ lowers the maximum, longer choices are shortened to it.
 
 ## Agent inbox
 
-The agent inbox collects two kinds of events from the Codex and Claude sessions
-minions starts: **Tool approval requested** and **Response finished**. Open it
-from the inbox button in the top bar; its badge counts approvals still waiting,
-including ones you have already looked at. It is off until you turn it on.
+The agent inbox lists what the Codex and Claude sessions minions starts are
+waiting on you for: **Tool approval requested**, when an agent wants to run
+something, and **Waiting for your input**, when an agent has finished its turn.
+Open it from the inbox button in the top bar; its badge counts every open item,
+including ones you have already looked at.
 
-![The agent inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss; below it, a finished response and a handled approval](images/agent-inbox.webp)
+![The agent inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss](images/agent-inbox.webp)
 
-- **Needs attention** lists approvals nobody has closed, oldest first, with the
-  agent, ticket, session, tool name and age. **Open terminal** opens that
-  session's terminal and marks the item seen. Seen is not resolved: the item
-  stays until you choose **Handled** or **Dismiss**.
-- **Recent activity** lists finished responses and closed approvals, newest
-  first. A finished response means the agent stopped talking, not that the
-  ticket is done, the tests passed, or the PR is ready.
-- When an approval arrives while minions is open, a notice with **Open
-  terminal** appears in the corner. Hiding it leaves the item in the inbox, and
-  reloading the page shows the inbox without repeating old notices.
+- **Needs attention** lists open items, oldest first, with the agent, ticket,
+  session, tool name and age. **Open** opens that session's terminal
+  and marks the item seen. Seen is not resolved: the item stays until you
+  close it or the agent moves on.
+- **Waiting for your input** means the agent stopped and is ready for your next
+  prompt, not that the ticket is done, the tests passed, or the PR is ready. It
+  leaves the list when that terminal closes.
+- An item clears on its own when the agent moves on: sending that session a new
+  prompt clears all its items, a finished turn clears the approvals asked
+  during it, and a new approval clears the earlier finished turn. Otherwise
+  choose **Handled** (approvals) or **Dismiss**.
+- When an item arrives while minions is open, a notice appears in the upper
+  right, under the inbox button, with the session's directory, ticket, branch
+  and PR. Its inbox icon opens the inbox and **Open** opens the agent's
+  terminal. Hiding it leaves the item in the inbox, notices step aside while
+  the inbox is open, and reloading the page shows the inbox without repeating
+  old notices.
+- Inbox items show the same directory, ticket, branch and PR links.
+- A directory's comment shows on one line in the session menu, the sidebar's
+  session cards and the session header. Click it to read the whole comment,
+  formatted.
 
   ![A notice in the corner: Codex is asking for approval to use Bash, with Open terminal](images/agent-inbox-toast.webp)
+
+- To hear about items while you're in another tab or app, choose **Turn on
+  browser notifications** in the inbox (or **Get these as browser
+  notifications** on a notice) and allow them when the browser asks. Each new
+  item then also raises a system notification whenever the minions tab isn't
+  in front; clicking it opens the terminal. The notification goes away when the
+  item clears. The in-page notices keep working either way. If you block
+  notifications, allow them again in the site's browser settings.
 
 - Closing an item only clears it in minions. It sends nothing to the terminal;
   approve or deny in the agent's own prompt. If the session has ended, the item
@@ -558,13 +580,13 @@ on it. Each Codex or Claude session minions starts afterwards gets:
 
 - a `MINIONS_LAUNCH_ID` environment variable, an opaque ID minions maps to that
   terminal, and
-- PermissionRequest and Stop hooks that run a small helper through a launcher
+- PermissionRequest, Stop and UserPromptSubmit hooks that run a small helper through a launcher
   that starts the current Node.js. minions installs both in its private
   directory, `~/.local/state/minions-<id>/agent-notifications`
   (`MINIONS_AGENT_NOTIFICATIONS_DIR` moves it; keep it outside every repository
   and worktree). Claude gets them through `--settings` pointing at a file there;
-  Codex gets them as `-c hooks.PermissionRequest=…` and `-c hooks.Stop=…`
-  options.
+  Codex gets them as `-c hooks.PermissionRequest=…`, `-c hooks.Stop=…` and
+  `-c hooks.UserPromptSubmit=…` options.
 
 Neither changes your user or project hook configuration, and your own hooks
 keep running. The helper never approves, denies or continues anything: it
@@ -574,15 +596,16 @@ says what went wrong.
 
 ### Approving the hooks
 
-A hook is a command the agent runs when it asks for approval or finishes a
-reply. Each agent decides whether to run the minions hooks.
+A hook is a command the agent runs when it asks for approval, finishes a reply,
+or receives your prompt. The prompt hook records only that a prompt arrived,
+never its text. Each agent decides whether to run the minions hooks.
 
 **Codex runs only hooks you have approved.** The first time a Codex session
 starts with the minions hooks:
 
 1. Type `/hooks` in that Codex session.
-2. Trust the two minions entries: PermissionRequest and Stop. Each command runs
-   `minions-agent-hook`.
+2. Trust the three minions entries: PermissionRequest, Stop and
+   UserPromptSubmit. Each command runs `minions-agent-hook`.
 3. Trigger an approval and check that it appears in the inbox.
 
 Codex skips a hook it hasn't approved and shows no error, and so does minions:
@@ -627,7 +650,8 @@ new session.
   never reach the inbox. minions does not also listen to Claude's delayed
   `permission_prompt` notification, which would report the same approval twice.
 - Two approvals for the same tool are two items. minions can't tell when you
-  answered a prompt, so it never closes an item on its own.
+  answered an approval, so an approval stays open until that turn finishes,
+  you send a new prompt, or you close it.
 
 Verified with real sessions of codex-cli 0.174.0 and Claude Code 2.1.332. In
 both, an approval reached the inbox within half a second while the agent showed
@@ -645,7 +669,7 @@ To confirm on your own installation:
 
 1. Start a Codex session from minions and approve its hooks in `/hooks`.
 2. In it, trigger an approval and let a response finish. Check that both reach
-   the inbox, that **Open terminal** opens that session, and that the agent's
+   the inbox, that **Open** opens that session, and that the agent's
    own prompt still works.
 3. Do the same with a Claude session, accepting the folder trust question if
    Claude asks.
@@ -656,7 +680,7 @@ Restart minions with `MINIONS_AGENT_NOTIFICATIONS=false` (in a production
 build, without `MINIONS_AGENT_NOTIFICATIONS`). New sessions start
 without the minions hooks or launch ID, and running sessions keep theirs until
 they end; with ingestion stopped, their events stay in the spool directory and
-are picked up if you turn the inbox on again. The inbox and its history stay
+are picked up if you turn the inbox on again. The inbox and its open items stay
 visible until you clear them. Nothing to remove from Codex or Claude
 configuration: the hooks were only ever passed on each session's command line.
 To also drop the trusted entries from Codex, use `/hooks`.

@@ -1,11 +1,12 @@
 // Minions agent notification hook. Installed by Minions outside any worktree and
 // run by Codex or Claude Code hooks as:
 //
-//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code> <permission_request|stop>
+//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code> <permission_request|stop|prompt_submit>
 //
 // It stages a small JSON envelope for Minions and never decides anything: it
 // prints nothing and always exits 0, so the agent's own approval prompt and stop
-// behave as if no hook ran. Only allowlisted metadata leaves the hook payload.
+// behave as if no hook ran. Only allowlisted metadata leaves the hook payload;
+// a submitted prompt's text never does.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +22,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KINDS = {
   permission_request: "approval_requested",
   stop: "response_finished",
+  prompt_submit: "prompt_submitted",
 };
 const PROVIDERS = new Set(["codex", "claude_code"]);
 

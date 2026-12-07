@@ -1,12 +1,14 @@
 # minions
 
 > [!WARNING]
-> **Do not run minions on the Internet.** This application gives signed-in users live terminals
-> on this machine through tmux, so anyone with access can run commands as the
-> user running the Phoenix server. minions requires authenticated users (via Ash Authentication, which you
-> can configure), but whether those defenses are enough is your call. By default
-> the server only accepts requests from this computer; do not change that or put
-> it behind a proxy that reaches the Internet.
+> **Do not expose minions to the Internet.** Anyone signed in to minions gets
+> live terminals on this machine through tmux, and can run any command as the
+> user running the Phoenix server. minions requires signing in (with Ash
+> Authentication, which you can configure), but you decide whether that is
+> protection enough. The server only accepts connections from this computer
+> (`127.0.0.1` in `config/runtime.exs`). Keep it that way: don't bind it to
+> another address, and don't put it behind a proxy or tunnel that reaches the
+> Internet.
 
 **The [user guide](docs/user-guide.md) covers what minions does, how to use
 it, its architecture, and security recommendations.**

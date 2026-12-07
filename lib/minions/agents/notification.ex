@@ -1,7 +1,9 @@
 defmodule Minions.Agents.Notification do
   @moduledoc """
-  One agent event in its owner's inbox: an approval request or a finished response.
-  Ingestion stores only allowlisted metadata. Seeing an item and closing it are
+  One agent event in its owner's inbox: an approval request, or a finished turn
+  waiting for the operator's next prompt. Ingestion stores only allowlisted
+  metadata. An item stays open until the operator closes it or a later event
+  from the same launch makes it stale. Seeing an item and closing it are
   separate, and neither touches the terminal or the agent's approval.
   """
 
@@ -14,7 +16,6 @@ defmodule Minions.Agents.Notification do
 
   @providers ~w(codex claude_code)
   @kinds ~w(approval_requested response_finished)
-  @recent_limit 50
 
   def providers, do: @providers
   def kinds, do: @kinds
@@ -42,16 +43,14 @@ defmodule Minions.Agents.Notification do
   actions do
     defaults [:read]
 
-    # Approvals no one has closed, oldest first.
+    # Open items, oldest first. A finished turn in a closed terminal waits on no one.
     read :needs_attention do
-      filter expr(kind == "approval_requested" and is_nil(closed_at))
-      prepare build(sort: [occurred_at: :asc, event_id: :asc])
-    end
+      filter expr(
+               is_nil(closed_at) and
+                 (kind == "approval_requested" or is_nil(session.closed_at))
+             )
 
-    # Finished responses and closed approvals, newest first.
-    read :recent do
-      filter expr(kind != "approval_requested" or not is_nil(closed_at))
-      prepare build(sort: [occurred_at: :desc, event_id: :desc], limit: @recent_limit)
+      prepare build(sort: [occurred_at: :asc, event_id: :asc])
     end
 
     # The drainer's insert. Not exposed to the browser.
@@ -70,6 +69,12 @@ defmodule Minions.Agents.Notification do
         :session_id,
         :owner_id
       ]
+    end
+
+    # The drainer's close, when a later event from the launch makes an item stale.
+    update :supersede do
+      change set_attribute(:close_reason, "superseded")
+      change atomic_update(:closed_at, expr(now()))
     end
 
     update :mark_seen do
@@ -109,7 +114,7 @@ defmodule Minions.Agents.Notification do
   end
 
   policies do
-    policy action(:ingest) do
+    policy action([:ingest, :supersede]) do
       forbid_if always()
     end
 
@@ -154,7 +159,7 @@ defmodule Minions.Agents.Notification do
 
     attribute :close_reason, :string,
       public?: true,
-      constraints: [match: ~r/^(handled|dismissed)$/]
+      constraints: [match: ~r/^(handled|dismissed|superseded)$/]
   end
 
   relationships do

@@ -46,7 +46,9 @@ import {
   CopyIconButton,
   DirectoryPath,
   DIRECTORIES_ROW_HINT,
+  SHOW_DIRECTORY_ROW,
   WORKSPACE_ROW_HINT,
+  openDirectoryRow,
 } from "./directory_path";
 import { PromptSettings } from "./prompt_settings";
 import { SkillSettings } from "./skill_settings";
@@ -71,6 +73,12 @@ import {
   type WorkspaceContext,
 } from "./workspace_context";
 import { TableScroll } from "./table_scroll";
+import {
+  CommentField,
+  CommentView,
+  CommentViewer,
+  commentToSave,
+} from "./rich_comment";
 import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
 import { useTopBarPopup } from "./top_bar_popups";
@@ -985,7 +993,8 @@ type DialogConfig = {
   fields?: {
     name: string;
     label: string;
-    // "radio" shows options as radio buttons instead of a select.
+    // "radio" shows options as radio buttons instead of a select; "comment"
+    // is a rich-text comment editor.
     type?: string;
     required?: boolean;
     maxLength?: number;
@@ -1100,7 +1109,14 @@ function Modal({
           </>
         )}
         {config.fields?.map((f) =>
-          f.type === "radio" && f.options ? (
+          f.type === "comment" ? (
+            <CommentField
+              key={f.name}
+              name={f.name}
+              label={f.label}
+              value={f.value}
+            />
+          ) : f.type === "radio" && f.options ? (
             <fieldset
               key={f.name}
               className="dialog-radios"
@@ -2494,6 +2510,18 @@ function App() {
     setDirectoriesTab("directories");
     setDirectoriesTarget(directoryId);
   }
+  // A directory link elsewhere on the page (sessions menu, hover cards, the
+  // agent inbox) shows its Directories row, leaving any open session.
+  useEffect(() => {
+    const show = (event: Event) => {
+      closeSessionPanels();
+      setView("directories");
+      setDirectoriesTab("directories");
+      setDirectoriesTarget((event as CustomEvent<string>).detail);
+    };
+    window.addEventListener(SHOW_DIRECTORY_ROW, show);
+    return () => window.removeEventListener(SHOW_DIRECTORY_ROW, show);
+  }, []);
   // Follows a #workspace-directory-<id> link: shows Workspace and scrolls to
   // the row. Modified clicks keep the browser's default.
   function openInWorkspace(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -3133,12 +3161,12 @@ function App() {
         return directory ? (
           <span className="external-link-actions">
             <a
-              id={`ticket-workspace-${row.ticket.id}-${directory.id}`}
-              href={`#workspace-directory-${directory.id}`}
-              onClick={openInWorkspace}
+              id={`ticket-directory-${row.ticket.id}-${directory.id}`}
+              href={`#directories-directory-${directory.id}`}
+              onClick={(event) => openDirectoryRow(event, directory.id)}
               className="ticket-link ticket-directory-link"
-              data-tooltip={`${directory.path}\n${WORKSPACE_ROW_HINT}`}
-              aria-label={`View ${directory.title || directory.path} in Workspace for ${row.ticket.identifier}`}
+              data-tooltip={`${directory.path}\n${DIRECTORIES_ROW_HINT}`}
+              aria-label={`View ${directory.title || directory.path} in Directories for ${row.ticket.identifier}`}
             >
               <LinkIcon kind="directory" />
               <strong>
@@ -3772,11 +3800,13 @@ function App() {
                         <span className="external-link-actions">
                           <a
                             id={`pull-request-directory-${row.dir.id}`}
-                            href={`#workspace-directory-${row.dir.id}`}
-                            onClick={openInWorkspace}
+                            href={`#directories-directory-${row.dir.id}`}
+                            onClick={(event) =>
+                              openDirectoryRow(event, row.dir.id)
+                            }
                             className="ticket-link ticket-directory-link"
-                            data-tooltip={`${row.dir.path}\n${WORKSPACE_ROW_HINT}`}
-                            aria-label={`View ${row.values.directory} in Workspace`}
+                            data-tooltip={`${row.dir.path}\n${DIRECTORIES_ROW_HINT}`}
+                            aria-label={`View ${row.values.directory} in Directories`}
                           >
                             <LinkIcon kind="directory" />
                             <strong>{row.values.directory}</strong>
@@ -5165,81 +5195,74 @@ function App() {
                     ),
                     next: (
                       <td className="reservation-comment-cell">
-                        {active ? (
-                          <div className="stack-tight">
-                            <p className="reservation-comment">
-                              {active.comment || (
-                                <span className="muted">No comment yet</span>
-                              )}
+                        <div className="stack-tight">
+                          {dir.comment ? (
+                            <CommentView comment={dir.comment} />
+                          ) : (
+                            <p className="reservation-comment muted">
+                              No comment yet
                             </p>
+                          )}
+                          <button
+                            id={`edit-comment-${dir.id}`}
+                            className="secondary small"
+                            aria-label={`Edit comment for ${dir.title || dir.path}`}
+                            onClick={() =>
+                              setDialog({
+                                title: "Directory comment",
+                                description: `${dir.title || dir.path}. What should happen next?`,
+                                fields: [
+                                  {
+                                    name: "comment",
+                                    label: "Comment",
+                                    type: "comment",
+                                    value: dir.comment || "",
+                                  },
+                                ],
+                                submit: "Save comment",
+                                onSubmit: (values) =>
+                                  unwrap(
+                                    rpc.updateDirectoryComment({
+                                      headers: headers(),
+                                      input: {
+                                        directoryId: dir.id,
+                                        comment: commentToSave(values.comment),
+                                      },
+                                    }),
+                                  ),
+                              })
+                            }
+                          >
+                            {dir.comment ? "Edit comment" : "Add comment"}
+                          </button>
+                          {dir.comment && (
                             <button
-                              id={`edit-comment-${active.id}`}
+                              id={`clear-comment-${dir.id}`}
                               className="secondary small"
-                              aria-label={`Edit reservation comment for ${dir.title || dir.path}`}
+                              type="button"
+                              aria-busy={busy}
+                              disabled={busy}
+                              aria-label={`Clear comment for ${dir.title || dir.path}`}
                               onClick={() =>
-                                setDialog({
-                                  title: "Reservation comment",
-                                  description: `${ticket?.identifier || "Current reservation"} · ${dir.title || dir.path}. What should happen next?`,
-                                  fields: [
-                                    {
-                                      name: "comment",
-                                      label: "Comment",
-                                      type: "textarea",
-                                      required: false,
-                                      maxLength: 5000,
-                                      value: active.comment || "",
-                                    },
-                                  ],
-                                  submit: "Save comment",
-                                  onSubmit: (values) =>
+                                void run(
+                                  () =>
                                     unwrap(
-                                      rpc.updateReservationComment({
+                                      rpc.updateDirectoryComment({
                                         headers: headers(),
                                         input: {
-                                          reservationId: active.id,
-                                          comment:
-                                            values.comment.trim() || null,
+                                          directoryId: dir.id,
+                                          comment: null,
                                         },
                                       }),
                                     ),
-                                })
+                                  "Comment cleared",
+                                )
                               }
                             >
-                              {active.comment ? "Edit comment" : "Add comment"}
+                              Clear
                             </button>
-                            {active.comment && (
-                              <button
-                                id={`clear-comment-${active.id}`}
-                                className="secondary small"
-                                type="button"
-                                aria-busy={busy}
-                                disabled={busy}
-                                aria-label={`Clear reservation comment for ${dir.title || dir.path}`}
-                                onClick={() =>
-                                  void run(
-                                    () =>
-                                      unwrap(
-                                        rpc.updateReservationComment({
-                                          headers: headers(),
-                                          input: {
-                                            reservationId: active.id,
-                                            comment: null,
-                                          },
-                                        }),
-                                      ),
-                                    "Comment cleared",
-                                  )
-                                }
-                              >
-                                Clear
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="muted">
-                            Reserve a ticket to add a comment
-                          </span>
-                        )}
+                          )}
+                        </div>
                       </td>
                     ),
                     analysis: (
@@ -5739,9 +5762,6 @@ function App() {
                             ? `Unreserved ${date(r.releasedAt)}`
                             : "Active reservation"}
                         </p>
-                        {r.comment && (
-                          <p className="reservation-comment">{r.comment}</p>
-                        )}
                       </div>
                     );
                   })}
@@ -7684,6 +7704,7 @@ function App() {
         <Modal config={dialog} close={() => setDialog(null)} done={refresh} />
       )}
       <ReminderAlerts />
+      <CommentViewer />
     </div>,
   );
 }

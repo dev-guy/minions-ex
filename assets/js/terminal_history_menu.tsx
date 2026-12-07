@@ -7,8 +7,9 @@ import React, {
   useState,
 } from "react";
 import type { Dashboard } from "./api";
+import { CommentPeek, commentLine } from "./rich_comment";
 import { BranchName } from "./branch_name";
-import { DirectoryPath } from "./directory_path";
+import { DirectoryPath, directoryRowLink } from "./directory_path";
 import { PullRequestLink } from "./pull_request_link";
 import { TicketLink } from "./ticket_link";
 import { IconLabeled } from "./link_icons";
@@ -111,6 +112,7 @@ export function useOpenSession() {
   if (!context?.dashboard) return null;
   const { dashboard, select } = context;
   return {
+    dashboard,
     directory: (id: string) => dashboard.directories.find((d) => d.id === id),
     directoryAt: (path: string) =>
       dashboard.directories.find((d) => d.path === path),
@@ -124,11 +126,11 @@ export function useOpenSession() {
       );
       return dashboard.tickets.find((t) => t.id === item?.ticketId);
     },
-    // The comment on the reservation that holds a directory.
+    // A directory's comment, on one line.
     comment: (directoryId: string) =>
-      dashboard.reservations.find(
-        (r) => r.directoryId === directoryId && !r.releasedAt,
-      )?.comment,
+      commentLine(
+        dashboard.directories.find((d) => d.id === directoryId)?.comment,
+      ),
     ticketByIdentifier: (identifier: string) =>
       dashboard.tickets.find((t) => t.identifier === identifier),
     // A directory's own PR, else its work item's PR on the directory's branch.
@@ -196,7 +198,9 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
       if (
         details.current &&
         !details.current.contains(event.target as Node) &&
-        !(event.target as Element).closest?.(".terminal-preview")
+        !(event.target as Element).closest?.(
+          ".terminal-preview, .comment-viewer",
+        )
       )
         details.current.open = false;
     };
@@ -393,13 +397,13 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
           )}
           {groups.map(({ directoryId, visits }) => {
             const first = visits[0];
-            const reservation = dashboard.reservations.find(
-              (r) => r.directoryId === directoryId && !r.releasedAt,
-            );
-            const comment = reservation?.comment;
+            const comment = dashboard.directories.find(
+              (d) => d.id === directoryId,
+            )?.comment;
             const pr = entryPr(first);
             const ticket = visits.find((entry) => entry.ticket)?.ticket;
             const dir = dashboard.directories.find((d) => d.id === directoryId);
+            const rowLink = directoryRowLink(directoryId, shortName(first));
             return (
               <section
                 className="terminal-history-group"
@@ -411,6 +415,15 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                     path={first.path}
                     title={shortName(first)}
                     nameClassName="terminal-history-name"
+                    link={{
+                      ...rowLink,
+                      // Closes the menu once the row is on its way.
+                      onClick: (event) => {
+                        rowLink.onClick(event);
+                        if (event.defaultPrevented && details.current)
+                          details.current.open = false;
+                      },
+                    }}
                   />
                   <div className="terminal-history-links">
                     <IconLabeled kind="ticket">
@@ -436,9 +449,10 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                     </IconLabeled>
                   )}
                   {comment && (
-                    <span className="terminal-history-comment" title={comment}>
-                      {comment}
-                    </span>
+                    <CommentPeek
+                      comment={comment}
+                      className="terminal-history-comment"
+                    />
                   )}
                   {pr && (
                     <div className="terminal-history-links">
@@ -460,7 +474,11 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                     if (details.current) details.current.open = false;
                     context.select(entry);
                   };
-                  const target = { ...entry, open: openEntry, comment };
+                  const target = {
+                    ...entry,
+                    open: openEntry,
+                    comment: commentLine(comment),
+                  };
                   return (
                     <div
                       className="terminal-history-entry"
@@ -700,8 +718,8 @@ function sessionTooltip(
   dashboard: Dashboard | undefined,
   onStop: () => void,
 ) {
-  const comment = dashboard?.reservations.find(
-    (r) => r.directoryId === entry.directoryId && !r.releasedAt,
+  const comment = dashboard?.directories.find(
+    (d) => d.id === entry.directoryId,
   )?.comment;
   return (
     <>
@@ -714,7 +732,12 @@ function sessionTooltip(
         />
       </div>
       <SessionHeaderLinks entry={entry} dashboard={dashboard} />
-      {comment && <p className="sidebar-session-card-comment">{comment}</p>}
+      {comment && (
+        <CommentPeek
+          comment={comment}
+          className="sidebar-session-card-comment"
+        />
+      )}
       <SessionCardPreview
         key={sessionKey(entry)}
         kind={entry.kind}
@@ -725,12 +748,15 @@ function sessionTooltip(
 }
 
 // The directory, ticket, branch and PR links of a session's own header.
-function SessionHeaderLinks({
+export function SessionHeaderLinks({
   entry,
   dashboard,
+  linkDirectory = true,
 }: {
   entry: TerminalVisit;
   dashboard?: Dashboard;
+  // Makes the directory name a link to its Directories row.
+  linkDirectory?: boolean;
 }) {
   const dir = dashboard?.directories.find((d) => d.id === entry.directoryId);
   const reservation = dashboard?.reservations.find(
@@ -764,6 +790,16 @@ function SessionHeaderLinks({
       }
       ticket={ticket || undefined}
       prUrl={prUrl}
+      directoryLink={
+        linkDirectory
+          ? directoryRowLink(
+              entry.directoryId,
+              dir?.title ||
+                dir?.path.split("/").filter(Boolean).at(-1) ||
+                entry.directoryName,
+            )
+          : undefined
+      }
     />
   );
 }
@@ -1188,6 +1224,7 @@ function useStopSession(id: string) {
           <SessionHeaderLinks
             entry={target.entry}
             dashboard={context?.dashboard}
+            linkDirectory={false}
           />
         </StopSessionDialog>
       )}
