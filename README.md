@@ -153,4 +153,4 @@ the coding conventions for this repository.
 
 ## Why
 
-The goal of this project is to be a tool for a robot coordinator. I’m currently the supervisor. A lot of what I do can be automated. I’m hoping to free myself up to do product management and design. https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963
+The ultimate goal of minions is to be used by an AI software development manager. Humans should use more of their time to talk to humans and discover new ways to improve their lives. https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963
