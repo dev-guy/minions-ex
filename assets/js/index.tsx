@@ -73,12 +73,7 @@ import {
   type WorkspaceContext,
 } from "./workspace_context";
 import { TableScroll } from "./table_scroll";
-import {
-  CommentField,
-  CommentView,
-  CommentViewer,
-  commentToSave,
-} from "./rich_comment";
+import { CommentViewer, DirectoryCommentCell } from "./rich_comment";
 import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
 import { useTopBarPopup } from "./top_bar_popups";
@@ -993,8 +988,7 @@ type DialogConfig = {
   fields?: {
     name: string;
     label: string;
-    // "radio" shows options as radio buttons instead of a select; "comment"
-    // is a rich-text comment editor.
+    // "radio" shows options as radio buttons instead of a select.
     type?: string;
     required?: boolean;
     maxLength?: number;
@@ -1109,14 +1103,7 @@ function Modal({
           </>
         )}
         {config.fields?.map((f) =>
-          f.type === "comment" ? (
-            <CommentField
-              key={f.name}
-              name={f.name}
-              label={f.label}
-              value={f.value}
-            />
-          ) : f.type === "radio" && f.options ? (
+          f.type === "radio" && f.options ? (
             <fieldset
               key={f.name}
               className="dialog-radios"
@@ -3203,6 +3190,19 @@ function App() {
       },
     },
     {
+      id: "comment",
+      header: "Directory notes",
+      cell: (row) =>
+        row.directory && (
+          <DirectoryCommentCell
+            id={`ticket-comment-${row.ticket.id}-${row.directory.id}`}
+            directoryId={row.directory.id}
+            comment={row.directory.comment}
+            wrap
+          />
+        ),
+    },
+    {
       id: "linear_status",
       header: ticketSortHeader("linear_status", "Ticket status"),
       cell: (row) => <Badge>{row.ticket.linearStatus || "Unknown"}</Badge>,
@@ -3738,7 +3738,7 @@ function App() {
             <table id="pull-requests-table">
               <thead>
                 <tr className="table-reset-sorting-row">
-                  <th colSpan={12}>
+                  <th colSpan={13}>
                     {pullRequestSorts.length > 0 && (
                       <button
                         id="reset-pull-requests-sorting"
@@ -3760,6 +3760,7 @@ function App() {
                   {sortHeader("number", "Pull request")}
                   {sortHeader("title", "Title")}
                   {sortHeader("directory", "Directory")}
+                  <th>Directory notes</th>
                   {sortHeader("ticket", "Tickets")}
                   {sortHeader("repository", "Repository")}
                   {sortHeader("branch", "Branch")}
@@ -3837,6 +3838,14 @@ function App() {
                         </span>
                       </td>
                       <td>
+                        <DirectoryCommentCell
+                          id={`pull-request-comment-${row.dir.id}`}
+                          directoryId={row.dir.id}
+                          comment={row.dir.comment}
+                          wrap
+                        />
+                      </td>
+                      <td>
                         {row.tickets.length ? (
                           <div className="stack-tight">
                             {row.tickets.map((ticket) => (
@@ -3908,7 +3917,7 @@ function App() {
                     </tr>
                     {historyOpen(`pull-request-${row.dir.id}`) && (
                       <tr>
-                        <td className="directory-detail-cell" colSpan={12}>
+                        <td className="directory-detail-cell" colSpan={13}>
                           {workItemHistory(
                             pullRequestItemIds(row.dir, row.url),
                             "Work items associated with this pull request",
@@ -4265,7 +4274,7 @@ function App() {
       repository: sortHeader("repository", "Repository"),
       ticket: sortHeader("ticket", "Tickets"),
       status: sortHeader("status", "Workflow status"),
-      next: <th>Comment</th>,
+      next: <th>{view === "work" ? "Directory notes" : "Notes"}</th>,
       analysis: <th>PR assessment</th>,
       pr: <th>Pull request</th>,
       prStatus: <th title="Open, Draft, Merged, or Closed">PR status</th>,
@@ -4291,9 +4300,9 @@ function App() {
             "actions",
             "priority",
             "directory",
+            "next",
             "ticket",
             "status",
-            "next",
             "repository",
             "git",
             "gitStatus",
@@ -4309,6 +4318,7 @@ function App() {
             "actions",
             "root",
             "directory",
+            "next",
             "ticket",
             "gitStatus",
             "status",
@@ -4323,7 +4333,7 @@ function App() {
       ticket: "Tickets",
       priority: "Priority",
       status: "Workflow status",
-      next: "Comment",
+      next: view === "work" ? "Directory notes" : "Notes",
       git: "Branch",
       gitStatus: "Git status",
       pr: "Pull request",
@@ -5067,37 +5077,43 @@ function App() {
                                 }
                           }
                         />
-                        <button
-                          className="secondary small"
-                          onClick={() =>
-                            setDialog({
-                              title: "Rename directory",
-                              description: dir.path,
-                              fields: [
-                                {
-                                  name: "title",
-                                  label: "Display title",
-                                  value:
-                                    dir.title ||
-                                    dir.path.split("/").filter(Boolean).at(-1),
-                                },
-                              ],
-                              submit: "Save title",
-                              onSubmit: (values) =>
-                                unwrap(
-                                  rpc.renameDirectory({
-                                    headers: headers(),
-                                    input: {
-                                      directoryId: dir.id,
-                                      title: values.title,
-                                    },
-                                  }),
-                                ),
-                            })
-                          }
-                        >
-                          Rename
-                        </button>
+                        {/* Renaming lives in the Directories table only. */}
+                        {view === "directories" && (
+                          <button
+                            className="secondary small"
+                            onClick={() =>
+                              setDialog({
+                                title: "Rename directory",
+                                description: dir.path,
+                                fields: [
+                                  {
+                                    name: "title",
+                                    label: "Display title",
+                                    value:
+                                      dir.title ||
+                                      dir.path
+                                        .split("/")
+                                        .filter(Boolean)
+                                        .at(-1),
+                                  },
+                                ],
+                                submit: "Save title",
+                                onSubmit: (values) =>
+                                  unwrap(
+                                    rpc.renameDirectory({
+                                      headers: headers(),
+                                      input: {
+                                        directoryId: dir.id,
+                                        title: values.title,
+                                      },
+                                    }),
+                                  ),
+                              })
+                            }
+                          >
+                            Rename
+                          </button>
+                        )}
                         {view === "directories" && (
                           <button
                             id={`remove-directory-${dir.id}`}
@@ -5212,75 +5228,13 @@ function App() {
                       </td>
                     ),
                     next: (
-                      <td className="reservation-comment-cell">
-                        <div className="stack-tight">
-                          {dir.comment ? (
-                            <CommentView comment={dir.comment} />
-                          ) : (
-                            <p className="reservation-comment muted">
-                              No comment yet
-                            </p>
-                          )}
-                          <button
-                            id={`edit-comment-${dir.id}`}
-                            className="secondary small"
-                            aria-label={`Edit comment for ${dir.title || dir.path}`}
-                            onClick={() =>
-                              setDialog({
-                                title: "Directory comment",
-                                description: `${dir.title || dir.path}. What should happen next?`,
-                                fields: [
-                                  {
-                                    name: "comment",
-                                    label: "Comment",
-                                    type: "comment",
-                                    value: dir.comment || "",
-                                  },
-                                ],
-                                submit: "Save comment",
-                                onSubmit: (values) =>
-                                  unwrap(
-                                    rpc.updateDirectoryComment({
-                                      headers: headers(),
-                                      input: {
-                                        directoryId: dir.id,
-                                        comment: commentToSave(values.comment),
-                                      },
-                                    }),
-                                  ),
-                              })
-                            }
-                          >
-                            {dir.comment ? "Edit comment" : "Add comment"}
-                          </button>
-                          {dir.comment && (
-                            <button
-                              id={`clear-comment-${dir.id}`}
-                              className="secondary small"
-                              type="button"
-                              aria-busy={busy}
-                              disabled={busy}
-                              aria-label={`Clear comment for ${dir.title || dir.path}`}
-                              onClick={() =>
-                                void run(
-                                  () =>
-                                    unwrap(
-                                      rpc.updateDirectoryComment({
-                                        headers: headers(),
-                                        input: {
-                                          directoryId: dir.id,
-                                          comment: null,
-                                        },
-                                      }),
-                                    ),
-                                  "Comment cleared",
-                                )
-                              }
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
+                      <td>
+                        <DirectoryCommentCell
+                          id={`directories-comment-${dir.id}`}
+                          directoryId={dir.id}
+                          comment={dir.comment}
+                          wrap={view === "work"}
+                        />
                       </td>
                     ),
                     analysis: (
@@ -5540,6 +5494,7 @@ function App() {
                                 !active &&
                                 column !== "priority" &&
                                 column !== "directory" &&
+                                column !== "next" &&
                                 column !== "root" &&
                                 column !== "repository" &&
                                 column !== "ticket" && (

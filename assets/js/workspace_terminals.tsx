@@ -23,7 +23,7 @@ import {
 import { headers, rpc, unwrap, type Dashboard } from "./api";
 import { EmbeddedTerminal } from "./embedded_terminal";
 import { WorkItemStatusSelect } from "./work_item_status";
-import { registerSessionPanel } from "./session_panel";
+import { registerSessionPanel, showingSession } from "./session_panel";
 import { IconButton } from "./icon_button";
 import {
   setSessionFullScreen,
@@ -242,6 +242,9 @@ export function WorkspaceTerminals({
     : activeSession
       ? `shell:${activeSession.session_id}`
       : null;
+  useEffect(() => {
+    if (visible && currentSessionKey) return showingSession(currentSessionKey);
+  }, [visible, currentSessionKey]);
   // The terminal box's top border takes the selected tab's color.
   const activeSessionColor = workspaceSessions.sessions.find(
     (session) => sessionKey(session) === currentSessionKey,

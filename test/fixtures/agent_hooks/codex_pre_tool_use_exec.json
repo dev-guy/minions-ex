@@ -1,0 +1,1 @@
+{"session_id":"019a5f2e-codex-session","transcript_path":"/tmp/fixture/rollout.jsonl","cwd":"/tmp/fixture/checkout","hook_event_name":"PreToolUse","model":"gpt-fixture","turn_id":"turn-7","permission_mode":"on-request","tool_name":"exec","tool_use_id":"call-10","tool_input":{"cmd":"echo FIXTURE_SECRET"}}

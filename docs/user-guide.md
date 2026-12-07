@@ -513,7 +513,10 @@ lowers the maximum, longer choices are shortened to it.
 
 The agent inbox lists what the Codex and Claude sessions minions starts are
 waiting on you for: **Tool approval requested**, when an agent wants to run
-something, and **Waiting for your input**, when an agent has finished its turn.
+something, **Question for you**, when an agent asks you a question while it
+works, and **Waiting for your input**, when an agent has finished its turn.
+Questions show for sessions started after this was added; an agent already
+running keeps the hooks it started with.
 Open it from the inbox button in the top bar; its badge counts the open items
 you have not opened yet.
 
@@ -543,9 +546,12 @@ you have not opened yet.
   the inbox is open, and reloading the page shows the inbox without repeating
   old notices.
 - Inbox items show the same directory, ticket, branch and PR links.
-- A directory's comment shows on one line in the session menu, the sidebar's
-  session cards and the session header. Click it to read the whole comment,
-  formatted.
+- A directory's notes show in the session menu, the sidebar's session cards,
+  the session header, and in a column after Directory in the Workspace, Pull
+  Requests, Sessions and Tickets tables (**Directory notes**, up to four
+  lines) and the Directories table (**Notes**, one line). Hover over them for a
+  moment, or click, to read them whole, formatted; the pencil edits them. With
+  no notes, **Add notes** opens the editor.
 
   ![A notice in the corner: Codex is asking for approval to use Bash, with Open terminal](images/agent-inbox-toast.webp)
 

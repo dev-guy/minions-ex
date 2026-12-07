@@ -12,6 +12,7 @@ import { IconLabeled } from "./link_icons";
 import { StopSessionDialog } from "./stop_session_dialog";
 import { useTerminalPreview } from "./terminal_preview";
 import { DirectoryPath } from "./directory_path";
+import { DirectoryCommentCell } from "./rich_comment";
 import { ElapsedTime } from "./elapsed_time";
 import { WorkspaceChoiceFilter, WorkspaceSearchFilter } from "./choice_filter";
 import { TicketLink, type TicketLinkTicket } from "./ticket_link";
@@ -593,7 +594,7 @@ export function TmuxSessions() {
             <table id="tmux-sessions-table">
               <thead>
                 <tr className="table-reset-sorting-row">
-                  <th colSpan={sessionColumns.length + 1}>
+                  <th colSpan={sessionColumns.length + 2}>
                     {sorts.length > 0 && (
                       <button
                         id="reset-tmux-session-sorting"
@@ -612,7 +613,12 @@ export function TmuxSessions() {
                 </tr>
                 <tr>
                   <th className="tmux-session-actions">Actions</th>
-                  {sessionColumns.map(([key, label]) => sortHeader(key, label))}
+                  {sessionColumns.map(([key, label]) => (
+                    <React.Fragment key={key}>
+                      {sortHeader(key, label)}
+                      {key === "directory" && <th>Directory notes</th>}
+                    </React.Fragment>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -743,6 +749,18 @@ export function TmuxSessions() {
                                 />
                               ))
                           : "Unknown"}
+                      </td>
+                      <td>
+                        {dir ? (
+                          <DirectoryCommentCell
+                            id={`tmux-session-comment-${session.key}`}
+                            directoryId={dir.id}
+                            comment={dir.comment}
+                            wrap
+                          />
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
                       </td>
                       <td>
                         {sessionTickets(session).length ? (

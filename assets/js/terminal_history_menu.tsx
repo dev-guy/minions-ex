@@ -22,7 +22,7 @@ import { useSessionSnapshot } from "./workspace_sessions";
 import { agentSessionName } from "./workspace_session_switcher";
 import { WorkspaceTerminals } from "./workspace_terminals";
 import { WorkspaceContextHeader } from "./workspace_context";
-import { useSessionPanelOpen } from "./session_panel";
+import { shownSession, useSessionPanelOpen } from "./session_panel";
 import { IconButton } from "./icon_button";
 import { StopSessionDialog } from "./stop_session_dialog";
 import { useCloseSession } from "./session_tabs";
@@ -59,8 +59,11 @@ export function TerminalHistoryProvider({
   } | null>(null);
   const selectionSequence = useRef(0);
   const [timeline, setTimeline] = useState<Timeline | null>(null);
-  const open = (visit: TerminalVisit) =>
+  // Opening the session already on screen leaves its panel alone.
+  const open = (visit: TerminalVisit) => {
+    if (shownSession() === `${visit.kind}:${visit.sessionId}`) return;
     setSelection({ visit, sequence: ++selectionSequence.current });
+  };
   const selected = selection?.visit;
   const directory = dashboard?.directories.find(
     (dir) => dir.id === selected?.directoryId,
@@ -74,6 +77,7 @@ export function TerminalHistoryProvider({
       value={{
         dashboard,
         select: (visit) => {
+          if (shownSession() === `${visit.kind}:${visit.sessionId}`) return;
           setTimeline(null);
           open(visit);
         },
@@ -451,6 +455,8 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                   {comment && (
                     <CommentPeek
                       comment={comment}
+                      label="Directory notes"
+                      directoryId={directoryId}
                       className="terminal-history-comment"
                     />
                   )}
@@ -735,6 +741,8 @@ function sessionTooltip(
       {comment && (
         <CommentPeek
           comment={comment}
+          label="Directory notes"
+          directoryId={entry.directoryId}
           className="sidebar-session-card-comment"
         />
       )}

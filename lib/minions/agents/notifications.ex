@@ -4,7 +4,8 @@ defmodule Minions.Agents.Notifications do
   opt-in with `MINIONS_AGENT_NOTIFICATIONS=true`.
 
   A Minions-managed Codex or Claude Code launch gets an opaque launch ID and
-  Minions-owned PermissionRequest, Stop and UserPromptSubmit hooks. The hook helper stages a small
+  Minions-owned PermissionRequest, Stop, UserPromptSubmit and question (PreToolUse)
+  hooks. The hook helper stages a small
   JSON envelope in a private spool directory; `drain/0` validates each envelope,
   inserts it, and only then removes it. Nothing here touches the terminal or the
   agent's approvals, and a failure here never stops an agent from starting.
@@ -27,12 +28,18 @@ defmodule Minions.Agents.Notifications do
   @agents %{"codex" => "codex", "claude" => "claude_code"}
   # A submitted prompt is never stored; it only closes the launch's open items.
   @prompt_submitted "prompt_submitted"
-  # Codex shows a hook's statusMessage as its name in /hooks.
+  # Codex shows a hook's statusMessage as its name in /hooks. A question mid-turn
+  # fires no lifecycle hook, so PreToolUse catches each agent's question tool.
   @hook_events [
     {"PermissionRequest", "permission_request", "Minions inbox: approval requests"},
     {"Stop", "stop", "Minions inbox: finished turns"},
-    {"UserPromptSubmit", "prompt_submit", "Minions inbox: new prompts"}
+    {"UserPromptSubmit", "prompt_submit", "Minions inbox: new prompts"},
+    {"PreToolUse", "question", "Minions inbox: questions"}
   ]
+  @question_matchers %{
+    "codex" => "^request_user_input(_async)?$",
+    "claude_code" => "^AskUserQuestion$"
+  }
 
   def enabled?, do: Keyword.get(config(), :enabled, false) == true
 
@@ -165,23 +172,27 @@ defmodule Minions.Agents.Notifications do
     for {event, hook_event, name} <- @hook_events,
         arg <- [
           "-c",
-          "hooks.#{event}=[{hooks=[{type=\"command\",command=#{toml_string(command(hooks, "codex", hook_event))},timeout=#{@hook_timeout_seconds},statusMessage=#{toml_string(name)}}]}]"
+          "hooks.#{event}=[{#{codex_matcher(hook_event)}hooks=[{type=\"command\",command=#{toml_string(command(hooks, "codex", hook_event))},timeout=#{@hook_timeout_seconds},statusMessage=#{toml_string(name)}}]}]"
         ],
         do: arg
   end
 
+  defp codex_matcher("question"), do: "matcher=#{toml_string(@question_matchers["codex"])},"
+  defp codex_matcher(_hook_event), do: ""
+
   def claude_settings(hooks) do
     hook = fn event ->
+      matcher =
+        if event == "question", do: %{"matcher" => @question_matchers["claude_code"]}, else: %{}
+
       [
-        %{
-          "hooks" => [
-            %{
-              "type" => "command",
-              "command" => command(hooks, "claude_code", event),
-              "timeout" => @hook_timeout_seconds
-            }
-          ]
-        }
+        Map.put(matcher, "hooks", [
+          %{
+            "type" => "command",
+            "command" => command(hooks, "claude_code", event),
+            "timeout" => @hook_timeout_seconds
+          }
+        ])
       ]
     end
 
