@@ -28,9 +28,13 @@ type Preview = {
 };
 
 // Hovering a session control for half a second shows its tmux window's
-// visible screen beside it, or beside the menu that holds it. Leaving both the
-// control and the preview hides it.
-export function useTerminalPreview(menu?: React.RefObject<HTMLElement | null>) {
+// visible screen beside it, or beside the menu that holds it: to the right, or
+// to the left for a menu at the window's right edge. Leaving both the control
+// and the preview hides it.
+export function useTerminalPreview(
+  menu?: React.RefObject<HTMLElement | null>,
+  side: "right" | "left" = "right",
+) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const leaveTimer = useRef<number | undefined>(undefined);
@@ -90,12 +94,14 @@ export function useTerminalPreview(menu?: React.RefObject<HTMLElement | null>) {
     current.current = key;
     open.current = entry.open;
     const anchor = target.getBoundingClientRect();
-    const menuRight =
-      menu?.current?.getBoundingClientRect().right ?? anchor.right;
+    const box = menu?.current?.getBoundingClientRect() ?? anchor;
     const width = Math.min(760, window.innerWidth - 2 * GAP);
     const left = Math.max(
       GAP,
-      Math.min(menuRight + GAP, window.innerWidth - width - GAP),
+      Math.min(
+        side === "left" ? box.left - GAP - width : box.right + GAP,
+        window.innerWidth - width - GAP,
+      ),
     );
     setPreview({ key, top: anchor.top, left, width, comment: entry.comment });
     loadTerminalPreview(entry)

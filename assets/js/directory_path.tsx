@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { IconButton } from "./icon_button";
 import { LinkIcon } from "./link_icons";
 
-// Icon button that copies text, confirming with a checkmark.
+// Unboxed icon button that copies text, confirming with a checkmark.
 export function CopyIconButton({
   text,
   label,
@@ -18,6 +18,7 @@ export function CopyIconButton({
       icon={copied === "Copied" ? "hero-check" : "hero-document-duplicate"}
       label={label}
       tooltip={copied || tooltip}
+      plain
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
