@@ -36,54 +36,42 @@ regular user.
 
 ## Integrations
 
-minions can read your local filesystem. You
-specify which directories it has access to.
-It can also create
-directories. It does not modify files or delete directories.
+minions reads the directories you give it access to on your local
+filesystem. It never edits or deletes your files, but it does change checkouts
+in two ways: it can clone a repository into a new directory, and preparing a
+checkout for a ticket fetches `main`, fast-forwards it, and switches to a new
+branch named after the ticket. It won't prepare a checkout that has
+uncommitted changes.
 
-minions runs the git and gh CLI, both of which must
-be configured for access control and so on. minions does not
-provide any configuration settings for these programs.
+minions runs the `git` and `gh` CLIs. Configure them yourself, including
+credentials and access control; minions has no settings for them.
 
-minions only reads from systems that extend beyond the local
-filesystem and its Postgres database.
-minions never commits, pushes or merges for you. It doesn't modify
-ticket statuses. Such behavior is delegated
-to you and your agents.
+Beyond the local filesystem and its own Postgres database, minions only reads.
+It never commits, pushes or merges pull requests, and it never changes ticket
+statuses. That is left to you and your agents.
 
-minions is opinionated against using Git
-worktrees. It currently only supports Linear, not
-GitHub Issues or Jira.
+minions prefers separate clones to Git worktrees: it creates clones, never
+worktrees, though it lists any worktrees it finds. It supports Linear for
+tickets, not GitHub Issues or Jira.
 
-minions doesn't care if you use Claude or Codex,
-but it assumes you use either or both. It only uses
-the CLIs because it tracks their tmux sessions.
+minions works with Claude, Codex or both. It runs their CLIs because it tracks
+their tmux sessions, and it assumes they're already set up with your
+credentials, skills, plugins, MCP servers and so on. minions works with your
+agent setup rather than replacing it.
 
-minions assumes the harnesses are configured with
-credentials, skills, plugins, MCP servers, and so on.
-minions works with your agent setup.
+minions has its own tabbed terminal. It works well with zsh and your shell
+config, including aliases and functions, and supports the mouse, copy and
+paste, and tmux's scrollback.
 
-That said, minions has its own tabbed terminal
-interface. It works great with zsh, shell
-configs including aliases and functions, and
-it supports mouse interaction,
-copy/paste, and tmux's scrollback buffer.
+You can still use your own terminal program instead, but you'll give up some of
+what makes minions productive. Tracking sessions matters a lot once you have
+five or more agents working at different speeds on different projects.
 
-Despite all this, you will obviously prefer
-to use your own terminal program, which you
-can do, but at the expense of some of minions'
-key productivity-enhancing features.
-Tracking sessions is a very big deal when you
-have 5+ agents working at different speeds on
-different projects.
+minions won't replace Warp or Herdr, but it may offer ideas for improving the
+experience of tools in this genre, at least until AI takes over completely.
 
-minions won't ever replace Warp or Herdr but it
-might provide some insights into how to
-improve the UX/DX for this genre, at least before AI
-completely takes over.
-
-Integrations will expand over time. The inventors focused on their
-immediate needs. PRs are welcome.
+Integrations will grow over time; so far they cover what the authors needed.
+PRs are welcome.
 
 ## Overview
 
