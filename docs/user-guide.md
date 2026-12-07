@@ -521,7 +521,9 @@ you have not opened yet.
 
 - **Needs attention** lists open items, oldest first, with the agent, ticket,
   session, tool name and age. **Open** opens that session's terminal
-  and marks the item seen, so it no longer counts. Seen is not resolved: the
+  and marks the item seen, so it no longer counts. While the terminal is
+  running, the eye before **Open** previews its screen: hover for a moment, or
+  click to show it at once. Click the preview to open the terminal. Seen is not resolved: the
   item stays until you dismiss it or the agent moves on.
 - **Waiting for your input** means the agent stopped and is ready for your next
   prompt, not that the ticket is done, the tests passed, or the PR is ready. It
@@ -535,8 +537,9 @@ you have not opened yet.
   don't appear there.
 - When an item arrives while minions is open, a notice appears in the upper
   right, under the inbox button, with the session's directory, ticket, branch
-  and PR. Its inbox icon opens the inbox and **Open** opens the agent's
-  terminal. Hiding it leaves the item in the inbox, notices step aside while
+  and PR. **Open** opens the agent's terminal, **Dismiss** dismisses the item
+  (handy when you're already in that terminal) and its inbox icon opens the
+  inbox. Hiding it with × leaves the item in the inbox, notices step aside while
   the inbox is open, and reloading the page shows the inbox without repeating
   old notices.
 - Inbox items show the same directory, ticket, branch and PR links.

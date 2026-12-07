@@ -5038,6 +5038,9 @@ input[id^="rename-terminal-name-"]::selection {
 .external-link:hover {
   text-decoration: none;
 }
+.app-shell .table-icon-button-plain,
+.app-shell
+  .table-icon-button-plain:hover:not(:disabled):not([aria-disabled="true"]),
 .app-shell .external-link-actions .table-icon-button,
 .app-shell
   .external-link-actions

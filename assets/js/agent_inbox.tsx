@@ -15,6 +15,9 @@ import { agentSessionName } from "./workspace_session_switcher";
 import { useSessionSnapshot } from "./workspace_sessions";
 import { useTopBarPopup } from "./top_bar_popups";
 import { SHOW_DIRECTORY_ROW } from "./directory_path";
+import { useTerminalPreview } from "./terminal_preview";
+
+type TerminalPreviewControl = ReturnType<typeof useTerminalPreview>;
 
 // One thing an agent is waiting on: an approval, or a finished turn awaiting the
 // next prompt. The inbox, not a toast, is the record: an item stays until the
@@ -233,8 +236,6 @@ function useInboxActions() {
   return { seen, close };
 }
 
-// The agent session an item came from, its directory, ticket, branch and PR,
-// and whether its terminal can still open.
 // The most recently dismissed items, one page at a time.
 function useDismissed(offset: number) {
   return useQuery({
@@ -251,6 +252,8 @@ function useDismissed(offset: number) {
   });
 }
 
+// The agent session an item came from, its directory, ticket, branch and PR,
+// and whether its terminal can still open or be previewed.
 function useItemSession() {
   const snapshot = useSessionSnapshot();
   const openSession = useOpenSession();
@@ -288,6 +291,7 @@ function useItemSession() {
       ),
       loading: snapshot.isPending,
       open,
+      previewId: open && run ? run.session_id : undefined,
     };
   };
 }
@@ -322,7 +326,7 @@ export function AgentInbox() {
     "agent-inbox",
     open,
     () => setOpen(false),
-    "#agent-inbox-dialog, #open-agent-inbox",
+    "#agent-inbox-dialog, #open-agent-inbox, .terminal-preview",
   );
   // Following an item's directory link leaves the inbox for that row.
   useEffect(() => {
@@ -419,6 +423,8 @@ function InboxDialog({
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The inbox sits at the window's right edge, so previews open to its left.
+  const preview = useTerminalPreview(dialog, "left");
   useEffect(() => {
     const current = dialog.current;
     if (!current?.open) current?.show();
@@ -467,7 +473,12 @@ function InboxDialog({
         </h3>
         <ul id="agent-inbox-attention" className="agent-inbox-list">
           {attention.map((item) => (
-            <InboxRow key={item.id} item={item} onOpen={close} />
+            <InboxRow
+              key={item.id}
+              item={item}
+              onOpen={close}
+              preview={preview}
+            />
           ))}
           {!loading && attention.length === 0 && (
             <li className="agent-inbox-empty muted">
@@ -476,17 +487,24 @@ function InboxDialog({
           )}
         </ul>
       </section>
-      <DismissedSection onOpen={close} />
+      <DismissedSection onOpen={close} preview={preview} />
       <p className="agent-inbox-footnote">
         An item leaves Needs attention when you dismiss it or when its session
         gets a new prompt. Dismissing sends nothing; approve or deny in the
         terminal.
       </p>
+      {preview.element}
     </dialog>
   );
 }
 
-function DismissedSection({ onOpen }: { onOpen: () => void }) {
+function DismissedSection({
+  onOpen,
+  preview,
+}: {
+  onOpen: () => void;
+  preview: TerminalPreviewControl;
+}) {
   const [offset, setOffset] = useState(0);
   const dismissed = useDismissed(offset);
   const page = dismissed.data;
@@ -508,7 +526,13 @@ function DismissedSection({ onOpen }: { onOpen: () => void }) {
       )}
       <ul id="agent-inbox-dismissed" className="agent-inbox-list">
         {page?.results.map((item) => (
-          <InboxRow key={item.id} item={item} onOpen={onOpen} dismissed />
+          <InboxRow
+            key={item.id}
+            item={item}
+            onOpen={onOpen}
+            preview={preview}
+            dismissed
+          />
         ))}
         {page && page.count === 0 && (
           <li className="agent-inbox-empty muted">Nothing dismissed yet.</li>
@@ -556,10 +580,12 @@ function itemTitle(item: InboxItem) {
 function InboxRow({
   item,
   onOpen,
+  preview,
   dismissed = false,
 }: {
   item: InboxItem;
   onOpen: () => void;
+  preview: TerminalPreviewControl;
   dismissed?: boolean;
 }) {
   const session = useItemSession()(item);
@@ -572,6 +598,11 @@ function InboxRow({
     if (!item.seenAt) seen.mutate(item.id);
     session.open();
     onOpen();
+  };
+  const previewTarget = session.previewId && {
+    kind: "agent" as const,
+    sessionId: session.previewId,
+    open: openTerminal,
   };
   const dismiss = () => {
     setError("");
@@ -631,6 +662,24 @@ function InboxRow({
         )}
       </div>
       <div className="agent-inbox-actions">
+        {previewTarget && (
+          <button
+            id={`agent-inbox-preview-${item.id}`}
+            type="button"
+            className="table-icon-button table-icon-button-small terminal-history-peek"
+            aria-label="Preview terminal"
+            aria-pressed={
+              preview.showing === `agent:${previewTarget.sessionId}`
+            }
+            data-tooltip="Preview"
+            {...preview.hoverProps(previewTarget)}
+            onClick={(event) =>
+              preview.toggle(previewTarget, event.currentTarget)
+            }
+          >
+            <span className="hero-eye size-3.5" aria-hidden="true" />
+          </button>
+        )}
         {session.open ? (
           <button
             id={`agent-inbox-open-${item.id}`}
@@ -740,8 +789,17 @@ function InboxToast({
   openInbox: () => void;
 }) {
   const session = useItemSession()(item);
-  const { seen } = useInboxActions();
+  const { seen, close } = useInboxActions();
+  const [error, setError] = useState("");
   const { permission, request } = useNotificationPermission();
+  // For a notice that arrives while you're already in that agent's terminal.
+  const dismissItem = () => {
+    setError("");
+    close.mutate(item.id, {
+      onSuccess: dismiss,
+      onError: (e) => setError(e.message || "Could not dismiss this item"),
+    });
+  };
   const meta =
     [session.ticket?.identifier, session.name].filter(Boolean).join(" · ") ||
     "Agent session";
@@ -792,6 +850,11 @@ function InboxToast({
             Get these as browser notifications
           </button>
         )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
       </div>
       <div className="agent-inbox-toast-actions">
         {session.open ? (
@@ -808,6 +871,17 @@ function InboxToast({
             Open
           </button>
         ) : null}
+        <button
+          id={`agent-inbox-toast-dismiss-${item.id}`}
+          type="button"
+          title="Dismiss this item in the inbox"
+          className="secondary small"
+          disabled={close.isPending}
+          aria-busy={close.isPending}
+          onClick={dismissItem}
+        >
+          Dismiss
+        </button>
         {/* Kept clear of where the inbox's own close button opens. */}
         <button
           id={`agent-inbox-toast-inbox-${item.id}`}
