@@ -514,22 +514,25 @@ lowers the maximum, longer choices are shortened to it.
 The agent inbox lists what the Codex and Claude sessions minions starts are
 waiting on you for: **Tool approval requested**, when an agent wants to run
 something, and **Waiting for your input**, when an agent has finished its turn.
-Open it from the inbox button in the top bar; its badge counts every open item,
-including ones you have already looked at.
+Open it from the inbox button in the top bar; its badge counts the open items
+you have not opened yet.
 
 ![The agent inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss](images/agent-inbox.webp)
 
 - **Needs attention** lists open items, oldest first, with the agent, ticket,
   session, tool name and age. **Open** opens that session's terminal
-  and marks the item seen. Seen is not resolved: the item stays until you
-  close it or the agent moves on.
+  and marks the item seen, so it no longer counts. Seen is not resolved: the
+  item stays until you dismiss it or the agent moves on.
 - **Waiting for your input** means the agent stopped and is ready for your next
   prompt, not that the ticket is done, the tests passed, or the PR is ready. It
   leaves the list when that terminal closes.
 - An item clears on its own when the agent moves on: sending that session a new
   prompt clears all its items, a finished turn clears the approvals asked
   during it, and a new approval clears the earlier finished turn. Otherwise
-  choose **Handled** (approvals) or **Dismiss**.
+  choose **Dismiss**.
+- **Dismissed** lists the items you dismissed, most recent first, ten at a
+  time; use **Previous** and **Next** to page. Items that cleared on their own
+  don't appear there.
 - When an item arrives while minions is open, a notice appears in the upper
   right, under the inbox button, with the session's directory, ticket, branch
   and PR. Its inbox icon opens the inbox and **Open** opens the agent's
@@ -551,7 +554,7 @@ including ones you have already looked at.
   item clears. The in-page notices keep working either way. If you block
   notifications, allow them again in the site's browser settings.
 
-- Closing an item only clears it in minions. It sends nothing to the terminal;
+- Dismissing an item only clears it in minions. It sends nothing to the terminal;
   approve or deny in the agent's own prompt. If the session has ended, the item
   shows **Session unavailable** and can still be dismissed.
 

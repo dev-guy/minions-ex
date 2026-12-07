@@ -43,15 +43,3 @@ export function scrollToWorkspaceDirectory(hash: string) {
   }
   row.focus({ preventScroll: true });
 }
-
-// Shows a checkout's Workspace row, even when the URL already points at it
-// and setting the hash again would not fire hashchange.
-export function showWorkspaceDirectory(directoryId: string) {
-  const hash = `#workspace-directory-${directoryId}`;
-  if (window.location.hash !== hash) {
-    window.location.hash = hash;
-    return;
-  }
-  // The dashboard clears this hash's filters and scrolls once the row renders.
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
-}

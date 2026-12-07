@@ -838,6 +838,18 @@ a:hover {
   background: #345f8e;
   color: #fff;
 }
+.app-shell .topbar-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: normal;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .topbar .sync-indicator,
 .topbar .muted {
   color: #dce9f8;
@@ -934,6 +946,22 @@ dialog button.secondary {
 .app-shell button.secondary:hover,
 dialog button.secondary:hover {
   background: #d9eaff;
+}
+.app-shell button.close-x,
+dialog button.close-x {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #5b6f86;
+  font-size: 18px;
+  line-height: 1;
+}
+.app-shell button.close-x:hover:not(:disabled),
+dialog button.close-x:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+  color: #203751;
 }
 .app-shell button.quiet,
 dialog button.quiet {
@@ -6517,6 +6545,18 @@ dialog.agent-inbox-dialog p.agent-inbox-item-meta {
 .agent-inbox-ticket {
   font-weight: 650;
   color: #264f80;
+}
+.agent-inbox-item-dismissed .agent-inbox-item-main {
+  opacity: 0.72;
+}
+.agent-inbox-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  color: #6b7f96;
+  font-size: 12px;
 }
 .agent-inbox-state {
   font-weight: 600;

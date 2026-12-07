@@ -255,7 +255,12 @@ function BellIcon() {
 export function RemindersButton() {
   const reminders = useReminders();
   const [open, setOpen] = useState(false);
-  useTopBarPopup("reminders", open, () => setOpen(false));
+  useTopBarPopup(
+    "reminders",
+    open,
+    () => setOpen(false),
+    "#reminders-dialog, #open-reminders",
+  );
   const count = reminders.data?.length ?? 0;
   const next = reminders.data?.[0];
   const hint = next
@@ -438,7 +443,7 @@ function RemindersDialog({
         <button
           type="button"
           id="close-reminders"
-          className="secondary"
+          className="close-x"
           aria-label="Close reminders"
           title="Close reminders"
           onClick={close}
