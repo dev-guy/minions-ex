@@ -2,7 +2,7 @@
 
 > [!WARNING]
 > **Do not expose minions to the Internet.** Anyone signed in to minions gets
-> live terminals on this machine through tmux, and can run any command as the
+> live terminals on this machine through tmux and can run any command as the
 > user running the Phoenix server. minions requires signing in (with Ash
 > Authentication, which you can configure), but you decide whether that is
 > protection enough. The server only accepts connections from this computer
