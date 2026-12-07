@@ -4,7 +4,7 @@ defmodule Minions.Agents.Notifications do
   opt-in with `MINIONS_AGENT_NOTIFICATIONS=true`.
 
   A Minions-managed Codex or Claude Code launch gets an opaque launch ID and
-  Minions-owned PermissionRequest and Stop hooks. The hook helper stages a small
+  Minions-owned PermissionRequest, Stop and UserPromptSubmit hooks. The hook helper stages a small
   JSON envelope in a private spool directory; `drain/0` validates each envelope,
   inserts it, and only then removes it. Nothing here touches the terminal or the
   agent's approvals, and a failure here never stops an agent from starting.
@@ -25,6 +25,14 @@ defmodule Minions.Agents.Notifications do
   @safe_label ~r/^[A-Za-z0-9._:-]{1,80}$/
   @helper_name "minions-agent-hook.mjs"
   @agents %{"codex" => "codex", "claude" => "claude_code"}
+  # A submitted prompt is never stored; it only closes the launch's open items.
+  @prompt_submitted "prompt_submitted"
+  # Codex shows a hook's statusMessage as its name in /hooks.
+  @hook_events [
+    {"PermissionRequest", "permission_request", "Minions inbox: approval requests"},
+    {"Stop", "stop", "Minions inbox: finished turns"},
+    {"UserPromptSubmit", "prompt_submit", "Minions inbox: new prompts"}
+  ]
 
   def enabled?, do: Keyword.get(config(), :enabled, false) == true
 
@@ -154,13 +162,10 @@ defmodule Minions.Agents.Notifications do
 
   # A command-line config layer; hooks.json and config.toml hooks still load.
   def agent_args("codex", hooks) do
-    for {event, hook_event} <- [
-          {"PermissionRequest", "permission_request"},
-          {"Stop", "stop"}
-        ],
+    for {event, hook_event, name} <- @hook_events,
         arg <- [
           "-c",
-          "hooks.#{event}=[{hooks=[{type=\"command\",command=#{toml_string(command(hooks, "codex", hook_event))},timeout=#{@hook_timeout_seconds}}]}]"
+          "hooks.#{event}=[{hooks=[{type=\"command\",command=#{toml_string(command(hooks, "codex", hook_event))},timeout=#{@hook_timeout_seconds},statusMessage=#{toml_string(name)}}]}]"
         ],
         do: arg
   end
@@ -180,7 +185,10 @@ defmodule Minions.Agents.Notifications do
       ]
     end
 
-    %{"hooks" => %{"PermissionRequest" => hook.("permission_request"), "Stop" => hook.("stop")}}
+    %{
+      "hooks" =>
+        Map.new(@hook_events, fn {event, hook_event, _name} -> {event, hook.(hook_event)} end)
+    }
   end
 
   # Hook commands run in a shell. Only Minions-owned paths and fixed words appear,
@@ -313,17 +321,14 @@ defmodule Minions.Agents.Notifications do
     end
   end
 
-  @doc "Validates an envelope against its launch and inserts it once."
+  @doc """
+  Validates an envelope against its launch, inserts it once, and closes the
+  launch's open items it makes stale: `{:ok, :inserted | :duplicate | :applied}`.
+  """
   def ingest(envelope) do
     with {:ok, attrs} <- validate(envelope),
          {:ok, session} <- launch_session(attrs) do
-      insert(
-        Map.merge(attrs, %{
-          session_id: session.id,
-          owner_id: session.owner_id,
-          received_at: DateTime.utc_now()
-        })
-      )
+      record(attrs, session)
     end
   rescue
     error ->
@@ -338,7 +343,11 @@ defmodule Minions.Agents.Notifications do
          {:ok, event_id} <- uuid(envelope["event_id"], "invalid_event_id"),
          {:ok, launch_id} <- uuid(envelope["launch_id"], "invalid_launch_id"),
          :ok <- check(envelope["provider"] in Notification.providers(), "invalid_provider"),
-         :ok <- check(envelope["kind"] in Notification.kinds(), "invalid_kind"),
+         :ok <-
+           check(
+             envelope["kind"] in [@prompt_submitted | Notification.kinds()],
+             "invalid_kind"
+           ),
          :ok <- check(safe?(envelope["provider_session_id"], @safe_id), "invalid_session_id"),
          :ok <- check(optional?(envelope["provider_event_key"], @safe_id), "invalid_event_key"),
          :ok <- check(optional?(envelope["tool_label"], @safe_label), "invalid_tool_label"),
@@ -401,6 +410,49 @@ defmodule Minions.Agents.Notifications do
       true ->
         {:ok, session}
     end
+  end
+
+  # A new prompt means the operator is back in that terminal. A finished turn
+  # settles the approvals asked during it. A new approval means the turn that
+  # had finished is running again.
+  defp record(%{kind: @prompt_submitted} = attrs, _session) do
+    supersede(attrs, Notification.kinds())
+    {:ok, :applied}
+  end
+
+  defp record(attrs, session) do
+    result =
+      insert(
+        Map.merge(attrs, %{
+          session_id: session.id,
+          owner_id: session.owner_id,
+          received_at: DateTime.utc_now()
+        })
+      )
+
+    with {:ok, _} <- result do
+      supersede(
+        attrs,
+        if(attrs.kind == "response_finished",
+          do: Notification.kinds(),
+          else: ["response_finished"]
+        )
+      )
+
+      result
+    end
+  end
+
+  # Closes the launch's open items of these kinds that happened before this event.
+  defp supersede(attrs, kinds) do
+    Notification
+    |> Ash.Query.filter(
+      launch_id == ^attrs.launch_id and is_nil(closed_at) and kind in ^kinds and
+        occurred_at < ^attrs.occurred_at and event_id != ^attrs.event_id
+    )
+    |> Ash.bulk_update!(:supersede, %{}, authorize?: false, strategy: [:atomic, :stream])
+
+    :ok
   end
 
   defp insert(attrs) do

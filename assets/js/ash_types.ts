@@ -521,9 +521,8 @@ export type RepositoryAttributesOnlySchema = {
 // Reservation Schema
 export type ReservationResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "actor" | "comment" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
+  __primitiveFields: "actor" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
   actor: string;
-  comment: string | null;
   directoryId: UUID;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
@@ -538,9 +537,8 @@ export type ReservationResourceSchema = {
 
 export type ReservationAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "actor" | "comment" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
+  __primitiveFields: "actor" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
   actor: string;
-  comment: string | null;
   directoryId: UUID;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
@@ -707,9 +705,10 @@ export type WorkItemAttributesOnlySchema = {
 // WorkingDirectory Schema
 export type WorkingDirectoryResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "available" | "branch" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
+  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
   available: boolean;
   branch: string | null;
+  comment: string | null;
   dirty: boolean;
   error: string | null;
   id: UUID;
@@ -742,9 +741,10 @@ export type WorkingDirectoryResourceSchema = {
 
 export type WorkingDirectoryAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "available" | "branch" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
+  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
   available: boolean;
   branch: string | null;
+  comment: string | null;
   dirty: boolean;
   error: string | null;
   id: UUID;
@@ -2387,20 +2387,6 @@ export type ReservationFilterInput = {
     stringStartsWith?: string;
   };
 
-  comment?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
   directoryId?: {
     eq?: UUID;
     notEq?: UUID;
@@ -3067,6 +3053,20 @@ export type WorkingDirectoryFilterInput = {
     stringStartsWith?: string;
   };
 
+  comment?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
   dirty?: {
     eq?: boolean;
     notEq?: boolean;
@@ -3399,7 +3399,7 @@ export type ReminderFilterField = (typeof reminderFilterFields)[number];
 export const repositoryFilterFields = ["defaultBranch", "githubLogin", "id", "insertedAt", "name", "remote", "updatedAt"] as const;
 export type RepositoryFilterField = (typeof repositoryFilterFields)[number];
 
-export const reservationFilterFields = ["actor", "comment", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId", "directory", "workItem"] as const;
+export const reservationFilterFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId", "directory", "workItem"] as const;
 export type ReservationFilterField = (typeof reservationFilterFields)[number];
 
 export const reviewCycleFilterFields = ["completedAt", "expectedReviewers", "headSha", "id", "insertedAt", "manualReviews", "sequence", "updatedAt", "workItemId", "workItem"] as const;
@@ -3414,7 +3414,7 @@ export type TicketFilterField = (typeof ticketFilterFields)[number];
 export const workItemFilterFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt", "additionalTickets", "repository", "ticket"] as const;
 export type WorkItemFilterField = (typeof workItemFilterFields)[number];
 
-export const workingDirectoryFilterFields = ["available", "branch", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone", "repository"] as const;
+export const workingDirectoryFilterFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone", "repository"] as const;
 export type WorkingDirectoryFilterField = (typeof workingDirectoryFilterFields)[number];
 
 
@@ -3464,7 +3464,7 @@ export type ReminderSortField = (typeof reminderSortFields)[number];
 export const repositorySortFields = ["defaultBranch", "githubLogin", "id", "insertedAt", "name", "remote", "updatedAt"] as const;
 export type RepositorySortField = (typeof repositorySortFields)[number];
 
-export const reservationSortFields = ["actor", "comment", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId"] as const;
+export const reservationSortFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId"] as const;
 export type ReservationSortField = (typeof reservationSortFields)[number];
 
 export const reviewCycleSortFields = ["completedAt", "expectedReviewers", "headSha", "id", "insertedAt", "manualReviews", "sequence", "updatedAt", "workItemId"] as const;
@@ -3479,7 +3479,7 @@ export type TicketSortField = (typeof ticketSortFields)[number];
 export const workItemSortFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt"] as const;
 export type WorkItemSortField = (typeof workItemSortFields)[number];
 
-export const workingDirectorySortFields = ["available", "branch", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone"] as const;
+export const workingDirectorySortFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone"] as const;
 export type WorkingDirectorySortField = (typeof workingDirectorySortFields)[number];
 
 

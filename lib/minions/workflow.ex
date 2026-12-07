@@ -86,7 +86,6 @@ defmodule Minions.Workflow do
 
     resource Minions.Agents.Notification do
       rpc_action :list_agent_notifications_needing_attention, :needs_attention
-      rpc_action :list_recent_agent_notifications, :recent
       rpc_action :mark_agent_notification_seen, :mark_seen
       rpc_action :close_agent_notification, :close
     end
@@ -126,7 +125,7 @@ defmodule Minions.Workflow do
       rpc_action :add_scan_root, :add_scan_root
       rpc_action :update_scan_root, :update_scan_root
       rpc_action :remove_scan_root, :remove_scan_root
-      rpc_action :update_reservation_comment, :update_reservation_comment
+      rpc_action :update_directory_comment, :update_directory_comment
       rpc_action :rename_directory, :rename_directory
       rpc_action :rescan, :rescan
       rpc_action :refresh_git_state, :refresh_git_state

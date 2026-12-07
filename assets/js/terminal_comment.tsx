@@ -1,6 +1,12 @@
 import React, { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { headers, loadWorkspace, rpc, unwrap, type Dashboard } from "./api";
+import {
+  CommentEditor,
+  CommentPeek,
+  commentLine,
+  commentToSave,
+} from "./rich_comment";
 
 export function TerminalComment({ directoryId }: { directoryId: string }) {
   const workspace = useQuery({
@@ -8,58 +14,44 @@ export function TerminalComment({ directoryId }: { directoryId: string }) {
     queryFn: loadWorkspace,
     staleTime: 5_000,
   });
-  const reservation = workspace.data?.reservations.find(
-    (entry) => entry.directoryId === directoryId && !entry.releasedAt,
+  const directory = workspace.data?.directories.find(
+    (entry) => entry.id === directoryId,
   );
-  if (workspace.isError)
+  if (!directory)
     return (
       <button
+        type="button"
         className="quiet small"
         disabled
-        title="Could not load the reservation comment"
-      >
-        Comment unavailable
-      </button>
-    );
-  if (!reservation)
-    return (
-      <span
-        className="disabled-control-tooltip"
-        tabIndex={0}
-        aria-describedby={`comment-unavailable-${directoryId}`}
         title={
-          workspace.isPending
-            ? "Loading reservation…"
-            : "Reserve this directory to add a comment"
+          workspace.isError
+            ? "Could not load the directory's comment"
+            : "Loading comment…"
         }
       >
-        <button type="button" className="quiet small" disabled>
-          Add comment
-        </button>
-        <span id={`comment-unavailable-${directoryId}`} className="sr-only">
-          {workspace.isPending
-            ? "Loading reservation…"
-            : "Reserve this directory to add a comment"}
-        </span>
-      </span>
+        {workspace.isError ? "Comment unavailable" : "Add comment"}
+      </button>
     );
-  return <CommentEditor key={reservation.id} reservation={reservation} />;
+  return <DirectoryComment key={directory.id} directory={directory} />;
 }
 
-function CommentEditor({
-  reservation,
+function DirectoryComment({
+  directory,
 }: {
-  reservation: Dashboard["reservations"][number];
+  directory: Dashboard["directories"][number];
 }) {
   const cache = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: (comment: string | null) =>
+    mutationFn: async (comment: string | null) =>
       unwrap(
-        rpc.updateReservationComment({
+        rpc.updateDirectoryComment({
           headers: headers(),
-          input: { reservationId: reservation.id, comment },
+          input: {
+            directoryId: directory.id,
+            comment: commentToSave(comment),
+          },
         }),
       ),
     onSuccess: async () => {
@@ -67,10 +59,10 @@ function CommentEditor({
       setEditing(false);
     },
   });
-  const id = `terminal-comment-${reservation.id}`;
-  const preview = reservation.comment?.replace(/\s+/g, " ").trim();
+  const id = `terminal-comment-${directory.id}`;
+  const preview = commentLine(directory.comment);
   const open = () => {
-    setDraft(reservation.comment || "");
+    setDraft(directory.comment || null);
     save.reset();
     setEditing(true);
   };
@@ -106,9 +98,10 @@ function CommentEditor({
               <path d="m16 3 5 5M4 15 16 3a3.54 3.54 0 0 1 5 5L9 20l-6 1 1-6Z" />
             </svg>
           </button>
-          <span className="terminal-comment-text" title={reservation.comment!}>
-            {preview}
-          </span>
+          <CommentPeek
+            comment={directory.comment!}
+            className="terminal-comment-text"
+          />
         </span>
       ) : (
         <button
@@ -127,7 +120,7 @@ function CommentEditor({
           className="terminal-comment-menu"
           onSubmit={(event) => {
             event.preventDefault();
-            save.mutate(draft.trim() || null);
+            save.mutate(draft);
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
@@ -136,20 +129,19 @@ function CommentEditor({
             close();
           }}
         >
-          <label htmlFor={id}>Comment</label>
-          <textarea
+          <span aria-hidden="true">Comment</span>
+          <CommentEditor
             id={id}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={5000}
-            rows={6}
+            comment={directory.comment}
+            label="Comment"
+            onChange={setDraft}
             disabled={save.isPending}
             autoFocus
           />
           <div className="actions">
             <button
               type="submit"
-              title="Save reservation comment"
+              title="Save directory comment"
               aria-busy={save.isPending}
               disabled={save.isPending}
             >
@@ -164,12 +156,12 @@ function CommentEditor({
             >
               Cancel
             </button>
-            {reservation.comment && (
+            {directory.comment && (
               <button
                 id={`${id}-clear`}
                 type="button"
                 className="quiet small terminal-comment-clear"
-                title="Clear reservation comment"
+                title="Clear directory comment"
                 aria-busy={save.isPending}
                 disabled={save.isPending}
                 onClick={() => save.mutate(null)}

@@ -1688,6 +1688,138 @@ dialog .dialog-radios input {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Reservation comments: a Quill editor, and the same view read-only. */
+dialog .comment-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 12px;
+}
+.comment-editor-host .ql-toolbar.ql-snow {
+  border: 1px solid #c4d9f1;
+  border-radius: 6px 6px 0 0;
+  background: #f5f9fd;
+  font-family: inherit;
+}
+.comment-editor-host .ql-toolbar.ql-snow + .ql-container.ql-snow {
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+}
+.comment-editor-host .ql-container.ql-snow {
+  height: auto;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.comment-editor-host .ql-editor {
+  min-height: calc(5 * 1.55em + 20px);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  line-height: 1.55;
+}
+.comment-editor-host:focus-within {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* A one-line comment that opens the whole comment. It keeps the look of the
+   text it replaces. */
+.app-shell button.comment-peek,
+button.comment-peek {
+  display: block;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+/* In a flex or grid row it may shrink; the hover card sizes its own. Each
+   keeps the type of the text it replaced, which the reset above overrides. */
+.app-shell button.comment-peek.terminal-comment-text,
+.app-shell button.comment-peek.terminal-history-comment {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 0.8rem;
+  font-style: italic;
+}
+.app-shell button.comment-peek.terminal-history-comment {
+  color: var(--muted, #5b6b7f);
+}
+.app-shell button.comment-peek.sidebar-session-card-comment {
+  color: #4b5563;
+  font-size: 13px;
+}
+.app-shell button.comment-peek:hover,
+button.comment-peek:hover {
+  background: transparent;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+button.comment-peek:focus-visible {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 2px;
+}
+.comment-viewer {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px 16px 16px;
+  border: 1px solid #c4d9f1;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 14px 38px #1f3a5a33;
+  color: #203751;
+  font-size: 14px;
+  font-style: normal;
+}
+.comment-viewer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: #5b6f86;
+  font-size: 12px;
+}
+.app-shell button.comment-viewer-close,
+button.comment-viewer-close {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: #5b6f86;
+  font-size: 18px;
+  line-height: 1;
+}
+button.comment-viewer-close:hover {
+  color: #203751;
+}
+/* The app's own paragraph and list margins would double Quill's spacing. */
+.comment-editor-host .ql-editor > *,
+.comment-view .ql-editor > * {
+  margin: 0;
+}
+.comment-view .ql-container.ql-snow {
+  height: auto;
+  border: 0;
+  font: inherit;
+}
+.comment-view .ql-editor {
+  padding: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
 .reservation-work-item-choices {
   display: grid;
   gap: 12px;
@@ -4015,17 +4147,6 @@ input[id^="rename-terminal-name-"]::selection {
   display: grid;
   gap: 0.4rem;
 }
-.terminal-comment textarea {
-  width: 100%;
-  min-height: 8rem;
-  max-height: 40vh;
-  resize: vertical;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border, #dce3e8);
-  border-radius: 0.5rem;
-  background: var(--surface, white);
-  color: inherit;
-}
 .terminal-history-group {
   display: grid;
   /* Grid tracks and items would otherwise grow to the comment's full width. */
@@ -6276,6 +6397,16 @@ dialog.agent-inbox-dialog {
 .agent-inbox-health.agent-inbox-health-degraded {
   color: #8a5a00;
 }
+/* Browser-notification opt-in, under the health line. */
+.agent-inbox-notify {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: #5b6f86;
+  font-size: 13px;
+}
 .agent-inbox-health-degraded .agent-inbox-health-dot {
   background: #f2b233;
   box-shadow: 0 0 0 3px #f2b23333;
@@ -6336,12 +6467,6 @@ dialog.agent-inbox-dialog {
   border-radius: 50%;
   background: #245fa5;
   vertical-align: middle;
-}
-.agent-inbox-item-closed {
-  background: #f8fafc;
-}
-.agent-inbox-item-closed .agent-inbox-item-title {
-  color: #5b6f86;
 }
 .agent-inbox-item-main {
   min-width: 0;
@@ -6421,9 +6546,27 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   color: #5b6f86;
   font-size: 12px;
 }
+/* The session's directory, ticket, branch and PR, in inbox rows and notices.
+   Both sit inside the dark top bar, so they reset its light text. */
+.topbar .agent-inbox-toast,
+.topbar .agent-inbox-dialog {
+  color: #203751;
+}
+.topbar .agent-inbox-toast .muted,
+.topbar .agent-inbox-dialog .muted {
+  color: #5b6f86;
+}
+.agent-inbox-links {
+  margin-top: 4px;
+  min-width: 0;
+}
+.agent-inbox-links .workspace-context-links {
+  font-size: 12px;
+}
+/* Upper right, under the top bar's inbox button. */
 .agent-inbox-toasts {
   position: fixed;
-  inset: auto 20px 20px auto;
+  inset: 72px 20px auto auto;
   margin: 0;
   padding: 0;
   border: 0;
@@ -6431,7 +6574,7 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   overflow: visible;
   display: grid;
   gap: 10px;
-  width: min(380px, calc(100vw - 40px));
+  width: min(440px, calc(100vw - 40px));
 }
 .agent-inbox-toast {
   display: flex;
@@ -6463,6 +6606,18 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   color: #5b6f86;
   font-size: 12px;
 }
+.app-shell button.agent-inbox-toast-notify,
+button.agent-inbox-toast-notify {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #2f5f9e;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 .agent-inbox-toast button,
 .agent-inbox-actions button {
   white-space: nowrap;
@@ -6483,6 +6638,25 @@ button.agent-inbox-toast-close {
 }
 button.agent-inbox-toast-close:hover {
   color: #203751;
+}
+.app-shell button.agent-inbox-toast-inbox,
+button.agent-inbox-toast-inbox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: 1px solid #c4d9f1;
+  border-radius: 6px;
+  background: #fff;
+  color: #2f5f9e;
+  line-height: 0;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
+}
+button.agent-inbox-toast-inbox:hover {
+  border-color: #8fb2dc;
+  background: #f0f6fd;
 }
 @keyframes agent-inbox-pop {
   from {
@@ -6505,7 +6679,7 @@ button.agent-inbox-toast-close:hover {
 @keyframes agent-inbox-toast-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(-12px) scale(0.98);
   }
   to {
     opacity: 1;

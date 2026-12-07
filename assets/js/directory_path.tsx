@@ -37,6 +37,38 @@ export const DIRECTORIES_ROW_HINT =
 export const WORKSPACE_ROW_HINT =
   "Go to this directory's row in the Workspace table";
 
+// Asks the dashboard to show a directory's row in the Directories table, from
+// anywhere on the page: menus, hover cards, the agent inbox and other tables.
+export const SHOW_DIRECTORY_ROW = "minions:show-directory-row";
+
+export function openDirectoryRow(
+  event: React.MouseEvent<HTMLAnchorElement>,
+  directoryId: string,
+) {
+  // Modified clicks keep the browser's default, such as a new tab.
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  window.dispatchEvent(
+    new CustomEvent<string>(SHOW_DIRECTORY_ROW, { detail: directoryId }),
+  );
+}
+
+// A DirectoryPath link to the directory's Directories row.
+export const directoryRowLink = (directoryId: string, name: string) => ({
+  href: `#directories-directory-${directoryId}`,
+  label: `View ${name} in Directories`,
+  hint: DIRECTORIES_ROW_HINT,
+  onClick: (event: React.MouseEvent<HTMLAnchorElement>) =>
+    openDirectoryRow(event, directoryId),
+});
+
 // Folder icon and short directory name with the full path on hover and a
 // copy-path button, followed by any extra controls. When the name is a link,
 // the icon is part of it.

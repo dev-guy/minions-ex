@@ -37,6 +37,10 @@ defmodule Minions.Workflow.WorkingDirectory do
     # The PR the user chose for this branch when several match it.
     attribute :pr_choice, :integer, public?: true
     attribute :title, :string, public?: true, constraints: [min_length: 1, max_length: 120]
+    # The operator's note on the directory, shown with its sessions. Quill Delta
+    # JSON, or plain text from before comments were rich text. The editor limits
+    # the text to 5,000 characters; formatting adds the rest.
+    attribute :comment, :string, public?: true, constraints: [max_length: 50_000]
     attribute :path, :string, public?: true, allow_nil?: false
     attribute :kind, :string, public?: true, allow_nil?: false
     attribute :branch, :string, public?: true, allow_nil?: true

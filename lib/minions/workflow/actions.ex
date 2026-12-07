@@ -340,17 +340,9 @@ defmodule Minions.Workflow.Actions do
   defp execute(:set_review_check_agent, _args),
     do: fail("invalid_agent", "Choose Codex or Claude.")
 
-  defp execute(:update_reservation_comment, args) do
-    reservation = get(Reservation, args.reservation_id)
-
-    if reservation.released_at,
-      do:
-        fail(
-          "reservation_released",
-          "This directory was unreserved. Refresh to see the current work."
-        )
-
-    update(reservation, %{comment: args[:comment]})
+  defp execute(:update_directory_comment, args) do
+    directory = get(WorkingDirectory, args.directory_id)
+    update(directory, %{comment: args[:comment]})
     %{}
   end
 

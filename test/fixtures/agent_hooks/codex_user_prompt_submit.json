@@ -1,0 +1,1 @@
+{"session_id":"019a5f2e-codex-session","transcript_path":"/tmp/fixture/rollout.jsonl","cwd":"/tmp/fixture/checkout","hook_event_name":"UserPromptSubmit","model":"gpt-fixture","turn_id":"turn-8","permission_mode":"on-request","prompt":"use FIXTURE_SECRET to deploy"}

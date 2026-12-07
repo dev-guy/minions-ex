@@ -32,7 +32,6 @@ defmodule Minions.Workflow.Reservation do
 
   attributes do
     uuid_primary_key :id
-    attribute :comment, :string, public?: true, constraints: [max_length: 5000]
     attribute :released_at, :utc_datetime_usec, public?: true, allow_nil?: true
     attribute :actor, :string, public?: true, allow_nil?: false, default: "local_user"
     create_timestamp :inserted_at, public?: true

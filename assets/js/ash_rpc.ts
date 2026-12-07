@@ -413,73 +413,6 @@ export async function validateListAgentNotificationsNeedingAttention(
 }
 
 
-export type ListRecentAgentNotificationsFields = UnifiedFieldSelection<AgentNotificationResourceSchema>[];
-export type InferListRecentAgentNotificationsResult<
-  Fields extends ListRecentAgentNotificationsFields,
-> = Array<InferResult<AgentNotificationResourceSchema, Fields>>;
-
-export type ListRecentAgentNotificationsResult<Fields extends ListRecentAgentNotificationsFields> = | { success: true; data: InferListRecentAgentNotificationsResult<Fields>; }
-| { success: false; errors: AshRpcError[]; }
-
-;
-
-/**
- * Read Notification records
- *
- * @ashActionType :read
- */
-export async function listRecentAgentNotifications<Fields extends ListRecentAgentNotificationsFields>(
-  config: {
-  tenant?: string;
-  fields: Fields;
-  filter?: AgentNotificationFilterInput;
-  sort?: SortString<AgentNotificationSortField> | SortString<AgentNotificationSortField>[];
-  headers?: Record<string, string>;
-  fetchOptions?: RequestInit;
-  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-}
-): Promise<ListRecentAgentNotificationsResult<Fields>> {
-  const payload = {
-    action: "list_recent_agent_notifications",
-    ...(config.tenant !== undefined && { tenant: config.tenant }),
-    ...(config.fields !== undefined && { fields: config.fields }),
-    ...(config.filter && { filter: config.filter }),
-    ...(config.sort && { sort: Array.isArray(config.sort) ? config.sort.join(",") : config.sort })
-  };
-
-  return executeActionRpcRequest<ListRecentAgentNotificationsResult<Fields>>(
-    payload,
-    config
-  );
-}
-
-
-/**
- * Validate: Read Notification records
- *
- * @ashActionType :read
- * @validation true
- */
-export async function validateListRecentAgentNotifications(
-  config: {
-  tenant?: string;
-  headers?: Record<string, string>;
-  fetchOptions?: RequestInit;
-  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-}
-): Promise<ValidationResult> {
-  const payload = {
-    action: "list_recent_agent_notifications",
-    ...(config.tenant !== undefined && { tenant: config.tenant })
-  };
-
-  return executeValidationRpcRequest<ValidationResult>(
-    payload,
-    config
-  );
-}
-
-
 export type CreateSkillDefinitionInput = {
   key: string;
   label: string;
@@ -4677,6 +4610,73 @@ export async function validateTransition(
 }
 
 
+export type UpdateDirectoryCommentInput = {
+  directoryId: UUID;
+  comment?: string | null;
+};
+
+export type InferUpdateDirectoryCommentResult = Record<string, any>;
+
+export type UpdateDirectoryCommentResult = | { success: true; data: InferUpdateDirectoryCommentResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Commands
+ *
+ * @ashActionType :action
+ */
+export async function updateDirectoryComment(
+  config: {
+  tenant?: string;
+  input: UpdateDirectoryCommentInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<UpdateDirectoryCommentResult> {
+  const payload = {
+    action: "update_directory_comment",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<UpdateDirectoryCommentResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Commands
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateUpdateDirectoryComment(
+  config: {
+  tenant?: string;
+  input: UpdateDirectoryCommentInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "update_directory_comment",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type UpdatePrAssessmentPromptInput = {
   prompt: string;
 };
@@ -4868,73 +4868,6 @@ export async function validateUpdateRefreshSettings(
 ): Promise<ValidationResult> {
   const payload = {
     action: "update_refresh_settings",
-    ...(config.tenant !== undefined && { tenant: config.tenant }),
-    input: config.input
-  };
-
-  return executeValidationRpcRequest<ValidationResult>(
-    payload,
-    config
-  );
-}
-
-
-export type UpdateReservationCommentInput = {
-  reservationId: UUID;
-  comment?: string | null;
-};
-
-export type InferUpdateReservationCommentResult = Record<string, any>;
-
-export type UpdateReservationCommentResult = | { success: true; data: InferUpdateReservationCommentResult; }
-| { success: false; errors: AshRpcError[]; }
-
-;
-
-/**
- * Execute generic action on Commands
- *
- * @ashActionType :action
- */
-export async function updateReservationComment(
-  config: {
-  tenant?: string;
-  input: UpdateReservationCommentInput;
-  headers?: Record<string, string>;
-  fetchOptions?: RequestInit;
-  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-}
-): Promise<UpdateReservationCommentResult> {
-  const payload = {
-    action: "update_reservation_comment",
-    ...(config.tenant !== undefined && { tenant: config.tenant }),
-    input: config.input
-  };
-
-  return executeActionRpcRequest<UpdateReservationCommentResult>(
-    payload,
-    config
-  );
-}
-
-
-/**
- * Validate: Execute generic action on Commands
- *
- * @ashActionType :action
- * @validation true
- */
-export async function validateUpdateReservationComment(
-  config: {
-  tenant?: string;
-  input: UpdateReservationCommentInput;
-  headers?: Record<string, string>;
-  fetchOptions?: RequestInit;
-  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-}
-): Promise<ValidationResult> {
-  const payload = {
-    action: "update_reservation_comment",
     ...(config.tenant !== undefined && { tenant: config.tenant }),
     input: config.input
   };

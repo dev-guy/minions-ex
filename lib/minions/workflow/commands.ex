@@ -332,12 +332,12 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :update_reservation_comment, :map do
-      argument :reservation_id, :uuid, allow_nil?: false
-      argument :comment, :string, constraints: [max_length: 5000]
+    action :update_directory_comment, :map do
+      argument :directory_id, :uuid, allow_nil?: false
+      argument :comment, :string, constraints: [max_length: 50_000]
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:update_reservation_comment, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:update_directory_comment, input.arguments, context.actor)
       end
     end
 
