@@ -51,6 +51,62 @@ defmodule Minions.DocumentRevisionTest do
 
   defp doc(text), do: %{"ops" => [%{"insert" => text <> "\n"}]}
 
+  defp seed_at(document, user, time) do
+    at = DateTime.from_naive!(time, "Etc/UTC")
+
+    Ash.Seed.seed!(DocumentRevision, %{
+      document_id: document.id,
+      author_id: user.id,
+      title: "Plan",
+      content: doc(to_string(time)),
+      inserted_at: at,
+      updated_at: at
+    })
+  end
+
+  defp thinned(document, per_hour, offset \\ 0) do
+    DocumentRevision
+    |> Ash.Query.for_read(:history, %{
+      document_id: document.id,
+      per_hour: per_hour,
+      utc_offset_minutes: offset
+    })
+    |> Ash.read!()
+    |> Enum.map(& &1.id)
+  end
+
+  test "history thinned per hour keeps the last version of each slot and the first",
+       %{user: user} do
+    {document, first} = start("Plan", user)
+    a = seed_at(document, user, ~N[2026-12-08 04:05:00])
+    b = seed_at(document, user, ~N[2026-12-08 04:25:00])
+    c = seed_at(document, user, ~N[2026-12-08 04:35:00])
+    d = seed_at(document, user, ~N[2026-12-08 04:55:00])
+    e = seed_at(document, user, ~N[2026-12-08 05:10:00])
+
+    all = Enum.map(Ash.read!(history(document)), & &1.id)
+    assert length(all) == 6
+
+    # 04:00–04:30 keeps b, 04:30–05:00 keeps d, 05:00–05:30 keeps e.
+    assert Enum.sort(thinned(document, 2)) == Enum.sort([first.id, b.id, d.id, e.id])
+    assert Enum.sort(thinned(document, 1)) == Enum.sort([first.id, d.id, e.id])
+
+    # At UTC+5:30 (offset -330) local hours start at :30 UTC, so 04:30–05:30 is one hour.
+    assert Enum.sort(thinned(document, 1, -330)) == Enum.sort([first.id, b.id, e.id])
+
+    in_range = fn from, to ->
+      DocumentRevision
+      |> Ash.Query.for_read(:history, %{document_id: document.id, from: from, to: to})
+      |> Ash.read!()
+      |> Enum.map(& &1.id)
+    end
+
+    # From is inclusive, to is exclusive; either may be left out.
+    assert in_range.(~U[2026-12-08 04:25:00Z], ~U[2026-12-08 04:55:00Z]) == [c.id, b.id]
+    assert in_range.(nil, ~U[2026-12-08 04:25:00Z]) == [a.id]
+    assert in_range.(~U[2026-12-08 05:00:00Z], ~U[2026-12-08 06:00:00Z]) == [e.id]
+  end
+
   test "the Documents RPC returns a new document and its initial revision", %{user: user} do
     conn = Phoenix.ConnTest.build_conn() |> Ash.PlugHelpers.set_actor(user)
 

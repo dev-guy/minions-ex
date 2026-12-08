@@ -3508,6 +3508,69 @@ html:has(.agent-overlay) {
   cursor: not-allowed;
   opacity: 0.55;
 }
+.document-save-tip {
+  position: relative;
+  display: inline-flex;
+}
+.document-save-tip::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 120ms ease 300ms,
+    transform 120ms ease 300ms;
+}
+.document-save-tip:hover::after,
+.document-save-tip:focus-within::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+.document-history-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #c4d9f1;
+}
+.document-history-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #4a607a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.document-history-filters .document-history-thin {
+  grid-column: 1 / -1;
+}
+.document-history-filters select,
+.document-history-filters input {
+  width: 100%;
+  min-width: 0;
+  font-size: 13px;
+}
+.document-history-filter-summary {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #6b7f96;
+  font-size: 12px;
+  line-height: 1.5;
+}
 .document-history-pages {
   display: flex;
   align-items: center;

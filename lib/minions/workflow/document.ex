@@ -16,8 +16,43 @@ defmodule Minions.Workflow.Document do
     type_name "Document"
   end
 
+  @topic "documents"
+
+  @doc "The PubSub topic every document save, start and delete is announced on."
+  def topic, do: @topic
+
+  @doc "Announces `event` to open document views, as `{:documents, event, payload}`."
+  def broadcast(event, payload),
+    do: Phoenix.PubSub.broadcast(Minions.PubSub, @topic, {:documents, event, payload})
+
+  # Announced only once committed, so a view that fetches on the news sees it.
+  def broadcast_after_commit(changeset, event, payload) do
+    Ash.Changeset.after_transaction(changeset, fn _changeset, result ->
+      with {:ok, record} <- result, do: broadcast(event, payload.(record))
+      result
+    end)
+  end
+
   actions do
-    defaults [:read, :destroy]
+    defaults [:read]
+
+    destroy :destroy do
+      primary? true
+      require_atomic? false
+
+      change fn changeset, _context ->
+        broadcast_after_commit(changeset, "deleted", &%{documentId: &1.id})
+      end
+    end
+
+    # Signs the browser in to the document socket (`MinionsWeb.DocumentSocket`).
+    action :live_token, :string do
+      run fn _input, %{actor: actor} ->
+        if actor,
+          do: {:ok, Phoenix.Token.sign(MinionsWeb.Endpoint, "document-socket", actor.id)},
+          else: {:error, "Sign in to continue"}
+      end
+    end
 
     read :list do
       prepare build(sort: [inserted_at: :desc, id: :desc])
@@ -28,6 +63,10 @@ defmodule Minions.Workflow.Document do
       argument :title, :string, allow_nil?: false
       # A copy starts with the content of the document it copies.
       argument :content, :map, default: %{"ops" => []}
+
+      change fn changeset, _context ->
+        broadcast_after_commit(changeset, "created", &%{documentId: &1.id})
+      end
 
       change fn changeset, %{actor: actor} ->
         Ash.Changeset.after_action(changeset, fn changeset, document ->

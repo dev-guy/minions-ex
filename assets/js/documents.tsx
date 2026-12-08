@@ -7,11 +7,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import Quill, { Delta } from "quill";
-import { format } from "date-fns";
+import { addDays, format, parse } from "date-fns";
 import { headers, rpc, unwrap } from "./api";
 import { ticketUrlPrefix } from "./linear_workspace";
 import { ticketUrl } from "./ticket_link";
 import { JumpToFilters } from "./jump_to_filters";
+import { useDocumentEvents } from "./document_events";
 
 type Kind = "edit" | "created";
 type DocumentType = "note" | "plan";
@@ -21,7 +22,11 @@ type DocumentSummary = {
   type: DocumentType;
   insertedAt: string;
 };
-type FlushDraft = () => Promise<boolean>;
+// The open editor's unsaved edits: `flush` saves them and says whether
+// everything is saved; `discard` drops them so nothing more is sent.
+type FlushDraft = { flush: () => Promise<boolean>; discard: () => void };
+// Lets the workspace hand the mounted editor a newer save from elsewhere.
+type EditorHandle = { rebase: (next: Revision) => void };
 type NewDocument = {
   type: DocumentType;
   title?: string;
@@ -52,6 +57,7 @@ type Target = {
   id: string;
   lockVersion: number;
   insertedAt: string;
+  updatedAt: string;
   authoredByMe: boolean;
 };
 
@@ -145,13 +151,32 @@ const SUMMARY_FIELDS = [
 ] as const;
 const REVISION_FIELDS = [...SUMMARY_FIELDS, "content"] as const;
 const HISTORY_PAGE_SIZE = 20;
+// "Show at most N edits per hour" choices; each divides the hour evenly.
+const PER_HOUR_CHOICES = [1, 2, 4, 6, 12] as const;
+const PER_HOUR_KEY = "documents.history.perHour";
+type HistoryFilter = { perHour: number | null; from: string; to: string };
+const slotLength = (perHour: number) =>
+  perHour === 1 ? "hour" : `${60 / perHour} minutes`;
+// A day picked in a date input, as the instant this browser's day starts.
+const dayStart = (day: string) =>
+  parse(day, "yyyy-MM-dd", new Date()).toISOString();
+function savedPerHour() {
+  try {
+    const value = Number(localStorage.getItem(PER_HOUR_KEY));
+    return (PER_HOUR_CHOICES as readonly number[]).includes(value)
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
 type HistoryPage = {
   results: RevisionSummary[];
   count: number;
   hasMore: boolean;
 };
-const AUTOSAVE_DELAY = 5_000;
-const AUTOSAVE_MAX_WAIT = 30_000;
+const AUTOSAVE_DELAY = 1_000;
+const AUTOSAVE_MAX_WAIT = 3_000;
 // Saves after a version is this old start a new version instead of updating it.
 const VERSION_INTERVAL = 30_000;
 const TICKET = /\b[A-Z]{2,}-\d+\b/g;
@@ -170,11 +195,13 @@ const toTarget = ({
   id,
   lockVersion,
   insertedAt,
+  updatedAt,
   authoredByMe,
 }: Revision): Target => ({
   id,
   lockVersion,
   insertedAt,
+  updatedAt,
   authoredByMe: !!authoredByMe,
 });
 
@@ -391,13 +418,42 @@ export function DocumentsView() {
   useEffect(() => {
     if (activeId) setSelectedId((id) => id ?? activeId);
   }, [activeId]);
+  // The document this tab is deleting, whose news is expected.
+  const deletingId = useRef<string | null>(null);
+  const refreshList = () =>
+    void cache.invalidateQueries({ queryKey: documentsKey });
+  useDocumentEvents({
+    saved: refreshList,
+    created: refreshList,
+    joined: refreshList,
+    deleted: ({ documentId: id }) => {
+      if (id === active?.id && deletingId.current !== id)
+        setError(
+          `The ${TYPE_LABELS[active.type].toLowerCase()} you had open was deleted.`,
+        );
+      cache.setQueryData<DocumentSummary[]>(documentsKey, (documents) =>
+        documents?.filter((row) => row.id !== id),
+      );
+      setSelectedId((selected) => (selected === id ? null : selected));
+      refreshList();
+    },
+  });
 
-  async function openDocument(choice: { id: string } | NewDocument) {
+  // Where to go once the user decides about edits that couldn't be saved.
+  const [unsavedChoice, setUnsavedChoice] = useState<
+    { id: string } | NewDocument | null
+  >(null);
+
+  async function openDocument(
+    choice: { id: string } | NewDocument,
+    discard = false,
+  ) {
     setChanging(true);
     setError("");
     try {
-      if (flushEditor.current && !(await flushEditor.current())) {
-        setError("Save or reload your edits before opening another document.");
+      if (discard) flushEditor.current?.discard();
+      else if (flushEditor.current && !(await flushEditor.current.flush())) {
+        setUnsavedChoice(choice);
         return;
       }
 
@@ -435,6 +491,7 @@ export function DocumentsView() {
 
   async function deleteDocument(id: string) {
     setError("");
+    deletingId.current = id;
     try {
       await unwrap(rpc.deleteDocument({ headers: headers(), identity: id }));
       flushEditor.current = null;
@@ -558,6 +615,18 @@ export function DocumentsView() {
           </div>
         </div>
         {error && <p role="alert">{error}</p>}
+        {unsavedChoice && active && (
+          <UnsavedEditsDialog
+            title={active.title}
+            type={active.type}
+            onDiscard={() => {
+              const choice = unsavedChoice;
+              setUnsavedChoice(null);
+              void openDocument(choice, true);
+            }}
+            onClose={() => setUnsavedChoice(null)}
+          />
+        )}
         {documents.isError && (
           <p role="alert">
             Could not load documents.{" "}
@@ -612,6 +681,27 @@ function DocumentWorkspace({
   const [error, setError] = useState("");
 
   const [offset, setOffset] = useState(0);
+  const [filter, setFilter] = useState<HistoryFilter>(() => ({
+    perHour: savedPerHour(),
+    from: "",
+    to: "",
+  }));
+  const filtered = !!(filter.perHour || filter.from || filter.to);
+  const changeFilter = (change: Partial<HistoryFilter>) => {
+    const next = { ...filter, ...change };
+    // A range picked backwards still means the days between them.
+    if (next.from && next.to && next.from > next.to)
+      [next.from, next.to] = [next.to, next.from];
+    setFilter(next);
+    setOffset(0);
+    if ("perHour" in change)
+      try {
+        if (next.perHour) localStorage.setItem(PER_HOUR_KEY, `${next.perHour}`);
+        else localStorage.removeItem(PER_HOUR_KEY);
+      } catch {
+        // The choice just isn't remembered.
+      }
+  };
   const pageKey = ["document-revisions", documentId, "page"] as const;
   const latestKey = ["document-revisions", documentId, "latest"] as const;
   const revisionKey = (id: string | null | undefined) => [
@@ -619,19 +709,35 @@ function DocumentWorkspace({
     documentId,
     id,
   ];
-  const listHistory = (limit: number, offset: number) =>
+  const listHistory = (
+    limit: number,
+    offset: number,
+    { perHour, from, to }: HistoryFilter = { perHour: null, from: "", to: "" },
+  ) =>
     unwrap(
       rpc.listDocumentRevisions({
         headers: headers(),
         fields: [...SUMMARY_FIELDS],
-        input: { documentId },
+        input: {
+          documentId,
+          perHour,
+          utcOffsetMinutes: new Date().getTimezoneOffset(),
+          from: from ? dayStart(from) : null,
+          // Through the end of the picked day.
+          to: to ? addDays(new Date(dayStart(to)), 1).toISOString() : null,
+        },
         page: { limit, offset, count: true },
       }),
     ) as Promise<HistoryPage>;
   const history = useQuery({
-    queryKey: [...pageKey, offset],
-    queryFn: () => listHistory(HISTORY_PAGE_SIZE, offset),
+    queryKey: [...pageKey, offset, filter],
+    queryFn: () => listHistory(HISTORY_PAGE_SIZE, offset, filter),
     placeholderData: keepPreviousData,
+  });
+  // Every version, however the list is filtered.
+  const total = useQuery({
+    queryKey: [...pageKey, "total"],
+    queryFn: async () => (await listHistory(1, 0)).count,
   });
   // The current revision, whichever history page is showing.
   const latestSummary = useQuery({
@@ -659,6 +765,39 @@ function DocumentWorkspace({
     placeholderData: keepPreviousData,
   });
   const past = useQuery(fetchRevision(pastId));
+  const editor = useRef<EditorHandle | null>(null);
+
+  // Fetches the current revision and history again, after news of a save.
+  const refreshLatest = async () => {
+    try {
+      const { data: summary } = await latestSummary.refetch({
+        throwOnError: true,
+      });
+      if (summary)
+        await cache.fetchQuery({ ...fetchRevision(summary.id), staleTime: 0 });
+    } catch {
+      // The next save or rejoin tries again; the editor keeps working.
+    }
+    void cache.invalidateQueries({ queryKey: pageKey });
+  };
+  useDocumentEvents({
+    saved: (event) => {
+      if (event.documentId !== documentId) return;
+      const latest = cache.getQueryData<RevisionSummary | null>(latestKey);
+      // This tab's own saves are already in place.
+      if (
+        latest?.id === event.revisionId &&
+        latest.lockVersion >= event.lockVersion
+      )
+        return;
+      void refreshLatest();
+    },
+    joined: () => void refreshLatest(),
+  });
+  // A newer save from another tab or person goes into the open editor.
+  useEffect(() => {
+    if (latest.data) editor.current?.rebase(latest.data);
+  }, [latest.data]);
 
   const remember = (saved: Revision, created: boolean) => {
     cache.setQueryData(revisionKey(saved.id), saved);
@@ -712,7 +851,7 @@ function DocumentWorkspace({
     setRestoring(true);
     setError("");
     try {
-      if (flushEditor.current && !(await flushEditor.current())) {
+      if (flushEditor.current && !(await flushEditor.current.flush())) {
         setError("Save or reload your edits before restoring a version.");
         return;
       }
@@ -822,8 +961,10 @@ function DocumentWorkspace({
             onReload={reload}
             onCopy={onCopy}
             onDelete={onDelete}
-            hasHistory={history.data.count > 1}
+            hasHistory={(total.data ?? history.data.count) > 1}
             registerFlush={(flush) => (flushEditor.current = flush)}
+            registerEditor={(handle) => (editor.current = handle)}
+            onStale={() => void refreshLatest()}
           />
         </div>
       </section>
@@ -832,8 +973,85 @@ function DocumentWorkspace({
         aria-labelledby="document-history-heading"
       >
         <h2 id="document-history-heading">History</h2>
+        <div id="document-history-filters" className="document-history-filters">
+          <label className="document-history-thin">
+            Show
+            <select
+              id="document-history-per-hour"
+              value={filter.perHour ?? ""}
+              onChange={(event) =>
+                changeFilter({
+                  perHour: event.target.value
+                    ? Number(event.target.value)
+                    : null,
+                })
+              }
+            >
+              <option value="">Every version</option>
+              {PER_HOUR_CHOICES.map((count) => (
+                <option key={count} value={count}>
+                  At most {count} per hour
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            From
+            <input
+              id="document-history-from"
+              type="date"
+              value={filter.from}
+              max={filter.to || undefined}
+              onChange={(event) => changeFilter({ from: event.target.value })}
+            />
+          </label>
+          <label>
+            To
+            <input
+              id="document-history-to"
+              type="date"
+              value={filter.to}
+              min={filter.from || undefined}
+              onChange={(event) => changeFilter({ to: event.target.value })}
+            />
+          </label>
+          {filtered && (
+            <p
+              id="document-history-filter-summary"
+              className="document-history-filter-summary"
+              aria-live="polite"
+            >
+              {filter.perHour && (
+                <>
+                  The last version of each {slotLength(filter.perHour)}, plus
+                  the first.{" "}
+                </>
+              )}
+              {total.data !== undefined && (
+                <>
+                  {history.data.count} of {total.data}{" "}
+                  {total.data === 1 ? "version" : "versions"}.{" "}
+                </>
+              )}
+              <button
+                id="document-history-clear-filters"
+                type="button"
+                className="quiet small"
+                onClick={() =>
+                  changeFilter({ perHour: null, from: "", to: "" })
+                }
+              >
+                Show all
+              </button>
+            </p>
+          )}
+        </div>
         {history.data.count === 0 ? (
-          <p className="muted">Saved versions appear here.</p>
+          <p className="muted">
+            {filtered
+              ? "No versions match these filters."
+              : "Saved versions appear here."}
+          </p>
         ) : (
           <ol id="document-history-list">
             {history.data.results.map((row) => (
@@ -936,6 +1154,8 @@ function DocumentEditor({
   onDelete,
   hasHistory,
   registerFlush,
+  registerEditor,
+  onStale,
 }: {
   documentId: string;
   type: DocumentType;
@@ -947,6 +1167,9 @@ function DocumentEditor({
   // Whether earlier versions exist, which keep the old title after a rename.
   hasHistory: boolean;
   registerFlush: (flush: FlushDraft | null) => void;
+  registerEditor: (editor: EditorHandle | null) => void;
+  // A save was refused because someone saved first; fetch theirs to rebase on.
+  onStale: () => void;
 }) {
   // Saves move the parent to the new revision; this editor keeps its origin.
   const [initial] = useState(() => ({
@@ -986,12 +1209,17 @@ function DocumentEditor({
   const maxWaitTimer = useRef<number | undefined>(undefined);
   const conflicted = useRef(false);
   const failed = useRef(false);
+  // The user chose to leave without these edits; nothing more is sent.
+  const discarded = useRef(false);
   // After Save version, the next save starts a new version; the button stays
   // off until there's something new to keep.
   const versionClosed = useRef(false);
   const [checkpointed, setCheckpointed] = useState(false);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
+  const onStaleRef = useRef(onStale);
+  onStaleRef.current = onStale;
+  const quill = useRef<Quill | null>(null);
 
   const clearTimers = () => {
     window.clearTimeout(debounceTimer.current);
@@ -1006,6 +1234,7 @@ function DocumentEditor({
       const sending = draftRef.current;
       if (
         deleted.current ||
+        discarded.current ||
         conflicted.current ||
         sameDraft(sending, savedRef.current)
       )
@@ -1051,9 +1280,45 @@ function DocumentEditor({
           /changed by someone else|another person's version/.test(text);
         setStatus(conflicted.current ? "conflict" : "error");
         setError(text);
+        if (conflicted.current) onStaleRef.current();
       }
     });
     return queue.current;
+  };
+
+  // Moves the editor onto `next`, a save made elsewhere, keeping any edits
+  // made here: both sides' changes since the last shared save are merged
+  // as Quill deltas, with this tab's own winning where they overlap.
+  const rebase = (next: Revision) => {
+    queue.current = queue.current.then(() => {
+      const editor = quill.current;
+      const current = target.current;
+      if (deleted.current || !editor) return;
+      if (
+        current.id === next.id
+          ? current.lockVersion >= next.lockVersion
+          : Date.parse(current.updatedAt) >= Date.parse(next.updatedAt)
+      )
+        return;
+      const base = new Delta(savedRef.current.content.ops ?? []);
+      const theirs = base.diff(new Delta(next.content.ops ?? []));
+      const ours = base.diff(editor.getContents());
+      // Quill keeps the selection in place across the change.
+      editor.updateContents(ours.transform(theirs, true), "silent");
+      const content = JSON.parse(JSON.stringify(editor.getContents()));
+      const mine = draftRef.current.title !== savedRef.current.title;
+      target.current = toTarget(next);
+      savedRef.current = {
+        title: next.title,
+        // Quill's own form when nothing here differs, so it isn't saved again.
+        content: ours.ops.length ? next.content : content,
+      };
+      conflicted.current = false;
+      failed.current = false;
+      setError("");
+      update({ title: mine ? draftRef.current.title : next.title, content });
+      if (sameDraft(draftRef.current, savedRef.current)) setStatus("saved");
+    });
   };
 
   const update = (next: Draft) => {
@@ -1071,15 +1336,38 @@ function DocumentEditor({
 
   // Send unsaved edits when leaving the page or this view.
   useEffect(() => {
-    registerFlush(async () => {
-      await persist();
-      return sameDraft(draftRef.current, savedRef.current);
+    registerFlush({
+      flush: async () => {
+        await persist();
+        return sameDraft(draftRef.current, savedRef.current);
+      },
+      discard: () => {
+        discarded.current = true;
+        clearTimers();
+      },
     });
+    registerEditor({ rebase });
     const leave = () => void persist(true);
+    // Closing or reloading with edits not yet saved asks first; the save
+    // starts now, so staying usually finds it done.
+    const warn = (event: BeforeUnloadEvent) => {
+      if (
+        deleted.current ||
+        discarded.current ||
+        sameDraft(draftRef.current, savedRef.current)
+      )
+        return;
+      void persist(true);
+      event.preventDefault();
+      event.returnValue = "";
+    };
     window.addEventListener("pagehide", leave);
+    window.addEventListener("beforeunload", warn);
     return () => {
       window.removeEventListener("pagehide", leave);
+      window.removeEventListener("beforeunload", warn);
       registerFlush(null);
+      registerEditor(null);
       leave();
     };
   }, []);
@@ -1116,6 +1404,13 @@ function DocumentEditor({
   };
 
   const copyTitle = `Copy of ${draftRef.current.title}`;
+  const saveTip = busy
+    ? "Saving this version…"
+    : status === "conflict"
+      ? `Reload the ${type} before saving a version`
+      : checkpointed
+        ? "Saved as a version; your next edits start a new one"
+        : `Keep this ${type} as it is now in History; your next edits start a new version`;
 
   const confirmDelete = async () => {
     setDeleting(true);
@@ -1215,6 +1510,7 @@ function DocumentEditor({
         label={TYPE_LABELS[type]}
         placeholder={`Write the ${type}…`}
         onChange={(content) => update({ ...draftRef.current, content })}
+        onEditor={(editor) => (quill.current = editor)}
         onReady={(content) => {
           // Quill normalizes what it loads, so that is the saved baseline.
           draftRef.current = { ...draftRef.current, content };
@@ -1250,15 +1546,18 @@ function DocumentEditor({
                 ? "All changes saved"
                 : "Changes save automatically"}
         </span>
-        <button
-          id="document-save"
-          type="submit"
-          aria-busy={busy}
-          disabled={busy || status === "conflict" || checkpointed}
-          title={`Keep this ${type} as it is now in History; your next edits start a new version`}
-        >
-          Save version
-        </button>
+        {/* The tip sits on a wrapper: disabled buttons get no hover. */}
+        <span className="document-save-tip" data-tooltip={saveTip}>
+          <button
+            id="document-save"
+            type="submit"
+            aria-busy={busy}
+            aria-description={saveTip}
+            disabled={busy || status === "conflict" || checkpointed}
+          >
+            Save version
+          </button>
+        </span>
       </div>
       {error && (
         <p role="alert">
@@ -1291,6 +1590,62 @@ function DocumentEditor({
         />
       )}
     </form>
+  );
+}
+
+// Asked when the edits couldn't be saved before opening another document.
+function UnsavedEditsDialog({
+  title,
+  type,
+  onDiscard,
+  onClose,
+}: {
+  title: string;
+  type: DocumentType;
+  onDiscard: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      id="document-unsaved-dialog"
+      aria-labelledby="document-unsaved-title"
+      aria-describedby="document-unsaved-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="document-unsaved-title">Discard unsaved edits?</h2>
+      <p id="document-unsaved-description">
+        Your latest edits to “{title}” couldn’t be saved. Stay to copy them or
+        try again; opening another document now loses them.
+      </p>
+      <div className="dialog-footer">
+        <button
+          id="document-unsaved-cancel"
+          type="button"
+          className="secondary"
+          onClick={onClose}
+        >
+          Stay on this {type}
+        </button>
+        <button
+          id="document-unsaved-discard"
+          type="button"
+          className="danger"
+          onClick={onDiscard}
+        >
+          Discard and open
+        </button>
+      </div>
+    </dialog>
   );
 }
 
@@ -1361,6 +1716,7 @@ function RichText({
   placeholder,
   onChange,
   onReady,
+  onEditor,
   uploadImage,
   deleteImage,
   onImageError,
@@ -1373,6 +1729,7 @@ function RichText({
   placeholder?: string;
   onChange?: (content: Record<string, any>) => void;
   onReady?: (content: Record<string, any>) => void;
+  onEditor?: (editor: Quill | null) => void;
   uploadImage?: (file: File) => Promise<string>;
   deleteImage?: (url: string) => Promise<void>;
   onImageError?: (message: string) => void;
@@ -1483,6 +1840,7 @@ function RichText({
       placeholder: editable ? placeholder : undefined,
     });
     editor.current = quill;
+    onEditor?.(quill);
     quill.root.id = id;
     quill.root.setAttribute("role", "textbox");
     quill.root.setAttribute("aria-multiline", "true");
@@ -1629,6 +1987,7 @@ function RichText({
       quill.off("text-change", changed);
       quill.off("selection-change", relink);
       editor.current = null;
+      onEditor?.(null);
       // Snow puts the toolbar beside the container, so clear both.
       element.replaceChildren();
     };

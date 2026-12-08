@@ -5767,6 +5767,64 @@ export async function validateListDocuments(
 }
 
 
+export type InferDocumentLiveTokenResult = string;
+
+export type DocumentLiveTokenResult = | { success: true; data: InferDocumentLiveTokenResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Document
+ *
+ * @ashActionType :action
+ */
+export async function documentLiveToken(
+  config: {
+  tenant?: string;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<DocumentLiveTokenResult> {
+  const payload = {
+    action: "document_live_token",
+    ...(config.tenant !== undefined && { tenant: config.tenant })
+  };
+
+  return executeActionRpcRequest<DocumentLiveTokenResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Document
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateDocumentLiveToken(
+  config: {
+  tenant?: string;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "document_live_token",
+    ...(config.tenant !== undefined && { tenant: config.tenant })
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type StartDocumentInput = {
   type: "note" | "plan";
   title: string;
@@ -5997,6 +6055,10 @@ export async function validateCreateDocumentRevision(
 
 export type ListDocumentRevisionsInput = {
   documentId: UUID;
+  perHour?: number | null;
+  utcOffsetMinutes?: number | null;
+  from?: UtcDateTimeUsec | null;
+  to?: UtcDateTimeUsec | null;
 };
 
 export type ListDocumentRevisionsFields = UnifiedFieldSelection<DocumentRevisionResourceSchema>[];
