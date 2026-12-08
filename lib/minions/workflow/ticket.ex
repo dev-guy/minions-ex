@@ -197,6 +197,9 @@ defmodule Minions.Workflow.Ticket do
     attribute :archived, :boolean, public?: true, allow_nil?: false, default: false
     attribute :cycle, :string, public?: true, allow_nil?: true
     attribute :assignee, :string, public?: true, allow_nil?: true
+    # Set when the ticket is a Linear sub-issue.
+    attribute :parent_identifier, :string, public?: true, allow_nil?: true
+    attribute :parent_title, :string, public?: true, allow_nil?: true
     attribute :linear_created_at, :utc_datetime_usec, public?: true, allow_nil?: true
     attribute :synced_at, :utc_datetime_usec, public?: true, allow_nil?: true
     create_timestamp :inserted_at, public?: true

@@ -15,14 +15,9 @@ defmodule Minions.Agents.Runtime do
       System.find_executable(name) ||
         fail("missing_tool", "Install #{name} and restart the application.")
 
-  def codex_executable, do: Application.get_env(:minions, :agent_codex_executable, "codex")
-  def claude_executable, do: Application.get_env(:minions, :agent_claude_executable, "claude")
-
-  def agent_executable("claude"), do: claude_executable()
-  def agent_executable("codex"), do: codex_executable()
-
-  def agent_name("claude"), do: "Claude"
-  def agent_name("codex"), do: "Codex"
+  @doc "The command a harness runs, from its row or a test override."
+  def agent_executable(key),
+    do: Minions.Agents.Harnesses.executable(Minions.Agents.Harnesses.get!(key))
 
   # history-limit is set per session because tmux applies a changed global limit to
   # every pane; a saved limit therefore reaches sessions started after it.
@@ -43,7 +38,8 @@ defmodule Minions.Agents.Runtime do
     window_options =
       for {option, value} <- [
             {"remain-on-exit", "on"},
-            {"remain-on-exit-format", agent_name(run.agent) <> " " <> @exit_status}
+            {"remain-on-exit-format",
+             Minions.Agents.Harnesses.label(run.agent) <> " " <> @exit_status}
           ],
           arg <- ["set-window-option", "-t", session.tmux_name, option, value, ";"],
           do: arg
@@ -105,53 +101,26 @@ defmodule Minions.Agents.Runtime do
     end
   end
 
-  # Claude takes its prompt as an argument, so it needs no typed invocation. Inline, an
-  # agent stays off the alternate screen so its output lands in tmux history for
-  # scrollback. In fullscreen mode it owns the screen and the mouse, so clicks reach
-  # its menus.
-  defp agent_argv(%{agent: "claude"} = run, _cwd, hook_args) do
-    if(fullscreen?(run),
-      do: [],
-      else: [executable!("env"), "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1"]
-    ) ++
-      [executable!(claude_executable()), "--model", run.model, "--effort", run.effort] ++
-      if(Map.get(run, :yolo, false), do: ["--dangerously-skip-permissions"], else: []) ++
-      hook_args ++
-      claude_prompt_args(run)
+  @doc "The command line that starts a run's agent, from its harness's adapter."
+  def agent_argv(run, cwd, hook_args) do
+    harness = Minions.Agents.Harnesses.get!(run.agent)
+    Minions.Agents.HarnessAdapter.module!(harness.adapter).argv(run, harness, cwd, hook_args)
   end
 
-  defp agent_argv(run, cwd, hook_args) do
-    codex = executable!(codex_executable())
-
-    [codex] ++
-      if(fullscreen?(run), do: [], else: ["--no-alt-screen"]) ++
-      Minions.Agents.LaunchOptions.permission_args(Map.get(run, :yolo, false)) ++
-      hook_args ++
-      [
-        "--model",
-        run.model,
-        "-c",
-        ~s(model_reasoning_effort="#{run.effort}"),
-        "--enable",
-        "multi_agent",
-        "-C",
-        cwd
-      ]
-  end
-
-  defp fullscreen?(run), do: Map.get(run, :fullscreen, false) == true
+  def fullscreen?(run), do: Map.get(run, :fullscreen, false) == true
 
   # tmux execs a multi-argument command directly, without a shell. Panes take TERM
-  # from default-terminal, which overrides `new-session -e`. CODEX_* variables and
-  # Claude Code's session markers are removed so a standalone agent discovers its
-  # own tools rather than reusing a dashboard assistant's private transport or identity.
+  # from default-terminal, which overrides `new-session -e`. Variables any harness's
+  # CLI leaves behind, such as CODEX_* and Claude Code's session markers, are removed
+  # so a standalone agent discovers its own tools rather than reusing a dashboard
+  # assistant's private transport or identity. One tmux server hosts every harness.
   # `env` reaches only this session, e.g. the GH_TOKEN of the gh identity it acts as.
   defp new_session(name, cwd, command, window_options, history_limit, env, on_failure) do
     tmux = executable!("tmux")
 
     args =
       ["-L", socket(), "-f", "/dev/null"] ++
-        unset_codex_environment(tmux) ++
+        unset_agent_environment(tmux) ++
         ["set-option", "-g", "default-terminal", "xterm-256color", ";"] ++
         ["new-session", "-d", "-s", name, "-x", "120", "-y", "35", "-c", cwd] ++
         Enum.flat_map(env, fn {key, value} -> ["-e", "#{key}=#{value}"] end) ++
@@ -166,10 +135,8 @@ defmodule Minions.Agents.Runtime do
     end
   end
 
-  @claude_session_variables ~w(CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SSE_PORT)
-
   # The server keeps the environment of whichever command started it.
-  defp unset_codex_environment(tmux) do
+  defp unset_agent_environment(tmux) do
     server =
       case Command.run(tmux, ["-L", socket(), "show-environment", "-g"]) do
         {output, 0} -> String.split(output, "\n")
@@ -178,7 +145,7 @@ defmodule Minions.Agents.Runtime do
 
     (server ++ Map.keys(System.get_env()))
     |> Enum.map(&(&1 |> String.split("=", parts: 2) |> hd() |> String.trim_leading("-")))
-    |> Enum.filter(&(String.starts_with?(&1, "CODEX_") or &1 in @claude_session_variables))
+    |> Enum.filter(&Minions.Agents.Harnesses.scrubbed_env?/1)
     |> Enum.uniq()
     |> Enum.flat_map(&["set-environment", "-g", "-u", &1, ";"])
   end
@@ -531,27 +498,13 @@ defmodule Minions.Agents.Runtime do
 
   def plain_prompt, do: Minions.Agents.LaunchOptions.guidance()
 
-  # A plain session's prompt is just its instructions. A skill command leads, and
-  # Codex reads the labeled instructions that follow it as part of the message.
-  def invocation(%{skill: skill} = run) when skill in ["codex", "claude"], do: instructions(run)
+  @doc ~s(A plain run starts its harness with no skill; its skill is "plain".)
+  def plain?(run), do: run.skill == "plain"
 
+  @doc "What a run sends its agent first: its instructions, after any skill command."
   def invocation(run) do
-    case instructions(run) do
-      "" -> skill_invocation(run)
-      text -> skill_invocation(run) <> " " <> text
-    end
-  end
-
-  # A Claude slash command takes the rest of its line as the skill's arguments, so
-  # the instructions go into the system prompt instead.
-  defp claude_prompt_args(%{skill: skill} = run) when skill in ["codex", "claude"],
-    do: Enum.reject([invocation(run)], &(&1 == ""))
-
-  defp claude_prompt_args(run) do
-    case instructions(run) do
-      "" -> [skill_invocation(run)]
-      text -> ["--append-system-prompt", text, skill_invocation(run)]
-    end
+    harness = Minions.Agents.Harnesses.get!(run.agent)
+    Minions.Agents.HarnessAdapter.module!(harness.adapter).invocation(run, harness)
   end
 
   # Shared Settings instructions followed by the run's additional instructions.
@@ -565,14 +518,12 @@ defmodule Minions.Agents.Runtime do
   end
 
   @doc "The skill command and the arguments its template rendered when the run started."
-  def skill_invocation(%{skill: skill, inputs: inputs} = run) do
+  def skill_invocation(run), do: skill_invocation(run, Minions.Agents.Harnesses.get!(run.agent))
+
+  def skill_invocation(%{skill: skill, inputs: inputs}, harness) do
     case Map.get(inputs, "arguments") || Map.get(inputs, :arguments) || "" do
-      "" -> skill_prefix(run) <> skill
-      arguments -> skill_prefix(run) <> skill <> " " <> arguments
+      "" -> harness.skill_prefix <> skill
+      arguments -> harness.skill_prefix <> skill <> " " <> arguments
     end
   end
-
-  # Claude invokes plugin skills as slash commands; Codex mentions them with $.
-  def skill_prefix(%{agent: "claude"}), do: "/"
-  def skill_prefix(_run), do: "$"
 end

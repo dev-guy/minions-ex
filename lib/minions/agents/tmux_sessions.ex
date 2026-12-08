@@ -14,6 +14,19 @@ defmodule Minions.Agents.TmuxSessions do
     agents = all(Session)
     shells = all(ShellSession)
 
+    # Each agent session's harness key, so the page can show its label.
+    harnesses =
+      case Enum.map(agents, & &1.id) do
+        [] ->
+          %{}
+
+        ids ->
+          ActionRun
+          |> Ash.Query.filter(session_id in ^ids)
+          |> Ash.read!(authorize?: false)
+          |> Map.new(&{&1.session_id, &1.agent})
+      end
+
     # This authenticated local management view exposes owner labels, not user records.
     owners =
       (agents ++ shells)
@@ -71,7 +84,7 @@ defmodule Minions.Agents.TmuxSessions do
                   panes: length(panes),
                   created: created,
                   last_activity_at: activity_at(activity),
-                  app_session: app_session(record)
+                  app_session: app_session(record, harnesses)
                 }
               end)
 
@@ -157,12 +170,13 @@ defmodule Minions.Agents.TmuxSessions do
     end
   end
 
-  defp app_session(nil), do: nil
+  defp app_session(nil, _harnesses), do: nil
 
-  defp app_session(record) do
+  defp app_session(record, harnesses) do
     %{
       session_id: record.id,
       kind: if(match?(%Session{}, record), do: "agent", else: "shell"),
+      agent: Map.get(harnesses, record.id),
       directory_id: record.directory_id,
       name: record.name
     }

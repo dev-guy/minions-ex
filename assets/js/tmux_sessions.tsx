@@ -1,5 +1,6 @@
 import { useSessionSnapshot, workspaceSessionsKey } from "./workspace_sessions";
 import { agentSessionName } from "./workspace_session_switcher";
+import { harnessLabel, useHarnesses } from "./harnesses";
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { rpc, headers, unwrap } from "./api";
@@ -42,6 +43,8 @@ type TmuxSession = {
   app_session: {
     session_id: string;
     kind: "agent" | "shell";
+    // The harness key of an agent session.
+    agent: string | null;
     directory_id: string;
     name: string | null;
   } | null;
@@ -145,6 +148,7 @@ async function action(operation: string, params: Record<string, unknown> = {}) {
   );
 }
 export function TmuxSessions() {
+  const harnesses = useHarnesses().data;
   const cache = useQueryClient();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -174,7 +178,7 @@ export function TmuxSessions() {
     const run = snapshot.data?.runs.find(
       (r) => r.session_id === app.session_id,
     );
-    return run?.name || app.name || (run && agentSessionName(run));
+    return run?.name || app.name || (run && agentSessionName(run, harnesses));
   };
   const query = useQuery({
     queryKey: ["tmux-sessions"],
@@ -655,7 +659,9 @@ export function TmuxSessions() {
                       path: dir.path,
                       name:
                         app.name ||
-                        (app.kind === "agent" ? "Codex" : session.name),
+                        (app.kind === "agent" && app.agent
+                          ? harnessLabel(harnesses, app.agent)
+                          : session.name),
                       visitedAt: Date.now(),
                     });
                   const previewTarget = app && {

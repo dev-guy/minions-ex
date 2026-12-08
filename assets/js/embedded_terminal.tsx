@@ -85,8 +85,11 @@ export function EmbeddedTerminal({
   fullScreen = false,
   onToggleFullScreen,
   sessionTabs,
+  label,
 }: {
   sessionTabs?: React.ReactNode;
+  // The terminal's accessible name, such as "Claude terminal".
+  label?: string;
   fullScreen?: boolean;
   onToggleFullScreen?: () => void;
   historyContext?: Omit<TerminalVisit, "sessionId" | "kind" | "visitedAt">;
@@ -665,7 +668,7 @@ export function EmbeddedTerminal({
       {sessionTabs}
       <section
         className="agent-terminal-section"
-        aria-label={shell ? "Workspace terminal" : "Codex terminal"}
+        aria-label={label ?? (shell ? "Workspace terminal" : "Agent terminal")}
         onKeyDownCapture={(event) => {
           if (event.key !== "Escape" || !textSelectionActive) return;
           event.preventDefault();

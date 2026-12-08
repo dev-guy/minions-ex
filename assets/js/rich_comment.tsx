@@ -294,6 +294,7 @@ const VIEWER_WIDTH = 480;
 export function CommentViewer() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const leaveTimer = useRef<number | undefined>(undefined);
   const cache = useQueryClient();
@@ -312,6 +313,7 @@ export function CommentViewer() {
         }),
       ),
     onSuccess: (_, { comment }) => {
+      setConfirmingClear(false);
       void cache.invalidateQueries({ queryKey: ["dashboard"] });
       const saved = comment && commentToSave(comment);
       setShown((current) =>
@@ -330,6 +332,7 @@ export function CommentViewer() {
         // Hovering another comment never replaces one being edited.
         if (current?.editing && next.hover) return current;
         save.reset();
+        setConfirmingClear(false);
         setDraft(next.comment);
         return next;
       });
@@ -386,6 +389,7 @@ export function CommentViewer() {
   const top = below + 120 < window.innerHeight ? below : 16;
   const startEditing = () => {
     save.reset();
+    setConfirmingClear(false);
     setDraft(shown.comment);
     setShown({ ...shown, editing: true, hover: false });
   };
@@ -457,13 +461,18 @@ export function CommentViewer() {
             autoFocus
           />
           <div className="actions">
-            <button
-              type="submit"
-              aria-busy={save.isPending}
-              disabled={save.isPending}
-            >
-              {save.isPending ? "Saving…" : "Save notes"}
-            </button>
+            {shown.comment && (
+              <button
+                id="comment-viewer-clear"
+                type="button"
+                className="quiet small"
+                aria-busy={save.isPending}
+                disabled={save.isPending}
+                onClick={() => setConfirmingClear(true)}
+              >
+                Clear notes
+              </button>
+            )}
             <button
               type="button"
               className="quiet small"
@@ -472,23 +481,13 @@ export function CommentViewer() {
             >
               Cancel
             </button>
-            {shown.comment && (
-              <button
-                id="comment-viewer-clear"
-                type="button"
-                className="quiet small"
-                aria-busy={save.isPending}
-                disabled={save.isPending}
-                onClick={() =>
-                  save.mutate({
-                    directoryId: shown.directoryId!,
-                    comment: null,
-                  })
-                }
-              >
-                Clear notes
-              </button>
-            )}
+            <button
+              type="submit"
+              aria-busy={save.isPending}
+              disabled={save.isPending}
+            >
+              {save.isPending ? "Saving…" : "Save notes"}
+            </button>
           </div>
           {save.isError && (
             <p role="alert" className="error">
@@ -499,6 +498,73 @@ export function CommentViewer() {
       ) : (
         <CommentView comment={shown.comment ?? ""} label={shown.label} />
       )}
+      {editing && confirmingClear && shown.directoryId && (
+        <ClearNotesDialog
+          clearing={save.isPending}
+          onConfirm={() =>
+            save.mutate(
+              { directoryId: shown.directoryId!, comment: null },
+              { onError: () => setConfirmingClear(false) },
+            )
+          }
+          onClose={() => setConfirmingClear(false)}
+        />
+      )}
     </div>
+  );
+}
+
+function ClearNotesDialog({
+  clearing,
+  onConfirm,
+  onClose,
+}: {
+  clearing: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      id="comment-clear-dialog"
+      aria-labelledby="comment-clear-title"
+      aria-describedby="comment-clear-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!clearing) onClose();
+      }}
+    >
+      <h2 id="comment-clear-title">Clear notes?</h2>
+      <p id="comment-clear-description">
+        These notes will be deleted. This can’t be undone.
+      </p>
+      <div className="dialog-footer">
+        <button
+          id="comment-clear-cancel"
+          type="button"
+          className="secondary"
+          disabled={clearing}
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          id="comment-clear-confirm"
+          type="button"
+          className="danger"
+          aria-busy={clearing}
+          disabled={clearing}
+          onClick={onConfirm}
+        >
+          {clearing ? "Clearing…" : "Clear notes"}
+        </button>
+      </div>
+    </dialog>
   );
 }

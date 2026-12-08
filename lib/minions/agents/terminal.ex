@@ -383,7 +383,7 @@ defmodule Minions.Agents.Terminal do
      finish_reset(
        state,
        {:error,
-        "Codex did not confirm #{step}. The skill was not invoked. Inspect the terminal before retrying."}
+        "#{Minions.Agents.Harnesses.label(state.automation.run.agent)} did not confirm #{step}. The skill was not invoked. Inspect the terminal before retrying."}
      )}
   end
 
@@ -430,8 +430,7 @@ defmodule Minions.Agents.Terminal do
 
     cond do
       (step == :ready || (step == :clear && automation.submitted)) &&
-        String.contains?(plain, "OpenAI Codex") &&
-          String.contains?(plain, "Ask Codex") ->
+          ready?(automation.run, plain) ->
         prepare_invocation(state)
 
       step == :model && automation.submitted &&
@@ -447,6 +446,12 @@ defmodule Minions.Agents.Terminal do
   end
 
   defp advance_reset(state, _), do: state
+
+  # Only harnesses that have their prompt typed reach here; the adapter knows its screen.
+  defp ready?(run, screen) do
+    {:typed, ready?} = Minions.Agents.Harnesses.adapter!(run.agent).prompt_delivery()
+    ready?.(screen)
+  end
 
   defp prepare_invocation(%{automation: %{reuse_process?: true, run: run}} = state),
     do: begin_step(state, :model, "/model #{run.model} --reasoning=#{run.effort}")

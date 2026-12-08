@@ -11,11 +11,15 @@ defmodule MinionsWeb.Endpoint do
     same_site: "Lax"
   ]
 
+  @doc "Agent terminals accept pages served by this server: loopback, on its own port."
+  def local_origin?(%URI{host: host, port: port}),
+    do: host in ["localhost", "127.0.0.1"] and port == config(:http)[:port]
+
   socket "/agent-socket", MinionsWeb.AgentSocket,
     websocket: [
       connect_info: [:peer_data],
       max_frame_size: 65_536,
-      check_origin: ["//localhost:4000", "//127.0.0.1:4000"]
+      check_origin: {__MODULE__, :local_origin?, []}
     ],
     longpoll: false
 

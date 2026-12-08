@@ -10,7 +10,7 @@ defmodule Minions.Agents.SkillTransfer do
   @format "minions-skills"
   @version 1
   @max_skills 200
-  @attributes ~w(key label description skill template fields requires branch_not sample_prompts enabled)
+  @attributes ~w(key label description skill template fields requires branch_not sample_prompts harnesses enabled)
   # Imported skills replace every attribute the file leaves out with its default.
   @defaults %{
     "description" => "",
@@ -19,6 +19,7 @@ defmodule Minions.Agents.SkillTransfer do
     "requires" => [],
     "branch_not" => [],
     "sample_prompts" => [],
+    "harnesses" => [],
     "enabled" => true
   }
 
@@ -164,7 +165,7 @@ defmodule Minions.Agents.SkillTransfer do
   defp encode(definition) do
     Jason.OrderedObject.new(
       for name <-
-            ~w(key label description skill template fields requires branch_not sample_prompts enabled)a do
+            ~w(key label description skill template fields requires branch_not sample_prompts harnesses enabled)a do
         value =
           if name == :fields,
             do: Enum.map(definition.fields, &encode_field/1),

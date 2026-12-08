@@ -16,9 +16,9 @@ minions is a local web server-based React
 application that tracks the progress of coding agents (and you)
 from start to finish, including issues, directories,
 branches, terminal sessions, and pull requests.
-It launches configurable shell, Codex, and
-Claude tmux sessions that you control via
-the browser.
+It launches configurable shell and agent tmux
+sessions (Claude Code, Codex and Antigravity)
+that you control via the browser.
 
 If you work on multiple tickets at a time, whether
 as an individual or with coding agents, minions
@@ -43,6 +43,14 @@ checkout for a ticket fetches `main`, fast-forwards it, and switches to a new
 branch named after the ticket. It won't prepare a checkout that has
 uncommitted changes.
 
+Outside your checkouts, minions changes one thing, and only when you ask.
+**Connect to the inbox** on Antigravity's row in **Settings → Harnesses**
+adds a `minions-inbox` entry to `~/.gemini/config/hooks.json`, because
+Antigravity reads hooks only from its configuration. **Disconnect** removes
+that entry and leaves the rest of the file alone. Claude Code and Codex get
+their inbox hooks on the command line instead, so minions never writes to
+their configuration.
+
 minions runs the `git` and `gh` CLIs. Configure them yourself, including
 credentials and access control; minions has no settings for them.
 
@@ -54,10 +62,28 @@ minions prefers separate clones to Git worktrees: it creates clones, never
 worktrees, though it lists any worktrees it finds. It supports Linear for
 tickets, not GitHub Issues or Jira.
 
-minions works with Claude, Codex or both. It runs their CLIs because it tracks
-their tmux sessions, and it assumes they're already set up with your
-credentials, skills, plugins, MCP servers and so on. minions works with your
-agent setup rather than replacing it.
+minions works with three coding agents, which it calls harnesses: Claude
+Code (`claude`), Codex (`codex`) and Antigravity (`agy`). Use any of them,
+in any combination. minions runs their CLIs because it tracks their tmux
+sessions, and it assumes each one is installed and already set up with
+your credentials, skills, plugins, MCP servers and so on. minions works
+with your agent setup rather than replacing it.
+
+A harness whose CLI isn't installed still shows in the **New session**
+menu, greyed out, with a note to install it. After installing it, restart
+minions.
+
+**Settings → Harnesses** turns each harness on or off, sets its label and
+its place in the **New session** menu, and sets the program minions runs
+for it, in case yours isn't on the `PATH` under its usual name. Saving
+there checks again whether the program is installed.
+
+Antigravity is the newest harness. Its questions and finished turns reach the inbox once you
+connect it; see [Inbox](#inbox). It always runs
+fullscreen, and it has no default model: pick one the first time you start
+it, from the models `agy models` lists. The first time it runs in a
+checkout, it asks whether to trust that folder, even in YOLO mode; answer in
+its terminal.
 
 minions has its own tabbed terminal. It works well with zsh and your shell
 config, including aliases and functions, and supports the mouse, copy and
@@ -87,8 +113,8 @@ PRs are welcome.
 - **Sessions** shows every tmux session on the machine, including ones minions
   didn't start, and lets you stop stale ones.
 - **Documents** holds shared rich-text notes.
-- **Settings** connects Linear, GitHub, the terminal and tmux, and defines the
-  skills, models and prompts your agents use.
+- **Settings** connects Linear, GitHub, the terminal and tmux, turns harnesses
+  on and off, and defines the skills, models and prompts your agents use.
 
 ### A quick tour
 
@@ -127,7 +153,7 @@ what it's running.
 | PostgreSQL 16+ | Stores tickets, checkouts, sessions and history |
 | Git and the GitHub CLI (`gh`), signed in | Discovers checkouts and reads pull requests |
 | tmux | Hosts agent sessions and browser terminals |
-| Codex CLI and/or Claude Code, signed in | The agents minions launches |
+| Claude Code, Codex or the Antigravity CLI (`agy`), signed in | The agents minions launches; one is enough |
 | `make`, a C++17 compiler, and a `SHELL` environment variable | Compile the terminal helper (`erlexec`) during `mix setup` |
 | A Linear account | Ticket search; a personal API key or an OAuth app |
 
@@ -282,6 +308,10 @@ Each skill has:
 
 - a **key** and **label**, shown in the **New session** menu;
 - the **command** the agent runs, such as `my-skills:implement`;
+- the **harnesses** it runs on (**Runs on**); with none ticked, it runs on
+  every harness that runs skills. Claude Code and Antigravity receive the
+  command as `/command`, Codex as `$command`. Antigravity gets the skill's
+  arguments on the first line and the instructions on the next;
 - an optional **arguments template** that fills the command's arguments from the
   launch form and the checkout, for example `{{ticket.identifier}}` or
   `{{pr.url|json}}`;
@@ -305,13 +335,13 @@ installation, on a socket named `minions-` plus a short hash of the install
 folder. Your own tmux sessions and `~/.tmux.conf` aren't touched: minions starts
 its server without any config file and sets only the options it needs.
 
-**One session per agent run or terminal.** Starting a skill, a plain Codex or
-Claude session, or **+ New terminal** creates a tmux session in that checkout's
+**One session per agent run or terminal.** Starting a skill, a plain agent
+session, or **+ New terminal** creates a tmux session in that checkout's
 folder. The session gets:
 
 - your [GitHub identity](#github-identities) for that checkout, as `GH_TOKEN`;
 - a clean environment, without variables that belong to whatever started the
-  minions server (such as another Codex or Claude Code session's), so each agent
+  minions server (such as another agent session's), so each agent
   finds its own tools;
 - `TERM=xterm-256color`.
 
@@ -432,10 +462,21 @@ attention.
    discussion comments, and commits. It refuses to continue with partial evidence,
    for example if someone pushes while it's reading.
 2. It also reads the PR's checks and merge conflicts directly, without the agent.
-3. The agent chosen in **Settings → Models → Pull request assessment** (Codex or Claude,
-   with the model and effort set for Pull Request Assessment on that agent's tab) reads that snapshot with read-only access and
-   judges it using the **Pull Request Assessment** prompt, then returns a report,
-   whether anything is outstanding, and who reviewed.
+3. The harness chosen under **Pull request assessment** in **Settings →
+   Models** reads that snapshot with read-only access. It uses the model
+   and effort set for Pull Request Assessment when that harness is picked
+   at the top of the page. Any harness can run assessments. Antigravity
+   has no default model, so save one for its Pull Request Assessment
+   action before choosing it. The harness judges the snapshot using the
+   **Pull Request Assessment** prompt, then returns a report, whether
+   anything is outstanding, and who reviewed.
+
+   Without YOLO, Claude Code may only read files, Codex runs in a read-only
+   sandbox, and Antigravity runs in plan mode, which reads files but denies
+   edits and commands. Each assessment runs in a temporary folder minions
+   creates and deletes. Antigravity keeps each assessment in its saved
+   conversations (about 0.5 MB each); `agy conversations clean --older-than 7d`
+   removes old ones.
 
 Nothing needs installing: no skill, plugin or script. The evidence collection is
 built in, and the judging rules are the **Pull Request Assessment** prompt under
@@ -458,13 +499,26 @@ this installation (see [Known issues and caveats](#known-issues-and-caveats)).
 - **New note** or **New plan** starts a document. Filter the list by type or
   title, and sort it by when documents were created.
 - The editor supports headings, bold, italic, underline, strikethrough,
-  numbered, bulleted and check lists, quotes, code blocks and links.
+  numbered, bulleted and check lists, quotes, code blocks, links and images.
+- **Images**: paste or drag one in, or choose the image button in the toolbar.
+  PNG, JPEG, GIF and WebP up to 5 MB are stored in the database with the
+  document, so they stay in its earlier versions and in copies, and only
+  signed-in users can see them. Pasting a page with images from another site
+  leaves those images out and says how many; save each image and add it
+  instead.
+- **Removing an image** from the text keeps it for earlier versions that show
+  it; once no version uses it, it's deleted an hour or more later. To delete
+  one at once and everywhere, click it and choose **Delete image permanently**;
+  earlier versions then show "Image deleted" in its place.
 - **Saving is automatic.** Edits save a few seconds after you stop typing, and
-  at least every 30 seconds while you keep typing; **Save** saves right away.
-  The status beside the buttons shows whether anything is unsaved.
-- **History** lists earlier versions. Saves within 30 seconds of each other
-  update the same version; later ones start a new one. Open a version to read
-  it, and choose **Restore this version** to make a copy of it the current one.
+  at least every 30 seconds while you keep typing. The status beside the
+  buttons shows whether anything is unsaved.
+- **History** lists earlier versions. A version takes the saves made in its
+  first 30 seconds; later saves start a new one. **Save version** saves any
+  unsaved edits and keeps the text as it is now as a version, so your next
+  edits start a new one; use it to mark a good state before a big change. It's
+  off until you edit again. Open a version to read it, and choose **Restore
+  this version** to make a copy of it the current one.
 - **Renaming** a document that has history asks first, because earlier versions
   keep the old title. Choose **Make a copy instead** to leave the original
   alone. **Create a Copy** copies the current text into a new document.
@@ -509,35 +563,38 @@ longer than the default shows a warning: an unattended browser stays signed in,
 with access to this machine's terminals, for that long. If an administrator
 lowers the maximum, longer choices are shortened to it.
 
-## Agent inbox
+## Inbox
 
-The agent inbox lists what the Codex and Claude sessions minions starts are
+The inbox lists what the agent sessions minions starts are
 waiting on you for: **Tool approval requested**, when an agent wants to run
 something, **Question for you**, when an agent asks you a question while it
 works, and **Waiting for your input**, when an agent has finished its turn.
+Antigravity sends questions and finished turns, not tool approvals: it has no
+hook for them, so answer those in its terminal. Each item's chip names the
+harness in its color, as set in **Settings → Harnesses**.
 Questions show for sessions started after this was added; an agent already
 running keeps the hooks it started with.
 Open it from the inbox button in the top bar; its badge counts the open items
-you have not opened yet.
+you haven't read yet. Read and needing attention are separate: opening an item
+marks it read, but it keeps waiting until you dismiss it or the agent moves on.
 
-![The agent inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss](images/agent-inbox.webp)
+![The inbox: a Codex approval needing attention, with Open terminal, Handled and Dismiss](images/agent-inbox.webp)
 
 - **Needs attention** lists open items, oldest first, with the agent, ticket,
-  session, tool name and age. **Open** opens that session's terminal
-  and marks the item seen, so it no longer counts. While the terminal is
-  running, the eye before **Open** previews its screen: hover for a moment, or
-  click to show it at once. Click the preview to open the terminal. Seen is not resolved: the
-  item stays until you dismiss it or the agent moves on.
+  session, tool name and age; a dot marks the unread ones. **Open** opens that
+  session's terminal and marks the item read, so the badge no longer counts it.
+  **Mark unread** counts it again. While the terminal is running, the eye
+  before **Open** previews its screen: hover for a moment, or click to show it
+  at once. Click the preview to open the terminal.
 - **Waiting for your input** means the agent stopped and is ready for your next
   prompt, not that the ticket is done, the tests passed, or the PR is ready. It
   leaves the list when that terminal closes.
-- An item clears on its own when the agent moves on: sending that session a new
-  prompt clears all its items, a finished turn clears the approvals asked
-  during it, and a new approval clears the earlier finished turn. Otherwise
-  choose **Dismiss**.
-- **Dismissed** lists the items you dismissed, most recent first, ten at a
-  time; use **Previous** and **Next** to page. Items that cleared on their own
-  don't appear there.
+- Each session has at most one item: its newest. An item clears on its own when
+  the agent moves on, either because the session sent something newer or
+  because you sent it a new prompt. Otherwise choose **Dismiss**.
+- **History** lists items that no longer need you, most recent first, ten at
+  a time, tagged **Dismissed**, **Agent moved on** or **Terminal closed**; use
+  **Previous** and **Next** to page.
 - When an item arrives while minions is open, a notice appears in the upper
   right, under the inbox button, with the session's directory, ticket, branch
   and PR. **Open** opens the agent's terminal, **Dismiss** dismisses the item
@@ -573,10 +630,10 @@ transcripts or environment values.
 
 ### Turning it on
 
-The inbox is on by default when you run minions with `mix phx.server`. A
-production build leaves it off; start it with `MINIONS_AGENT_NOTIFICATIONS=true`
-to turn it on. Either way, Node.js must be installed, since the hook helper runs
-on it. Each Codex or Claude session minions starts afterwards gets:
+The inbox is on by default, with `mix phx.server` and in a production build.
+Only `MINIONS_AGENT_NOTIFICATIONS=false`, exactly, turns it off; any other
+value leaves it on. Node.js must be installed, since the hook helper runs on
+it. Each Codex or Claude session minions starts afterwards gets:
 
 - a `MINIONS_LAUNCH_ID` environment variable, an opaque ID minions maps to that
   terminal, and
@@ -593,6 +650,12 @@ keep running. The helper never approves, denies or continues anything: it
 prints nothing, always exits successfully, and gives up after three seconds.
 If it can't save an event, the agent carries on and the inbox's status line
 says what went wrong.
+
+Antigravity sessions get the same launch ID, but not the hooks: Antigravity
+reads hooks only from its own configuration. Choose **Connect to the
+inbox** on its row in **Settings → Harnesses** once. Its hooks then run
+for every Antigravity session, including ones minions didn't start; the
+helper ignores any session without a minions launch ID.
 
 ### Approving the hooks
 
@@ -649,11 +712,17 @@ new session.
   does not fire for a sandboxed command's network request, so those prompts
   never reach the inbox. minions does not also listen to Claude's delayed
   `permission_prompt` notification, which would report the same approval twice.
+- Antigravity reports questions through its PreToolUse hook, when it
+  calls `ask_question`, and finished turns through Stop, once the session is
+  fully idle. A new prompt (its first PreInvocation) closes the open items.
+  It has no hook for approvals, so they never reach the inbox. It runs
+  connected hooks without asking you to approve them.
 - Two approvals for the same tool are two items. minions can't tell when you
   answered an approval, so an approval stays open until that turn finishes,
   you send a new prompt, or you close it.
 
-Verified with real sessions of codex-cli 0.174.0 and Claude Code 2.1.332. In
+Verified with real sessions of codex-cli 0.174.0, Claude Code 2.1.332 and
+Antigravity CLI 1.5.25. In
 both, an approval reached the inbox within half a second while the agent showed
 its own prompt as usual, and each finished response arrived keyed by Codex's
 turn ID or Claude's prompt ID. Codex lists the minions hooks under a
@@ -673,17 +742,21 @@ To confirm on your own installation:
    own prompt still works.
 3. Do the same with a Claude session, accepting the folder trust question if
    Claude asks.
+4. Connect Antigravity in **Settings → Harnesses**, ask an Antigravity session
+   to ask you a question, and check that it reaches the inbox with an
+   Antigravity chip.
 
 ### Turning it off
 
-Restart minions with `MINIONS_AGENT_NOTIFICATIONS=false` (in a production
-build, without `MINIONS_AGENT_NOTIFICATIONS`). New sessions start
+Restart minions with `MINIONS_AGENT_NOTIFICATIONS=false`. New sessions start
 without the minions hooks or launch ID, and running sessions keep theirs until
 they end; with ingestion stopped, their events stay in the spool directory and
 are picked up if you turn the inbox on again. The inbox and its open items stay
 visible until you clear them. Nothing to remove from Codex or Claude
 configuration: the hooks were only ever passed on each session's command line.
 To also drop the trusted entries from Codex, use `/hooks`.
+Antigravity's hooks stay in its configuration until you choose
+**Disconnect**; without a launch ID they do nothing.
 
 ### How events travel
 
@@ -702,7 +775,7 @@ agent down; the inbox reports it.
 1. Find a ticket under **Tickets** and choose **Track ticket**.
 2. Reserve a free checkout for it, then prepare its branch.
 3. From the checkout's **New session** menu, start one of your
-   [skills](#skills) or a plain Codex or Claude session.
+   [skills](#skills) or a plain agent session.
 4. Watch and steer the agent in the browser terminal. Take control when you
    need to type.
 5. When the PR is up, run **Assess PR** to summarize review feedback,
@@ -734,7 +807,7 @@ agent down; the inbox reports it.
 minions is one Elixir application built on Phoenix and the Ash Framework, running
 on the BEAM, with a PostgreSQL database and a React front end, all on the same
 machine. It drives the command-line tools you already use
-(`git`, `gh`, `tmux`, `codex`, `claude`) rather than reimplementing them.
+(`git`, `gh`, `tmux`, `claude`, `codex`, `agy`) rather than reimplementing them.
 
 ```mermaid
 flowchart LR
@@ -747,7 +820,7 @@ flowchart LR
     Term["Terminal bridge<br/>erlexec"]
   end
   PG[("PostgreSQL")]
-  CLI["git · gh · tmux · codex · claude"]
+  CLI["git · gh · tmux · claude · codex · agy"]
   Browser -- "localhost RPC" --> Phoenix
   Browser -- "localhost WebSocket" --> Channels
   Phoenix --> Ash
@@ -951,7 +1024,7 @@ documents and sample prompts.
   Only user accounts and the Sign-in limits require an administrator.
 - **History is not tamper-proof.** The workflow history is append-only in the
   app, but anyone with database access can change it.
-- **The agent inbox sees only what the hooks report.** Claude Code's sandboxed
+- **The inbox sees only what the hooks report.** Claude Code's sandboxed
   network prompts never reach it. Codex reports nothing, and shows no error,
   until you approve its hooks in `/hooks`, and asks again if the minions
   directory moves. Closing an item doesn't tell minions the prompt was

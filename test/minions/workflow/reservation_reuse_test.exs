@@ -271,7 +271,8 @@ defmodule Minions.ReservationReuseTest do
 
     Store.create(ActionRun, %{
       session_id: agent.id,
-      skill: "codex",
+      skill: "plain",
+      agent: "codex",
       status: "exited",
       model: "test",
       effort: "medium",
@@ -327,7 +328,8 @@ defmodule Minions.ReservationReuseTest do
     run =
       Store.create(ActionRun, %{
         session_id: agent.id,
-        skill: "codex",
+        skill: "plain",
+        agent: "codex",
         status: "running",
         model: "test",
         effort: "medium",

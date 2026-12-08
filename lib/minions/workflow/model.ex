@@ -1,5 +1,9 @@
 defmodule Minions.Workflow.Model do
-  @moduledoc "A model name offered when choosing a model; reasoning effort is chosen separately."
+  @moduledoc """
+  A model name offered when choosing a model for one harness; reasoning effort is
+  chosen separately. A model is whatever that harness's CLI takes as `--model`, so the
+  same name can be listed under two harnesses.
+  """
 
   use Ash.Resource,
     otp_app: :minions,
@@ -12,7 +16,7 @@ defmodule Minions.Workflow.Model do
     repo Minions.Repo
 
     references do
-      reference :vendor, on_delete: :delete
+      reference :harness, on_delete: :restrict
     end
   end
 
@@ -29,7 +33,7 @@ defmodule Minions.Workflow.Model do
 
     create :create do
       primary? true
-      accept [:name, :vendor_id]
+      accept [:name, :harness_id]
     end
   end
 
@@ -45,10 +49,20 @@ defmodule Minions.Workflow.Model do
   end
 
   relationships do
-    belongs_to :vendor, Minions.Workflow.ModelVendor, allow_nil?: false, public?: true
+    belongs_to :harness, Minions.Agents.Harness, allow_nil?: false, public?: true
   end
 
   identities do
-    identity :unique_name, [:name], message: "This model is already in the list."
+    identity :unique_name, [:harness_id, :name], message: "This model is already in the list."
+  end
+
+  @doc "Adds a model to a harness's list. Call inside a launch's transaction."
+  def remember!(harness, name) do
+    import Minions.Workflow.Store, only: [find: 2, create: 2]
+
+    unless find(__MODULE__, harness_id: harness.id, name: name),
+      do: create(__MODULE__, %{name: name, harness_id: harness.id})
+
+    :ok
   end
 end

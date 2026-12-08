@@ -251,7 +251,8 @@ defmodule Minions.Agents.ShellsTest do
 
     Store.create(Minions.Agents.ActionRun, %{
       session_id: agent.id,
-      skill: "codex",
+      skill: "plain",
+      agent: "codex",
       status: "exited",
       model: "test",
       effort: "medium",

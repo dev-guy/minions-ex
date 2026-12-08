@@ -1,7 +1,7 @@
 defmodule Minions.Agents.Notifications do
   @moduledoc """
-  The agent notification inbox's local transport. On by default in dev; elsewhere
-  opt-in with `MINIONS_AGENT_NOTIFICATIONS=true`.
+  The agent notification inbox's local transport. On unless
+  `MINIONS_AGENT_NOTIFICATIONS=false`.
 
   A Minions-managed Codex or Claude Code launch gets an opaque launch ID and
   Minions-owned PermissionRequest, Stop, UserPromptSubmit and question (PreToolUse)
@@ -25,7 +25,6 @@ defmodule Minions.Agents.Notifications do
   @safe_id ~r/^[A-Za-z0-9._:-]{1,200}$/
   @safe_label ~r/^[A-Za-z0-9._:-]{1,80}$/
   @helper_name "minions-agent-hook.mjs"
-  @agents %{"codex" => "codex", "claude" => "claude_code"}
   # A submitted prompt is never stored; it only closes the launch's open items.
   @prompt_submitted "prompt_submitted"
   # Codex shows a hook's statusMessage as its name in /hooks. A question mid-turn
@@ -36,10 +35,9 @@ defmodule Minions.Agents.Notifications do
     {"UserPromptSubmit", "prompt_submit", "Minions inbox: new prompts"},
     {"PreToolUse", "question", "Minions inbox: questions"}
   ]
-  @question_matchers %{
-    "codex" => "^request_user_input(_async)?$",
-    "claude_code" => "^AskUserQuestion$"
-  }
+
+  def hook_events, do: @hook_events
+  def hook_timeout_seconds, do: @hook_timeout_seconds
 
   def enabled?, do: Keyword.get(config(), :enabled, false) == true
 
@@ -153,43 +151,28 @@ defmodule Minions.Agents.Notifications do
     with true <- enabled?(),
          {:ok, hooks} <- prepare() do
       launch_id = Ash.UUID.generate()
-
-      %{
-        launch_id: launch_id,
-        env: [{"MINIONS_LAUNCH_ID", launch_id}],
-        args: agent_args(agent, hooks)
-      }
+      %{args: args, env: env} = Minions.Agents.Harnesses.adapter!(agent).hook_launch(hooks)
+      %{launch_id: launch_id, env: [{"MINIONS_LAUNCH_ID", launch_id} | env], args: args}
     else
       _ -> nil
     end
   end
 
-  # --settings adds to the user's and project's settings; it replaces none of their hooks.
-  def agent_args("claude", _hooks), do: ["--settings", claude_settings_path()]
-
-  # A command-line config layer; hooks.json and config.toml hooks still load.
-  def agent_args("codex", hooks) do
-    for {event, hook_event, name} <- @hook_events,
-        arg <- [
-          "-c",
-          "hooks.#{event}=[{#{codex_matcher(hook_event)}hooks=[{type=\"command\",command=#{toml_string(command(hooks, "codex", hook_event))},timeout=#{@hook_timeout_seconds},statusMessage=#{toml_string(name)}}]}]"
-        ],
-        do: arg
-  end
-
-  defp codex_matcher("question"), do: "matcher=#{toml_string(@question_matchers["codex"])},"
-  defp codex_matcher(_hook_event), do: ""
+  @doc "The hook arguments a harness's launch gets."
+  def agent_args(key, hooks), do: Minions.Agents.Harnesses.adapter!(key).hook_launch(hooks).args
 
   def claude_settings(hooks) do
     hook = fn event ->
       matcher =
-        if event == "question", do: %{"matcher" => @question_matchers["claude_code"]}, else: %{}
+        if event == "question",
+          do: %{"matcher" => Minions.Agents.Harnesses.Claude.question_matcher()},
+          else: %{}
 
       [
         Map.put(matcher, "hooks", [
           %{
             "type" => "command",
-            "command" => command(hooks, "claude_code", event),
+            "command" => hook_command(hooks, "claude_code", event),
             "timeout" => @hook_timeout_seconds
           }
         ])
@@ -204,14 +187,10 @@ defmodule Minions.Agents.Notifications do
 
   # Hook commands run in a shell. Only Minions-owned paths and fixed words appear,
   # so the command stays the same when Node.js moves.
-  defp command(hooks, provider, event),
+  def hook_command(hooks, provider, event),
     do: Enum.map_join([hooks.launcher, hooks.spool, provider, event], " ", &shell_quote/1)
 
   defp shell_quote(value), do: "'" <> String.replace(value, "'", ~S('\'')) <> "'"
-
-  defp toml_string(value),
-    do:
-      ~s(") <> (value |> String.replace("\\", "\\\\") |> String.replace(~s("), ~s(\\"))) <> ~s(")
 
   @doc """
   Validates and ingests up to one batch of staged envelopes. A file is removed
@@ -338,8 +317,8 @@ defmodule Minions.Agents.Notifications do
   """
   def ingest(envelope) do
     with {:ok, attrs} <- validate(envelope),
-         {:ok, session} <- launch_session(attrs) do
-      record(attrs, session)
+         {:ok, session, run} <- launch_session(attrs) do
+      record(attrs, session, run)
     end
   rescue
     error ->
@@ -402,6 +381,13 @@ defmodule Minions.Agents.Notifications do
 
   defp timestamp(_), do: {:invalid, "invalid_occurred_at"}
 
+  defp provider(key) do
+    case Minions.Agents.Harnesses.get(key) do
+      nil -> nil
+      harness -> Minions.Agents.HarnessAdapter.module!(harness.adapter).notification_provider()
+    end
+  end
+
   # Identity comes from the Minions launch, never from paths or IDs in the event.
   defp launch_session(attrs) do
     session =
@@ -415,40 +401,36 @@ defmodule Minions.Agents.Notifications do
       is_nil(session) ->
         {:invalid, "unknown_launch"}
 
-      is_nil(run) || Map.get(@agents, run.agent) != attrs.provider ->
+      is_nil(run) || provider(run.agent) != attrs.provider ->
         {:invalid, "provider_mismatch"}
 
       true ->
-        {:ok, session}
+        {:ok, session, run}
     end
   end
 
-  # A new prompt means the operator is back in that terminal. A finished turn
-  # settles the approvals asked during it. A new approval means the turn that
-  # had finished is running again.
-  defp record(%{kind: @prompt_submitted} = attrs, _session) do
+  # A new prompt means the operator is back in that terminal. Any other event
+  # replaces the session's earlier open items, so each session has at most one:
+  # agents ask one thing at a time, so a newer event means the older one was
+  # answered.
+  defp record(%{kind: @prompt_submitted} = attrs, _session, _run) do
     supersede(attrs, Notification.kinds())
     {:ok, :applied}
   end
 
-  defp record(attrs, session) do
+  defp record(attrs, session, run) do
     result =
       insert(
         Map.merge(attrs, %{
           session_id: session.id,
           owner_id: session.owner_id,
+          harness: run.agent,
           received_at: DateTime.utc_now()
         })
       )
 
     with {:ok, _} <- result do
-      supersede(
-        attrs,
-        if(attrs.kind == "response_finished",
-          do: Notification.kinds(),
-          else: ["response_finished"]
-        )
-      )
+      supersede(attrs, Notification.kinds())
 
       result
     end

@@ -1,16 +1,17 @@
-defmodule Minions.Integrations.CodexReviewCheck do
+defmodule Minions.Integrations.ReviewCheckRun do
   @moduledoc """
   Runs the PR health check: collects the PR's review evidence through gh
-  (`PrEvidence`) and has a read-only Codex or Claude session, whichever is configured
-  for PR health checks, assess it with the Pull Request Assessment prompt (Settings →
+  (`PrEvidence`) and has a read-only session of the harness configured for
+  assessments assess it with the Pull Request Assessment prompt (Settings →
   Prompts). The agent returns {actionable, text, reviewers}.
   """
   import Minions.Workflow.Store
+  alias Minions.Agents.{HarnessAdapter, Harnesses, Runtime}
   alias Minions.LocalGit.Command
 
   @doc """
-  Options: model, effort, instructions (the assessment prompt), yolo,
-  additional_prompt, env (the GitHub identity's), and agent ("codex" or "claude").
+  Options: agent (a harness key), model, effort, instructions (the assessment
+  prompt), yolo, additional_prompt, and env (the GitHub identity's).
   """
   def run(pr_url, opts) do
     model = Keyword.fetch!(opts, :model)
@@ -18,7 +19,8 @@ defmodule Minions.Integrations.CodexReviewCheck do
     yolo = Keyword.get(opts, :yolo, false)
     additional_prompt = Keyword.get(opts, :additional_prompt, "")
     env = Keyword.get(opts, :env, [])
-    agent = Keyword.get(opts, :agent, "codex")
+    agent = Keyword.fetch!(opts, :agent)
+    harness = Harnesses.get!(agent)
 
     instructions =
       Keyword.get(opts, :instructions) || Minions.Workflow.PromptSettings.pr_assessment()
@@ -26,7 +28,7 @@ defmodule Minions.Integrations.CodexReviewCheck do
     scratch = Path.join(System.tmp_dir!(), "minions-review-#{Ash.UUID.generate()}")
     File.mkdir!(scratch)
     File.chmod!(scratch, 0o700)
-    output_path = Path.join(scratch, "codex-output.log")
+    output_path = Path.join(scratch, "agent-output.log")
     message_path = Path.join(scratch, "last-message.json")
 
     try do
@@ -80,16 +82,21 @@ defmodule Minions.Integrations.CodexReviewCheck do
       prompt = Minions.Agents.LaunchOptions.append_prompt(prompt, additional_prompt)
 
       invoke =
-        case agent do
-          "claude" ->
-            claude(model, effort, yolo, schema, scratch, output_path)
-
-          "codex" ->
-            codex(model, effort, yolo, schema, scratch, output_path, message_path)
-        end
+        invoke(
+          harness,
+          %{
+            model: model,
+            effort: effort,
+            yolo: yolo,
+            schema: schema,
+            scratch: scratch,
+            message_path: message_path
+          },
+          output_path
+        )
 
       deadline = System.monotonic_time(:millisecond) + 480_000
-      report = generate_report!(invoke, agent_name(agent), prompt, deadline, 1, "")
+      report = generate_report!(invoke, harness.label, prompt, deadline, 1, "")
 
       {:ok, checked_at, _} = DateTime.from_iso8601(evidence["collected_at"])
 
@@ -120,89 +127,30 @@ defmodule Minions.Integrations.CodexReviewCheck do
     end
   end
 
-  defp agent_name("claude"), do: "Claude"
-  defp agent_name(_codex), do: "Codex"
-
   # Each invoke runs one attempt and returns {console output, final message}.
-  defp codex(model, effort, yolo, schema, scratch, output_path, message_path) do
-    args =
-      [
-        "exec",
-        "--ignore-user-config",
-        "--model",
-        model,
-        "--config",
-        "model_reasoning_effort=#{Jason.encode!(effort)}",
-        "--ephemeral",
-        "--skip-git-repo-check",
-        "--cd",
-        scratch,
-        "--color",
-        "never",
-        "--output-schema",
-        schema
-      ] ++
-        if(yolo,
-          do: ["--dangerously-bypass-approvals-and-sandbox"],
-          else: ["--sandbox", "read-only"]
-        )
+  defp invoke(harness, check, output_path) do
+    case HarnessAdapter.module!(harness.adapter).review_check(check) do
+      {:ok, %{args: args, opts: opts, message: message}} ->
+        executable = Runtime.agent_executable(harness.key)
 
-    fn prompt, timeout ->
-      File.rm(message_path)
+        fn prompt, timeout ->
+          File.rm(check.message_path)
 
-      output =
-        command!("codex", args ++ ["--output-last-message", message_path, prompt],
-          timeout: timeout,
-          stderr_to_stdout: true,
-          output_path: output_path
-        )
+          output =
+            command!(
+              executable,
+              args ++ [prompt],
+              opts ++ [timeout: timeout, output_path: output_path]
+            )
 
-      case File.read(message_path) do
-        {:ok, message} -> {output, message}
-        _ -> {output, output}
-      end
-    end
-  end
-
-  # Claude runs in print mode from the scratch directory, which holds the evidence,
-  # with only the Read tool unless YOLO is selected. Its JSON result carries the
-  # schema-checked report as structured_output.
-  defp claude(model, effort, yolo, schema, scratch, output_path) do
-    args =
-      [
-        "--model",
-        model,
-        "--effort",
-        effort,
-        "--output-format",
-        "json",
-        "--json-schema",
-        File.read!(schema),
-        "--no-session-persistence",
-        "--strict-mcp-config"
-      ] ++
-        if(yolo,
-          do: ["--dangerously-skip-permissions"],
-          else: ["--tools", "Read", "--allowedTools", "Read"]
-        )
-
-    fn prompt, timeout ->
-      output =
-        command!("claude", args ++ ["-p", prompt],
-          cd: scratch,
-          timeout: timeout,
-          stderr_to_stdout: false,
-          output_path: output_path
-        )
-
-      message =
-        case Jason.decode(output) do
-          {:ok, %{"structured_output" => report}} when is_map(report) -> Jason.encode!(report)
-          {:ok, %{"result" => result}} when is_binary(result) -> result
-          _ -> output
+          {output, message.(output)}
         end
 
-      {output, message}
+      :unsupported ->
+        fail(
+          "harness_not_supported",
+          "#{harness.label} can't assess pull requests yet. Choose another harness in Settings."
+        )
     end
   end
 

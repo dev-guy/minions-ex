@@ -14,7 +14,8 @@ defmodule Minions.Agents.Notification do
     authorizers: [Ash.Policy.Authorizer],
     extensions: [AshTypescript.Resource]
 
-  @providers ~w(codex claude_code)
+  # The transport a hook reports. The inbox shows the run's harness instead.
+  @providers ~w(codex claude_code antigravity)
   @kinds ~w(approval_requested question_asked response_finished)
 
   def providers, do: @providers
@@ -43,7 +44,8 @@ defmodule Minions.Agents.Notification do
   actions do
     defaults [:read]
 
-    # Open items, oldest first. A finished turn in a closed terminal waits on no one.
+    # Open items, read or not, oldest first. A finished turn in a closed
+    # terminal waits on no one.
     read :needs_attention do
       filter expr(
                is_nil(closed_at) and
@@ -53,11 +55,16 @@ defmodule Minions.Agents.Notification do
       prepare build(sort: [occurred_at: :asc, event_id: :asc])
     end
 
-    # Items the operator closed, most recent first. Rows closed as "handled"
+    # Everything not in Needs attention: dismissed, superseded, or a finished
+    # turn whose terminal closed. Most recent first. Rows closed as "handled"
     # before Dismiss was the only close count as dismissed.
-    read :dismissed do
-      filter expr(close_reason in ["dismissed", "handled"])
-      prepare build(sort: [closed_at: :desc, id: :desc])
+    read :history do
+      filter expr(
+               not (is_nil(closed_at) and
+                      (kind == "approval_requested" or is_nil(session.closed_at)))
+             )
+
+      prepare build(sort: [history_at: :desc, id: :desc])
 
       pagination offset?: true,
                  countable: true,
@@ -80,7 +87,8 @@ defmodule Minions.Agents.Notification do
         :occurred_at,
         :received_at,
         :session_id,
-        :owner_id
+        :owner_id,
+        :harness
       ]
     end
 
@@ -98,6 +106,12 @@ defmodule Minions.Agents.Notification do
           do: changeset,
           else: Ash.Changeset.force_change_attribute(changeset, :seen_at, DateTime.utc_now())
       end
+    end
+
+    # Counts an open item as unread again. Closed items have nothing to read.
+    update :mark_unread do
+      validate absent(:closed_at), message: "this item is closed"
+      change set_attribute(:seen_at, nil)
     end
 
     # Dismissing takes the item out of Needs attention; it sends nothing to the terminal.
@@ -138,7 +152,14 @@ defmodule Minions.Agents.Notification do
     attribute :provider, :string,
       allow_nil?: false,
       public?: true,
-      constraints: [match: ~r/^(codex|claude_code)$/]
+      constraints: [match: ~r/^(codex|claude_code|antigravity)$/]
+
+    # The launch's harness key, which the inbox chip shows. Stored rather than
+    # mapped from provider, so two harnesses on one adapter stay apart.
+    attribute :harness, :string,
+      allow_nil?: false,
+      public?: true,
+      constraints: [match: ~r/^[a-z][a-z0-9_-]{0,39}$/]
 
     attribute :kind, :string,
       allow_nil?: false,
@@ -174,6 +195,12 @@ defmodule Minions.Agents.Notification do
     belongs_to :owner, Minions.Accounts.User,
       domain: Minions.Accounts,
       allow_nil?: false
+  end
+
+  calculations do
+    calculate :history_at,
+              :utc_datetime_usec,
+              expr(fragment("coalesce(?, ?)", closed_at, occurred_at))
   end
 
   identities do

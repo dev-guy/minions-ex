@@ -60,6 +60,9 @@ defmodule MinionsWeb.Router do
     post "/session/activity", AuthController, :activity
     post "/rpc/run", AshTypescriptRpcController, :run
     post "/rpc/validate", AshTypescriptRpcController, :validate
+    post "/documents/:document_id/images", DocumentImageController, :create
+    get "/documents/images/:id", DocumentImageController, :show
+    delete "/documents/images/:id", DocumentImageController, :delete
     get "/ash-typescript", PageController, :index
     post "/integrations/linear/connect", LinearController, :connect
     get "/integrations/linear/callback", LinearController, :callback

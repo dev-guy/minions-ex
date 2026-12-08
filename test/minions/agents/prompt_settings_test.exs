@@ -5,7 +5,13 @@ defmodule Minions.Agents.PromptSettingsTest do
 
   test "saved guidance follows the skill command" do
     assert {:ok, _} = PromptSettings.save("Run gh directly.\nKeep output in the tool runtime.")
-    prompt = Runtime.invocation(%{skill: "my-skills:implement", inputs: %{arguments: "TEST-1"}})
+
+    prompt =
+      Runtime.invocation(%{
+        agent: "codex",
+        skill: "my-skills:implement",
+        inputs: %{arguments: "TEST-1"}
+      })
 
     assert prompt ==
              "$my-skills:implement TEST-1 Shared instructions (JSON string): " <>
@@ -26,12 +32,20 @@ defmodule Minions.Agents.PromptSettingsTest do
 
   test "an empty prompt adds no shared instructions" do
     assert {:ok, _} = PromptSettings.save("")
-    assert Runtime.invocation(%{skill: "claude", inputs: %{}}) == ""
+    assert Runtime.invocation(%{agent: "claude", skill: "plain", inputs: %{}}) == ""
 
-    assert Runtime.invocation(%{skill: "codex", inputs: %{"additional_prompt" => "Hi"}}) ==
+    assert Runtime.invocation(%{
+             agent: "codex",
+             skill: "plain",
+             inputs: %{"additional_prompt" => "Hi"}
+           }) ==
              ~s|Additional instructions (JSON string): "Hi"|
 
-    assert Runtime.invocation(%{skill: "my-skills:implement", inputs: %{arguments: "TEST-1"}}) ==
+    assert Runtime.invocation(%{
+             agent: "codex",
+             skill: "my-skills:implement",
+             inputs: %{arguments: "TEST-1"}
+           }) ==
              "$my-skills:implement TEST-1"
   end
 

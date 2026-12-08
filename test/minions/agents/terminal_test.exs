@@ -57,7 +57,7 @@ defmodule Minions.Agents.TerminalTest do
     File.chmod!(binary, 0o700)
     # The agent must not inherit a dashboard assistant's Codex identity.
     System.put_env("CODEX_MINIONS_TEST_IDENTITY", "dashboard")
-    Application.put_env(:minions, :agent_codex_executable, binary)
+    Application.put_env(:minions, :agent_executables, %{"codex" => binary})
     id = Ash.UUID.generate()
     session = %{id: id, tmux_name: "test-agent-#{id}"}
 
@@ -88,7 +88,7 @@ defmodule Minions.Agents.TerminalTest do
     on_exit(fn ->
       Runtime.stop(session.tmux_name)
       System.delete_env("CODEX_MINIONS_TEST_IDENTITY")
-      Application.delete_env(:minions, :agent_codex_executable)
+      Application.delete_env(:minions, :agent_executables)
       File.rm_rf!(root)
     end)
 
@@ -347,6 +347,7 @@ defmodule Minions.Agents.TerminalTest do
       Ash.Seed.seed!(Minions.Agents.ActionRun, %{
         session_id: session.id,
         skill: "my-skills:bot-review",
+        agent: "codex",
         status: "running",
         model: "test-model",
         effort: "medium",

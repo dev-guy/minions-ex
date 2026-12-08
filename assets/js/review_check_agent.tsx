@@ -1,28 +1,37 @@
 import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
+import { harnessLabel, useHarnesses } from "./harnesses";
 
-// Chooses whether Codex or Claude runs PR health checks. Each keeps its own model
-// and effort, shown below the choice. The skill is on the Skills tab.
+// Chooses which harness runs pull request assessments, among enabled harnesses
+// that can. Each keeps its own model and effort; the skill is on the Skills tab.
 export function ReviewCheckAgent({
-  agent,
+  harnessKey,
   id = "review-check-agent",
   legend = "Pull Request Assessment runs on",
 }: {
-  agent: "codex" | "claude";
+  // The harness chosen now, or null when none is.
+  harnessKey: string | null;
   id?: string;
   legend?: string;
 }) {
   const cache = useQueryClient();
+  const harnesses = useHarnesses();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const choices = (harnesses.data ?? []).filter(
+    (h) => h.enabled && h.capabilities.prAssessment,
+  );
 
-  const choose = async (next: "codex" | "claude") => {
+  const choose = async (next: string) => {
     setSaving(true);
     setError("");
     try {
       await unwrap(
-        rpc.setReviewCheckAgent({ headers: headers(), input: { agent: next } }),
+        rpc.setReviewCheckHarness({
+          headers: headers(),
+          input: { harness: next },
+        }),
       );
       await cache.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (e) {
@@ -40,18 +49,25 @@ export function ReviewCheckAgent({
       disabled={saving}
     >
       <legend>{legend}</legend>
-      {(["codex", "claude"] as const).map((value) => (
-        <label key={value}>
+      {choices.map((harness) => (
+        <label key={harness.key}>
           <input
             type="radio"
             name={id}
-            value={value}
-            checked={agent === value}
-            onChange={() => void choose(value)}
+            id={`${id}-${harness.key}`}
+            value={harness.key}
+            checked={harnessKey === harness.key}
+            onChange={() => void choose(harness.key)}
           />
-          {value === "codex" ? "Codex" : "Claude"}
+          {harness.label}
         </label>
       ))}
+      {harnessKey && !choices.some((h) => h.key === harnessKey) && (
+        <p className="muted" role="status">
+          {harnessLabel(harnesses.data, harnessKey)} runs them now, but it is
+          turned off or can&apos;t assess pull requests. Choose another.
+        </p>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}

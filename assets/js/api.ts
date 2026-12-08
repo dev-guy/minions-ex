@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import * as rpc from "./ash_rpc";
 import { setLinearWorkspace } from "./linear_workspace";
+import { harnessesKey, listHarnesses } from "./harnesses";
 export { rpc };
 export const headers = () => rpc.buildCSRFHeaders();
 export async function unwrap<T>(
@@ -16,39 +17,65 @@ export async function unwrap<T>(
 }
 export async function loadDashboardReference() {
   const h = { headers: headers() };
-  const [repositories, roots, integrations, session, agentSettings] =
-    await Promise.all([
-      unwrap(
-        rpc.listRepositories({
-          ...h,
-          fields: ["id", "name", "remote", "githubLogin"],
-        }),
-      ),
-      unwrap(
-        rpc.listScanRoots({
-          ...h,
-          fields: ["id", "path", "enabled", "error", "scannedAt"],
-        }),
-      ),
-      unwrap(
-        rpc.listIntegrations({
-          ...h,
-          fields: ["id", "name", "status", "error", "syncedAt", "workspace"],
-        }),
-      ),
-      unwrap(rpc.userSession(h)),
-      unwrap(
-        rpc.listAgentSettings({
-          ...h,
-          fields: ["id", "name", "model", "effort", "harness", "skillPath"],
-        }),
-      ),
-    ]);
+  const [
+    repositories,
+    roots,
+    integrations,
+    session,
+    agentSettingRows,
+    reviewCheckRows,
+  ] = await Promise.all([
+    unwrap(
+      rpc.listRepositories({
+        ...h,
+        fields: ["id", "name", "remote", "githubLogin"],
+      }),
+    ),
+    unwrap(
+      rpc.listScanRoots({
+        ...h,
+        fields: ["id", "path", "enabled", "error", "scannedAt"],
+      }),
+    ),
+    unwrap(
+      rpc.listIntegrations({
+        ...h,
+        fields: ["id", "name", "status", "error", "syncedAt", "workspace"],
+      }),
+    ),
+    unwrap(rpc.userSession(h)),
+    unwrap(
+      rpc.listAgentSettings({
+        ...h,
+        fields: ["id", "profile", "model", "effort", { harness: ["key"] }],
+      }),
+    ),
+    unwrap(
+      rpc.listReviewCheckSettings({ ...h, fields: ["harness", "skillPath"] }),
+    ),
+  ]);
+  // Each row is one harness's model and effort for one profile.
+  const agentSettings = agentSettingRows.map((row) => ({
+    id: row.id,
+    harness: row.harness.key,
+    profile: row.profile,
+    model: row.model,
+    effort: row.effort,
+  }));
+  // Which harness runs pull request assessments; a migration creates the row.
+  const reviewCheck = reviewCheckRows[0] ?? null;
   setLinearWorkspace(
     integrations.find((integration) => integration.name === "linear")
       ?.workspace,
   );
-  return { repositories, roots, integrations, session, agentSettings };
+  return {
+    repositories,
+    roots,
+    integrations,
+    session,
+    agentSettings,
+    reviewCheck,
+  };
 }
 export async function loadWorkspace() {
   const h = { headers: headers() };
@@ -292,6 +319,12 @@ export async function loadDashboard(
     historyItemIds,
   } = options;
   const h = { headers: headers() };
+  // The New session menus and agent labels read the harness list.
+  void cache.prefetchQuery({
+    queryKey: harnessesKey,
+    queryFn: listHarnesses,
+    staleTime: Infinity,
+  });
   const [reference, workspace, ticketPage] = await Promise.all([
     cache.fetchQuery({
       queryKey: ["dashboard", "reference"],
@@ -318,8 +351,14 @@ export async function loadDashboard(
           cycleOptions: [] as string[],
         }),
   ]);
-  const { repositories, roots, integrations, session, agentSettings } =
-    reference;
+  const {
+    repositories,
+    roots,
+    integrations,
+    session,
+    agentSettings,
+    reviewCheck,
+  } = reference;
   const { directories, items, reservations, prs, recommendations, prReports } =
     workspace;
   const { cycles, events } = historyItemIds.length
@@ -389,6 +428,7 @@ export async function loadDashboard(
     recommendations,
     session,
     agentSettings,
+    reviewCheck,
   };
 }
 export type Dashboard = Awaited<ReturnType<typeof loadDashboard>>;

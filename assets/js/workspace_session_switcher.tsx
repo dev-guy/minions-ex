@@ -1,8 +1,11 @@
 import { useSessionSnapshot } from "./workspace_sessions";
+import { harnessLabel, useHarnesses, type Harness } from "./harnesses";
 
 export type WorkspaceSession = {
   sessionId: string;
   kind: "agent" | "shell";
+  // An agent session's harness key.
+  harness?: string;
   name: string;
   status: string;
   color?: string | null;
@@ -10,19 +13,19 @@ export type WorkspaceSession = {
   prUrl?: string | null;
 };
 
-// Skill runs carry their label; runs started before skills were definitions fall
-// back to the skill command.
-export const agentSessionName = (run: {
-  skill: string;
-  inputs: { label?: string };
-}) =>
-  run.skill === "codex"
-    ? "Codex"
-    : run.skill === "claude"
-      ? "Claude"
-      : run.inputs.label || run.skill;
+// A plain run is named after its harness; its skill is "plain". Skill runs
+// carry their label; runs started before skills were definitions fall back to the
+// skill command.
+export const agentSessionName = (
+  run: { skill: string; agent: string; inputs: { label?: string } },
+  harnesses: Harness[] | undefined,
+) =>
+  run.skill === "plain"
+    ? harnessLabel(harnesses, run.agent)
+    : run.inputs.label || run.skill;
 export function useWorkspaceSessions(directoryId: string) {
   const snapshot = useSessionSnapshot();
+  const harnesses = useHarnesses().data;
   const terminals = (snapshot.data?.terminals || []).filter(
     (terminal) => terminal.directory_id === directoryId,
   );
@@ -32,7 +35,8 @@ export function useWorkspaceSessions(directoryId: string) {
       .map((run) => ({
         sessionId: run.session_id,
         kind: "agent" as const,
-        name: run.name || agentSessionName(run),
+        harness: run.agent,
+        name: run.name || agentSessionName(run, harnesses),
         status: run.status,
         color: run.color,
         ticket: run.ticket || undefined,

@@ -4,6 +4,7 @@ defmodule Minions.Agents.Actions do
 
   alias Minions.Agents.{
     ActionRun,
+    Harnesses,
     Runtime,
     Session,
     SessionColor,
@@ -15,7 +16,6 @@ defmodule Minions.Agents.Actions do
   }
 
   alias Minions.Workflow.{
-    AgentSettings,
     Reservation,
     WorkingDirectory,
     WorkItem,
@@ -126,14 +126,14 @@ defmodule Minions.Agents.Actions do
     do: Minions.Agents.TmuxSessions.stop(params["token"])
 
   defp execute("skill_details", params, actor) do
-    agent = agent(params)
-    definition = SkillDefinition.by_key!(params["key"])
+    harness = skill_harness!(params)
+    definition = params["key"] |> SkillDefinition.by_key!() |> allowed!(harness)
     base = launch_target(params) |> launch_context() |> skill_context()
     {context, options, warnings} = SkillContext.prepare(definition, base)
 
     %{
-      profile: profile(definition.key, agent),
-      fullscreen: fullscreen(actor, agent),
+      profile: profile(definition.key, harness),
+      fullscreen: fullscreen(actor, harness.key),
       context: context,
       defaults: SkillForm.defaults(definition, context),
       options: options,
@@ -143,7 +143,8 @@ defmodule Minions.Agents.Actions do
 
   # The invocation the form's current values would send, before shared instructions.
   defp execute("preview_skill", params, _) do
-    definition = SkillDefinition.by_key!(params["key"])
+    harness = skill_harness!(params)
+    definition = params["key"] |> SkillDefinition.by_key!() |> allowed!(harness)
     base = launch_target(params) |> launch_context() |> skill_context()
     SkillContext.check_requirements!(definition, base)
     {context, options, _} = SkillContext.prepare(definition, base, strict: true)
@@ -152,16 +153,16 @@ defmodule Minions.Agents.Actions do
 
     %{
       invocation:
-        Runtime.skill_invocation(%{
-          agent: agent(params),
-          skill: definition.skill,
-          inputs: %{"arguments" => arguments}
-        })
+        Runtime.skill_invocation(
+          %{skill: definition.skill, inputs: %{"arguments" => arguments}},
+          harness
+        )
     }
   end
 
   defp execute("start_skill", params, actor) do
-    definition = SkillDefinition.by_key!(params["key"])
+    harness = skill_harness!(params)
+    definition = params["key"] |> SkillDefinition.by_key!() |> allowed!(harness)
 
     unless definition.enabled,
       do: fail("skill_disabled", "Enable #{definition.label} in Settings before starting it.")
@@ -193,18 +194,19 @@ defmodule Minions.Agents.Actions do
     )
   end
 
-  defp execute("codex_details", _, actor) do
+  defp execute("harness_details", params, actor) do
+    harness = harness!(params)
+
     %{
-      profile: profile("plain", "codex"),
-      fullscreen: fullscreen(actor, "codex"),
+      profile: profile("plain", harness),
+      fullscreen: fullscreen(actor, harness.key),
       prompt: Runtime.plain_prompt()
     }
   end
 
-  defp execute("start_codex", %{"work_item_id" => id} = params, actor) do
-    params = Map.put(params, "agent", "codex")
-
-    start_run(actor, id, "codex", "plain", params, fn item, _directory, info ->
+  # A plain run's skill is "plain".
+  defp execute("start_harness", %{"work_item_id" => id} = params, actor) do
+    start_run(actor, id, "plain", "plain", params, fn item, _directory, info ->
       %{
         branch: info.branch,
         repository: get(Repository, item.repository_id).name,
@@ -213,38 +215,8 @@ defmodule Minions.Agents.Actions do
     end)
   end
 
-  defp execute("start_codex", %{"directory_id" => id} = params, actor) do
-    params = Map.put(params, "agent", "codex")
-
-    start_run(actor, {:directory, id}, "codex", "plain", params, fn _item, _directory, info ->
-      %{branch: info.branch, repository: Map.get(info, :name)}
-    end)
-  end
-
-  defp execute("claude_details", _, actor) do
-    %{
-      profile: profile("plain", "claude"),
-      fullscreen: fullscreen(actor, "claude"),
-      prompt: Runtime.plain_prompt()
-    }
-  end
-
-  defp execute("start_claude", %{"work_item_id" => id} = params, actor) do
-    params = Map.put(params, "agent", "claude")
-
-    start_run(actor, id, "claude", "plain", params, fn item, _directory, info ->
-      %{
-        branch: info.branch,
-        repository: get(Repository, item.repository_id).name,
-        work_item_id: item.id
-      }
-    end)
-  end
-
-  defp execute("start_claude", %{"directory_id" => id} = params, actor) do
-    params = Map.put(params, "agent", "claude")
-
-    start_run(actor, {:directory, id}, "claude", "plain", params, fn _item, _directory, info ->
+  defp execute("start_harness", %{"directory_id" => id} = params, actor) do
+    start_run(actor, {:directory, id}, "plain", "plain", params, fn _item, _directory, info ->
       %{branch: info.branch, repository: Map.get(info, :name)}
     end)
   end
@@ -264,16 +236,18 @@ defmodule Minions.Agents.Actions do
         item = reservation && get(WorkItem, reservation.work_item_id)
         directory = get(WorkingDirectory, session.directory_id)
 
-        # Restarting relies on Codex's own screen; start a new Claude session instead.
-        if run.agent == "claude",
-          do: fail("retry_unsupported", "Start a new Claude session instead.")
+        label = Harnesses.label(run.agent)
+
+        # Restarting in place relies on the agent's own commands, such as /clear.
+        unless Harnesses.get(run.agent) && Harnesses.capabilities(run.agent).retry,
+          do: fail("retry_unsupported", "Start a new #{label} session instead.")
 
         if directory.removed_at,
-          do: fail("directory_removed", "Restore this directory before retrying Codex.")
+          do: fail("directory_removed", "Restore this directory before retrying #{label}.")
 
         info = Minions.LocalGit.Discovery.validate!(directory)
 
-        if run.skill not in ["codex", "claude"] do
+        unless Runtime.plain?(run) do
           unless Map.has_key?(run.inputs, "arguments"),
             do: fail("retry_unsupported", "Start a new session for this action instead.")
 
@@ -365,77 +339,77 @@ defmodule Minions.Agents.Actions do
 
   defp session_changes(_), do: fail("invalid_action", "Invalid session changes.")
 
-  defp agent(params) do
-    case Map.get(params, "agent", "codex") do
-      agent when agent in ["codex", "claude"] -> agent
-      _ -> fail("invalid_agent", "Choose Codex or Claude.")
+  # No default: a missing, unknown or disabled harness fails.
+  defp harness!(params), do: Harnesses.enabled!(params["harness"])
+
+  defp skill_harness!(params) do
+    harness = harness!(params)
+
+    unless Harnesses.capabilities(harness.key).skills,
+      do: fail("harness_not_supported", "#{harness.label} can't run skills.")
+
+    harness
+  end
+
+  # An empty allowlist means every harness.
+  defp allowed!(definition, harness) do
+    unless definition.harnesses == [] or harness.key in definition.harnesses do
+      labels = Enum.map_join(definition.harnesses, ", ", &Harnesses.label/1)
+
+      fail(
+        "harness_not_allowed",
+        "#{definition.label} runs only on #{labels}. Choose one of those."
+      )
     end
+
+    definition
   end
 
-  # Each agent keeps its own settings; Codex profiles keep their original names.
-  def profile_name("plain", agent), do: agent
-  def profile_name(base, "codex"), do: base
-  def profile_name(base, "claude"), do: "claude_" <> base
+  # A skill without its own settings uses the plain harness's, then the harness's defaults.
+  defp profile(base, harness), do: Minions.Agents.Profiles.resolve(harness, base)
 
-  # A skill without its own settings uses the plain agent's.
-  defp profile(base, agent) do
-    settings =
-      find(AgentSettings, name: profile_name(base, agent)) ||
-        (base != "plain" && find(AgentSettings, name: profile_name("plain", agent)))
+  # The user's last fullscreen choice for each harness prefills its next launch.
+  defp fullscreen(actor, key), do: key in (actor.fullscreen_harnesses || [])
 
-    %{
-      model: if(settings, do: settings.model, else: default_model(agent)),
-      effort: if(settings, do: settings.effort, else: default_effort(agent))
-    }
-  end
+  defp remember_fullscreen!(actor, key, value) do
+    current = actor.fullscreen_harnesses || []
 
-  # The user's last fullscreen choice for each agent prefills its next launch.
-  defp fullscreen(actor, agent), do: Map.get(actor, fullscreen_field(agent), false)
+    if key in current != value do
+      harnesses = if value, do: current ++ [key], else: List.delete(current, key)
 
-  defp remember_fullscreen!(actor, agent, value) do
-    field = fullscreen_field(agent)
-
-    if Map.get(actor, field) != value,
-      do: Ash.update!(actor, %{field => value}, action: :update_fullscreen, actor: actor)
+      Ash.update!(actor, %{fullscreen_harnesses: harnesses},
+        action: :update_fullscreen,
+        actor: actor
+      )
+    end
   end
 
   # A model or effort changed at a skill's launch becomes that skill's setting for
   # later runs. Plain sessions don't save: their settings are every unsaved skill's fallback.
-  defp remember_profile!("plain", _agent, _configured, _settings), do: :ok
+  defp remember_profile!("plain", _harness, _configured, _settings), do: :ok
 
-  defp remember_profile!(base, agent, configured, settings) do
-    if {configured.model, configured.effort} != {settings.model, settings.effort} do
-      name = profile_name(base, agent)
-
-      upsert(AgentSettings, [name: name], %{
-        name: name,
-        model: settings.model,
-        effort: settings.effort
-      })
-    end
+  defp remember_profile!(base, harness, configured, settings) do
+    if {configured.model, configured.effort} != {settings.model, settings.effort},
+      do: Minions.Agents.Profiles.save!(harness, base, settings.model, settings.effort)
   end
 
-  defp fullscreen_field("codex"), do: :codex_fullscreen
-  defp fullscreen_field("claude"), do: :claude_fullscreen
-
-  defp default_model("claude"), do: "claude-opus-5-5"
-  defp default_model("codex"), do: "gpt-6.1-sol"
-
-  defp default_effort("claude"), do: "medium"
-  defp default_effort("codex"), do: "high"
-
   defp start_run(actor, item_id, skill, profile_base, params, inputs_for) do
-    agent = agent(params)
-    configured = profile(profile_base, agent)
+    harness = harness!(params)
+    agent = harness.key
+    configured = profile(profile_base, harness)
 
     settings =
-      configured
-      |> Map.put(:fullscreen, fullscreen(actor, agent))
-      |> Minions.Agents.LaunchOptions.resolve(params)
+      Minions.Agents.LaunchOptions.resolve(
+        harness,
+        Map.put(configured, :fullscreen, fullscreen(actor, agent)),
+        params
+      )
 
-    # Claude's CLI has no "ultra" effort.
-    if agent == "claude" and settings.effort not in ~w(low medium high xhigh max),
-      do: fail("invalid_effort", "Choose a reasoning effort Claude supports.")
+    # A harness that can't run inline always runs fullscreen.
+    settings =
+      if Harnesses.capabilities(agent).inline,
+        do: settings,
+        else: %{settings | fullscreen: true}
 
     additional_prompt = Minions.Agents.LaunchOptions.additional_prompt(params)
     Enum.each(["tmux", Runtime.agent_executable(agent)], &Runtime.executable!/1)
@@ -450,7 +424,7 @@ defmodule Minions.Agents.Actions do
                do:
                  fail(
                    "directory_removed",
-                   "Restore this directory before starting #{Runtime.agent_name(agent)}."
+                   "Restore this directory before starting #{harness.label}."
                  )
 
              if item && item.preparation == "running",
@@ -463,7 +437,7 @@ defmodule Minions.Agents.Actions do
                |> inputs_for.(directory, info)
                |> Map.put(:additional_prompt, additional_prompt)
 
-             Minions.Agents.Harness.remember_model!(settings.model, agent)
+             Minions.Workflow.Model.remember!(harness, settings.model)
 
              session =
                create(Session, %{
@@ -489,7 +463,7 @@ defmodule Minions.Agents.Actions do
                })
 
              remember_fullscreen!(actor, agent, settings.fullscreen)
-             remember_profile!(profile_base, agent, configured, settings)
+             remember_profile!(profile_base, harness, configured, settings)
 
              {session, run, directory.path}
            end) do
@@ -516,14 +490,18 @@ defmodule Minions.Agents.Actions do
 
              {:ok, terminal} = Minions.Agents.Terminal.ensure(current)
 
-             # Claude starts with its prompt; Codex has it typed once its screen is ready.
+             # Some agents start with their prompt; others have it typed once their
+             # screen is ready.
              run =
-               if agent == "claude",
-                 do: update(run, %{status: "running"}),
-                 else:
+               case Harnesses.adapter!(agent).prompt_delivery() do
+                 :argv ->
+                   update(run, %{status: "running"})
+
+                 {:typed, _ready?} ->
                    tap(run, fn run ->
                      :ok = Minions.Agents.Terminal.start_action(terminal, run)
                    end)
+               end
 
              snapshot(current, run)
            end) do
@@ -538,7 +516,7 @@ defmodule Minions.Agents.Actions do
         update(run, %{
           status: "failed",
           error:
-            "Unable to launch #{Runtime.agent_name(agent)}. Check tmux and #{Runtime.agent_name(agent)} installation.",
+            "Unable to launch #{harness.label}. Check tmux and #{harness.label} installation.",
           finished_at: now()
         })
 
@@ -650,7 +628,7 @@ defmodule Minions.Agents.Actions do
             update(run, %{
               status: "failed",
               error:
-                "#{Runtime.agent_name(run.agent)} exited with an error. See its terminal output.",
+                "#{Harnesses.label(run.agent)} exited with an error. See its terminal output.",
               finished_at: now()
             })
 

@@ -2,6 +2,8 @@ defmodule Minions.LocalGit.Command do
   alias Minions.Workflow.Store
 
   def run(executable, args, opts \\ []) do
+    opts = Keyword.put_new(opts, :label, Path.basename(executable))
+
     executable =
       System.find_executable(executable) ||
         Store.fail("missing_tool", "Install #{executable} and restart the application.")
@@ -18,10 +20,49 @@ defmodule Minions.LocalGit.Command do
 
     opts = Keyword.put(opts, :env, env)
 
+    # stderr: :on_failure keeps stderr out of a successful command's output, where
+    # a warning would corrupt JSON, and appends it when the command fails.
+    stderr_file =
+      if Keyword.get(opts, :stderr) == :on_failure,
+        do: Path.join(System.tmp_dir!(), "minions-stderr-#{System.unique_integer([:positive])}")
+
+    {executable, args} =
+      if stderr_file,
+        do:
+          {System.find_executable("sh"),
+           ["-c", ~s(exec "$0" "$@" 2>"$MINIONS_STDERR_FILE"), executable | args]},
+        else: {executable, args}
+
+    opts =
+      if stderr_file,
+        do: Keyword.update!(opts, :env, &[{"MINIONS_STDERR_FILE", stderr_file} | &1]),
+        else: opts
+
+    try do
+      run_port(executable, args, opts) |> with_stderr(stderr_file)
+    after
+      if stderr_file, do: File.rm(stderr_file)
+    end
+  end
+
+  defp with_stderr(result, nil), do: result
+  defp with_stderr({_output, 0} = result, _file), do: result
+
+  defp with_stderr({output, status}, file) do
+    case File.read(file) do
+      {:ok, stderr} when stderr != "" -> {String.trim(output <> "\n" <> stderr), status}
+      _ -> {output, status}
+    end
+  end
+
+  defp run_port(executable, args, opts) do
     task =
       Task.async(fn ->
         stderr_opts =
-          if Keyword.get(opts, :stderr_to_stdout, true), do: [:stderr_to_stdout], else: []
+          if Keyword.get(opts, :stderr, :stdout) == :stdout and
+               Keyword.get(opts, :stderr_to_stdout, true),
+             do: [:stderr_to_stdout],
+             else: []
 
         port =
           Port.open(
@@ -55,7 +96,7 @@ defmodule Minions.LocalGit.Command do
       _ ->
         Store.fail(
           "command_timeout",
-          "#{Path.basename(executable)} timed out. Check authentication and network access."
+          "#{Keyword.fetch!(opts, :label)} timed out. Check authentication and network access."
         )
     end
   end

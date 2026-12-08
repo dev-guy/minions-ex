@@ -2,15 +2,15 @@
   "attributes": [
     {
       "allow_nil?": false,
-      "default": "fragment(\"gen_random_uuid()\")",
+      "default": "\"default\"",
       "generated?": false,
       "precision": null,
       "primary_key?": true,
       "references": null,
       "scale": null,
       "size": null,
-      "source": "id",
-      "type": "uuid"
+      "source": "name",
+      "type": "text"
     },
     {
       "allow_nil?": false,
@@ -21,7 +21,19 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "name",
+      "source": "harness",
+      "type": "text"
+    },
+    {
+      "allow_nil?": true,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": null,
+      "scale": null,
+      "size": null,
+      "source": "skill_path",
       "type": "text"
     }
   ],
@@ -30,24 +42,9 @@
   "create_table_options": null,
   "custom_indexes": [],
   "custom_statements": [],
-  "has_create_action": false,
-  "hash": "8B444ACD7EE20FB80DA115B7328598FABC76BA8F24819A94A3599EB092821DD1",
-  "identities": [
-    {
-      "all_tenants?": false,
-      "base_filter": null,
-      "index_name": "model_vendors_unique_name_index",
-      "keys": [
-        {
-          "type": "atom",
-          "value": "name"
-        }
-      ],
-      "name": "unique_name",
-      "nils_distinct?": true,
-      "where": null
-    }
-  ],
+  "has_create_action": true,
+  "hash": "C34788EE6C76809CD7FAC3BA78A5E2426714DC4E0ECECBEAE7405BFCA4AB5BFD",
+  "identities": [],
   "multitenancy": {
     "attribute": null,
     "global": null,
@@ -55,6 +52,6 @@
   },
   "repo": "Elixir.Minions.Repo",
   "schema": null,
-  "table": "model_vendors",
+  "table": "review_check_settings",
   "temporal": null
 }

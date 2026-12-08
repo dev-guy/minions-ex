@@ -1,23 +1,165 @@
 defmodule Minions.Agents.Harness do
-  @moduledoc "Codex and Claude are harnesses, not models; each runs only its vendor's models."
-  import Minions.Workflow.Store
-  alias Minions.Workflow.{Model, ModelVendor}
+  @moduledoc """
+  An agent CLI Minions can start, such as Claude Code, Codex or Antigravity. Rows are
+  seeded by migration and only configured afterwards; a harness that is no longer
+  wanted is disabled, so old runs keep their label. `key` is what runs and settings
+  store; `executable` is the command, which need not match the key.
+  """
+  use Ash.Resource,
+    otp_app: :minions,
+    domain: Minions.Workflow,
+    data_layer: AshPostgres.DataLayer,
+    extensions: [AshTypescript.Resource]
 
-  @vendors %{"codex" => "OpenAI", "claude" => "Anthropic"}
+  alias Minions.Agents.{HarnessAdapter, Harnesses}
 
-  def vendor(harness), do: Map.fetch!(@vendors, harness)
+  @colors ~w(amber blue teal violet rose slate)
+  @model_pattern ~r/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/
 
-  # Settings profiles are named after their harness: "claude_*" runs Claude.
-  def for_profile("claude" <> _), do: "claude"
-  def for_profile(_profile), do: "codex"
+  def colors, do: @colors
 
-  # Call inside a workflow transaction so concurrent launches cannot race the unique name.
-  def remember_model!(name, harness) do
-    unless find(Model, name: name) do
-      vendor = find(ModelVendor, name: vendor(harness))
-      create(Model, %{name: name, vendor_id: vendor.id})
+  postgres do
+    table "harnesses"
+    repo Minions.Repo
+  end
+
+  typescript do
+    type_name "Harness"
+  end
+
+  actions do
+    defaults [:read]
+
+    read :list do
+      prepare build(sort: [position: :asc, label: :asc])
     end
 
-    :ok
+    update :configure do
+      require_atomic? false
+
+      accept [
+        :label,
+        :executable,
+        :enabled,
+        :position,
+        :default_model,
+        :default_effort,
+        :color
+      ]
+
+      validate fn changeset, _context ->
+        effort = Ash.Changeset.get_attribute(changeset, :default_effort)
+
+        if effort in Ash.Changeset.get_attribute(changeset, :efforts),
+          do: :ok,
+          else: {:error, field: :default_effort, message: "is not one of this harness's efforts"}
+      end
+
+      validate fn changeset, _context ->
+        if Ash.Changeset.get_attribute(changeset, :enabled) or
+             Harnesses.enabled_count(changeset.data.id) > 0,
+           do: :ok,
+           else: {:error, field: :enabled, message: "Keep at least one harness enabled."}
+      end
+
+      # Readers see the change once it commits.
+      change after_transaction(fn _changeset, result, _context ->
+               Harnesses.invalidate()
+               result
+             end)
+    end
+  end
+
+  validations do
+    validate one_of(:adapter, HarnessAdapter.adapter_keys())
+    validate one_of(:color, @colors)
+  end
+
+  attributes do
+    uuid_primary_key :id, public?: true
+
+    attribute :key, :string,
+      public?: true,
+      allow_nil?: false,
+      constraints: [match: ~r/^[a-z][a-z0-9_-]{0,39}$/]
+
+    attribute :label, :string,
+      public?: true,
+      allow_nil?: false,
+      constraints: [trim?: true, max_length: 40]
+
+    # One of HarnessAdapter.adapter_keys/0; checked below.
+    attribute :adapter, :string, public?: true, allow_nil?: false
+
+    # A command name found on the PATH, or an absolute path. It is also the process
+    # name tmux reports for a running agent.
+    attribute :executable, :string,
+      public?: true,
+      allow_nil?: false,
+      constraints: [match: ~r/^[^\s]{1,255}$/]
+
+    attribute :enabled, :boolean, public?: true, allow_nil?: false, default: true
+    attribute :position, :integer, public?: true, allow_nil?: false, default: 0
+
+    attribute :default_model, :string,
+      public?: true,
+      constraints: [trim?: true, match: @model_pattern]
+
+    attribute :default_effort, :string,
+      public?: true,
+      allow_nil?: false,
+      constraints: [match: ~r/^[a-z][a-z0-9_-]{0,19}$/]
+
+    attribute :efforts, {:array, :string},
+      public?: true,
+      allow_nil?: false,
+      constraints: [min_length: 1, items: [match: ~r/^[a-z][a-z0-9_-]{0,19}$/]]
+
+    attribute :skill_prefix, :string,
+      public?: true,
+      allow_nil?: false,
+      constraints: [match: ~r/^[^\sA-Za-z0-9]$/]
+
+    # A chip palette token; the CSS holds the colors.
+    attribute :color, :string, public?: true, allow_nil?: false
+
+    create_timestamp :inserted_at
+    update_timestamp :updated_at
+  end
+
+  relationships do
+    has_many :models, Minions.Workflow.Model, public?: true, sort: [name: :asc]
+  end
+
+  calculations do
+    # Not cached: a CLI installed while Minions runs shows up on the next read.
+    calculate :installed,
+              :boolean,
+              fn records, _context ->
+                Enum.map(records, &Harnesses.installed?/1)
+              end,
+              public?: true,
+              allow_nil?: false
+
+    calculate :capabilities,
+              :map,
+              fn records, _context ->
+                Enum.map(records, &HarnessAdapter.module!(&1.adapter).capabilities())
+              end,
+              public?: true,
+              allow_nil?: false,
+              constraints: [
+                fields: [
+                  inline: [type: :boolean, allow_nil?: false],
+                  retry: [type: :boolean, allow_nil?: false],
+                  skills: [type: :boolean, allow_nil?: false],
+                  pr_assessment: [type: :boolean, allow_nil?: false],
+                  inbox: [type: :boolean, allow_nil?: false]
+                ]
+              ]
+  end
+
+  identities do
+    identity :unique_key, [:key]
   end
 end

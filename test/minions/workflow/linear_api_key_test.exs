@@ -376,4 +376,48 @@ defmodule Minions.LinearApiKeyTest do
 
     assert :ok == Minions.Integrations.SyncWorker.perform(%Oban.Job{args: %{"kind" => "linear"}})
   end
+
+  test "search results and tracked tickets carry the parent of a sub-issue", %{alice: alice} do
+    Linear.configure_api_key(alice, "key")
+
+    issue = %{
+      "id" => Ash.UUID.generate(),
+      "identifier" => "TEST-124",
+      "title" => "Child work",
+      "url" => "https://linear.app/test/issue/TEST-124",
+      "state" => %{"name" => "Todo"},
+      "parent" => %{
+        "identifier" => "TEST-100",
+        "title" => "Parent work",
+        "url" => "https://linear.app/test/issue/TEST-100"
+      }
+    }
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      assert Jason.decode!(body)["query"] =~ "parent { identifier title url }"
+
+      Req.Test.json(conn, %{
+        data: %{searchIssues: %{nodes: [issue], pageInfo: %{hasNextPage: false}}}
+      })
+    end)
+
+    assert [%{"parent" => %{"identifier" => "TEST-100"}}] =
+             Linear.search(alice, "Child", nil, "linear")["nodes"]
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      {:ok, body, conn} = Plug.Conn.read_body(conn)
+      assert Jason.decode!(body)["query"] =~ "parent { identifier title }"
+      Req.Test.json(conn, %{data: %{issue: issue}})
+    end)
+
+    Linear.track(alice, issue["id"])
+
+    assert [
+             %{
+               "identifier" => "TEST-124",
+               "parent" => %{"identifier" => "TEST-100", "title" => "Parent work"}
+             }
+           ] = Linear.search(alice, "TEST-124", nil, "tracked")["nodes"]
+  end
 end

@@ -33,17 +33,22 @@ export type SkillDefinition = {
   requires: ("pr" | "ticket")[];
   branchNot: string[];
   samplePrompts: string[];
+  // Harness keys it runs on; empty means every harness that runs skills.
+  harnesses: string[];
   position: number;
   enabled: boolean;
 };
 export type SkillValue = boolean | number | string | string[] | null;
 export type SkillValues = Record<string, SkillValue>;
 
-// Plain agents are built in; every other session type is a skill definition.
-export type ActionKind = "codex" | "claude" | `skill:${string}`;
+// A plain session on a harness, or a skill definition.
+export type ActionKind = `harness:${string}` | `skill:${string}`;
 export const skillKind = (key: string): ActionKind => `skill:${key}`;
+export const harnessKind = (key: string): ActionKind => `harness:${key}`;
 export const skillKeyOf = (kind: ActionKind) =>
   kind.startsWith("skill:") ? kind.slice("skill:".length) : null;
+export const harnessKeyOf = (kind: ActionKind) =>
+  kind.startsWith("harness:") ? kind.slice("harness:".length) : null;
 
 export const skillsKey = ["skill-definitions"];
 
@@ -64,6 +69,7 @@ export function useSkillDefinitions() {
             "requires",
             "branchNot",
             "samplePrompts",
+            "harnesses",
             "position",
             "enabled",
             {

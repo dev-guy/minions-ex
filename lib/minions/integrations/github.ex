@@ -520,7 +520,9 @@ defmodule Minions.Integrations.GitHub do
           "-f",
           "name=" <> name
         ],
-        env
+        env,
+        # Its JSON is read even when it fails, so gh's error text stays out.
+        stderr_to_stdout: false
       )
 
     with {:ok, %{"data" => %{"repository" => %{} = found}}} <- Jason.decode(output) do
@@ -543,9 +545,9 @@ defmodule Minions.Integrations.GitHub do
     |> List.first()
   end
 
-  defp command(args, env \\ []) do
+  defp command(args, env \\ [], opts \\ [stderr: :on_failure]) do
     runner = Application.get_env(:minions, :github_command, &Command.run/3)
-    runner.("gh", args, env: env)
+    runner.("gh", args, [env: env] ++ opts)
   end
 
   defp json(args, env) do
