@@ -510,15 +510,22 @@ this installation (see [Known issues and caveats](#known-issues-and-caveats)).
   it; once no version uses it, it's deleted an hour or more later. To delete
   one at once and everywhere, click it and choose **Delete image permanently**;
   earlier versions then show "Image deleted" in its place.
-- **Saving is automatic.** Edits save a few seconds after you stop typing, and
-  at least every 30 seconds while you keep typing. The status beside the
-  buttons shows whether anything is unsaved.
+- **Saving is automatic.** Edits save a second after you stop typing, and at
+  least every 3 seconds while you keep typing. The status beside the
+  buttons shows whether anything is unsaved. Closing or reloading the page
+  before the last edits save asks first, and if they can't be saved when you
+  open another document, you choose whether to stay or discard them.
 - **History** lists earlier versions. A version takes the saves made in its
   first 30 seconds; later saves start a new one. **Save version** saves any
   unsaved edits and keeps the text as it is now as a version, so your next
   edits start a new one; use it to mark a good state before a big change. It's
   off until you edit again. Open a version to read it, and choose **Restore
   this version** to make a copy of it the current one.
+- **Show** above the history list keeps it short without deleting anything:
+  **At most 2 per hour**, for example, shows the last version from each half
+  hour of your local time, plus the first version. **From** and **To** limit
+  the list to the days between them; either can be left empty. **Show all**
+  clears both.
 - **Renaming** a document that has history asks first, because earlier versions
   keep the old title. Choose **Make a copy instead** to leave the original
   alone. **Create a Copy** copies the current text into a new document.

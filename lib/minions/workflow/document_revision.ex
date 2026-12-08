@@ -29,7 +29,29 @@ defmodule Minions.Workflow.DocumentRevision do
 
     read :history do
       argument :document_id, :uuid, allow_nil?: false
-      filter expr(document_id == ^arg(:document_id))
+
+      # Thins the list to at most this many versions per hour: each hour, in the
+      # viewer's own time, splits into equal slots and the last saved version of
+      # each slot stays. The first version always stays.
+      argument :per_hour, :integer, constraints: [min: 1, max: 60]
+
+      # The viewer's offset from UTC, as JavaScript's getTimezoneOffset() gives it
+      # (UTC minus local), so slots start on the viewer's own hours.
+      argument :utc_offset_minutes, :integer,
+        default: 0,
+        constraints: [min: -24 * 60, max: 24 * 60]
+
+      # Versions last saved in [from, to); either end may be left open.
+      argument :from, :utc_datetime_usec
+      argument :to, :utc_datetime_usec
+
+      filter expr(
+               document_id == ^arg(:document_id) and
+                 (is_nil(^arg(:from)) or updated_at >= ^arg(:from)) and
+                 (is_nil(^arg(:to)) or updated_at < ^arg(:to))
+             )
+
+      prepare &thin_history/2
       prepare build(sort: [inserted_at: :desc, id: :desc])
 
       pagination offset?: true,
@@ -63,6 +85,7 @@ defmodule Minions.Workflow.DocumentRevision do
       end
 
       change relate_actor(:author)
+      change &announce/2
     end
 
     update :autosave do
@@ -89,6 +112,7 @@ defmodule Minions.Workflow.DocumentRevision do
       end
 
       change optimistic_lock(:lock_version)
+      change &announce/2
     end
   end
 
@@ -167,6 +191,57 @@ defmodule Minions.Workflow.DocumentRevision do
     first :author_last_name, :author, :last_name, authorize?: false
     first :author_username, :author, :username, authorize?: false
     first :author_email, :author, :email, authorize?: false
+  end
+
+  # Not on :initial, which runs inside Document's :start; that announces itself.
+  defp announce(changeset, _context) do
+    Minions.Workflow.Document.broadcast_after_commit(changeset, "saved", fn revision ->
+      %{
+        documentId: revision.document_id,
+        revisionId: revision.id,
+        lockVersion: revision.lock_version,
+        newRevision: changeset.action_type == :create
+      }
+    end)
+  end
+
+  require Ash.Query
+
+  defp thin_history(query, _context) do
+    case Ash.Query.get_argument(query, :per_hour) do
+      nil ->
+        query
+
+      per_hour ->
+        offset = Ash.Query.get_argument(query, :utc_offset_minutes) || 0
+
+        Ash.Query.filter(
+          query,
+          kind == :created or
+            fragment(
+              """
+              ? IN (
+                SELECT ranked.id FROM (
+                  SELECT r.id, row_number() OVER (
+                    PARTITION BY floor(
+                      extract(epoch FROM r.updated_at - make_interval(mins => ?::integer))
+                        * ?::integer / 3600
+                    )
+                    ORDER BY r.updated_at DESC, r.id DESC
+                  ) AS place
+                  FROM document_revisions AS r
+                  WHERE r.document_id = ?
+                ) AS ranked
+                WHERE ranked.place = 1
+              )
+              """,
+              id,
+              ^offset,
+              ^per_hour,
+              document_id
+            )
+        )
+    end
   end
 
   defp adopt_images(changeset) do

@@ -42,6 +42,12 @@ defmodule MinionsWeb.IdleTimeout do
   defp expire(conn, user) do
     MinionsWeb.Endpoint.broadcast("agents:user:#{user.id}", "disconnect", %{})
 
+    MinionsWeb.Endpoint.broadcast(
+      MinionsWeb.DocumentSocket.user_topic(user.id),
+      "disconnect",
+      %{}
+    )
+
     conn
     |> AshAuthentication.Phoenix.Controller.clear_session(:minions)
     |> assign(:current_user, nil)

@@ -35,6 +35,12 @@ defmodule MinionsWeb.AuthController do
   def sign_out(conn, params) do
     if user = conn.assigns[:current_user] do
       MinionsWeb.Endpoint.broadcast("agents:user:#{user.id}", "disconnect", %{})
+
+      MinionsWeb.Endpoint.broadcast(
+        MinionsWeb.DocumentSocket.user_topic(user.id),
+        "disconnect",
+        %{}
+      )
     end
 
     conn
