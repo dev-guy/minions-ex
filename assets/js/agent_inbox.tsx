@@ -12,6 +12,8 @@ import { ElapsedTime } from "./elapsed_time";
 import { SessionHeaderLinks, useOpenSession } from "./terminal_history_menu";
 import type { TerminalVisit } from "./terminal_history";
 import { agentSessionName } from "./workspace_session_switcher";
+import { harnessLabel, useHarnesses, type Harness } from "./harnesses";
+import { HarnessChip } from "./harness_chip";
 import { useSessionSnapshot } from "./workspace_sessions";
 import { useTopBarPopup } from "./top_bar_popups";
 import { SHOW_DIRECTORY_ROW } from "./directory_path";
@@ -27,6 +29,8 @@ export type InboxItem = {
   id: string;
   eventId: string;
   provider: string;
+  // The launch's harness key, which the chip shows.
+  harness: string;
   kind: string;
   toolLabel: string | null;
   occurredAt: string;
@@ -48,6 +52,7 @@ const FIELDS = [
   "id",
   "eventId",
   "provider",
+  "harness",
   "kind",
   "toolLabel",
   "occurredAt",
@@ -58,16 +63,13 @@ const FIELDS = [
   "sessionId",
 ] as const;
 const attentionKey = ["agent-inbox", "attention"] as const;
-const dismissedKey = ["agent-inbox", "dismissed"] as const;
-const DISMISSED_PAGE_SIZE = 10;
-type DismissedPage = { results: InboxItem[]; count: number; hasMore: boolean };
+const historyKey = ["agent-inbox", "history"] as const;
+const HISTORY_PAGE_SIZE = 10;
+type HistoryPage = { results: InboxItem[]; count: number; hasMore: boolean };
 const healthKey = ["agent-inbox", "health"] as const;
 // The drainer runs every half second, so new items show within two seconds.
 const LIVE_POLL_MS = 1_500;
 const TOAST_MS = 20_000;
-
-const providerName = (provider: string) =>
-  provider === "claude_code" ? "Claude" : "Codex";
 
 const NOTICES: Record<string, string> = {
   approval_requested: "is asking for approval",
@@ -78,8 +80,9 @@ const TITLES: Record<string, string> = {
   question_asked: "Question for you",
 };
 
-const itemNotice = (item: InboxItem) =>
-  `${providerName(item.provider)} ${
+// "Antigravity is asking you a question", from the item's harness label.
+const itemNotice = (item: InboxItem, harnesses: Harness[] | undefined) =>
+  `${harnessLabel(harnesses, item.harness)} ${
     NOTICES[item.kind] ?? "is waiting for your input"
   }`;
 
@@ -114,15 +117,18 @@ function useNotificationPermission() {
 // the item leaves the inbox.
 const browserNotices = new Map<string, Notification>();
 
-function showBrowserNotice(item: InboxItem, body: string, onClick: () => void) {
+function showBrowserNotice(
+  item: InboxItem,
+  title: string,
+  body: string,
+  onClick: () => void,
+) {
   if (currentPermission() !== "granted") return;
   // The page is in front, so its own toast is enough.
   if (!document.hidden && document.hasFocus()) return;
   try {
     const notice = new Notification(
-      item.toolLabel
-        ? `${itemNotice(item)} · ${item.toolLabel}`
-        : itemNotice(item),
+      item.toolLabel ? `${title} · ${item.toolLabel}` : title,
       { body, tag: `agent-inbox-${item.id}` },
     );
     notice.onclick = () => {
@@ -229,6 +235,18 @@ function useInboxActions() {
     onSuccess: (item) => replaceItem(cache, item),
     onSettled: refresh,
   });
+  const unread = useMutation({
+    mutationFn: (id: string) =>
+      unwrap(
+        rpc.markAgentNotificationUnread({
+          headers: headers(),
+          identity: id,
+          fields: [...FIELDS],
+        }),
+      ) as Promise<InboxItem>,
+    onSuccess: (item) => replaceItem(cache, item),
+    onSettled: refresh,
+  });
   const close = useMutation({
     mutationFn: (id: string) =>
       unwrap(
@@ -240,21 +258,21 @@ function useInboxActions() {
       ) as Promise<InboxItem>,
     onSettled: refresh,
   });
-  return { seen, close };
+  return { seen, unread, close };
 }
 
-// The most recently dismissed items, one page at a time.
-function useDismissed(offset: number) {
+// Items no longer waiting on the operator, most recent first, one page at a time.
+function useHistory(offset: number) {
   return useQuery({
-    queryKey: [...dismissedKey, offset],
+    queryKey: [...historyKey, offset],
     queryFn: () =>
       unwrap(
-        rpc.listDismissedAgentNotifications({
+        rpc.listAgentNotificationHistory({
           headers: headers(),
           fields: [...FIELDS],
-          page: { limit: DISMISSED_PAGE_SIZE, offset, count: true },
+          page: { limit: HISTORY_PAGE_SIZE, offset, count: true },
         }),
-      ) as Promise<DismissedPage>,
+      ) as Promise<HistoryPage>,
     placeholderData: keepPreviousData,
   });
 }
@@ -262,6 +280,7 @@ function useDismissed(offset: number) {
 // The agent session an item came from, its directory, ticket, branch and PR,
 // and whether its terminal can still open or be previewed.
 function useItemSession() {
+  const harnesses = useHarnesses().data;
   const snapshot = useSessionSnapshot();
   const openSession = useOpenSession();
   return (item: InboxItem) => {
@@ -280,7 +299,7 @@ function useItemSession() {
               directory.path.split("/").filter(Boolean).at(-1) ||
               directory.path,
             path: directory.path,
-            name: run.name || agentSessionName(run),
+            name: run.name || agentSessionName(run, harnesses),
             ticket: run.ticket || undefined,
             visitedAt: Date.now(),
           }
@@ -291,7 +310,7 @@ function useItemSession() {
         ? () => openSession.open(visit()!)
         : undefined;
     return {
-      name: run ? run.name || agentSessionName(run) : null,
+      name: run ? run.name || agentSessionName(run, harnesses) : null,
       ticket: run?.ticket ?? null,
       links: entry && (
         <SessionHeaderLinks entry={entry} dashboard={openSession?.dashboard} />
@@ -343,11 +362,11 @@ export function AgentInbox() {
   }, []);
   const waiting = attention.data ?? [];
   if (!enabled && waiting.length === 0) return null;
-  // Opened items stay listed but no longer count as waiting.
+  // Read items stay listed until the agent moves on, but the badge counts unread.
   const unseen = unseenCount(waiting);
   const degraded = !!health.data?.degraded;
   const hint =
-    `Agent inbox: ${unseen} need${unseen === 1 ? "s" : ""} attention` +
+    `Inbox: ${unseen} need${unseen === 1 ? "s" : ""} attention` +
     (degraded ? `. ${health.data?.message ?? "Ingestion is degraded."}` : "");
   return (
     <>
@@ -358,7 +377,7 @@ export function AgentInbox() {
         aria-label={hint}
         aria-expanded={open}
         aria-controls={open ? "agent-inbox-dialog" : undefined}
-        title="Agent inbox"
+        title="Inbox"
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <InboxIcon />
@@ -449,13 +468,13 @@ function InboxDialog({
       }}
     >
       <div className="dialog-heading agent-inbox-heading">
-        <h2 id="agent-inbox-title">Agent inbox</h2>
+        <h2 id="agent-inbox-title">Inbox</h2>
         <button
           id="close-agent-inbox"
           type="button"
           className="close-x"
-          aria-label="Close agent inbox"
-          title="Close agent inbox"
+          aria-label="Close inbox"
+          title="Close inbox"
           onClick={close}
         >
           ×
@@ -494,18 +513,18 @@ function InboxDialog({
           )}
         </ul>
       </section>
-      <DismissedSection onOpen={close} preview={preview} />
+      <HistorySection onOpen={close} preview={preview} />
       <p className="agent-inbox-footnote">
-        An item leaves Needs attention when you dismiss it or when its session
-        gets a new prompt. Dismissing sends nothing; approve or deny in the
-        terminal.
+        Opening an item marks it read; it stays in Needs attention until you
+        dismiss it or the agent moves on. Each session keeps only its newest
+        item. Dismissing sends nothing; approve or deny in the terminal.
       </p>
       {preview.element}
     </dialog>
   );
 }
 
-function DismissedSection({
+function HistorySection({
   onOpen,
   preview,
 }: {
@@ -513,62 +532,62 @@ function DismissedSection({
   preview: TerminalPreviewControl;
 }) {
   const [offset, setOffset] = useState(0);
-  const dismissed = useDismissed(offset);
-  const page = dismissed.data;
+  const history = useHistory(offset);
+  const page = history.data;
   // Dismissing or a smaller total can leave this page past the end.
   useEffect(() => {
     if (page && offset > 0 && offset >= page.count)
-      setOffset(Math.max(0, offset - DISMISSED_PAGE_SIZE));
+      setOffset(Math.max(0, offset - HISTORY_PAGE_SIZE));
   }, [page, offset]);
   return (
     <section
       className="agent-inbox-section"
-      aria-labelledby="agent-inbox-dismissed-title"
+      aria-labelledby="agent-inbox-history-title"
     >
-      <h3 id="agent-inbox-dismissed-title">Dismissed</h3>
-      {dismissed.error && (
+      <h3 id="agent-inbox-history-title">History</h3>
+      {history.error && (
         <p role="alert" className="error">
-          {dismissed.error.message}
+          {history.error.message}
         </p>
       )}
-      <ul id="agent-inbox-dismissed" className="agent-inbox-list">
+      <ul id="agent-inbox-history" className="agent-inbox-list">
         {page?.results.map((item) => (
           <InboxRow
             key={item.id}
             item={item}
             onOpen={onOpen}
             preview={preview}
-            dismissed
+            past
           />
         ))}
         {page && page.count === 0 && (
-          <li className="agent-inbox-empty muted">Nothing dismissed yet.</li>
+          <li className="agent-inbox-empty muted">Nothing here yet.</li>
         )}
       </ul>
-      {page && page.count > DISMISSED_PAGE_SIZE && (
-        <nav className="agent-inbox-pages" aria-label="Dismissed pagination">
+      {page && page.count > HISTORY_PAGE_SIZE && (
+        <nav className="agent-inbox-pages" aria-label="History pagination">
           <button
-            id="agent-inbox-dismissed-previous"
+            id="agent-inbox-history-previous"
             type="button"
             className="secondary small"
-            aria-busy={dismissed.isFetching}
-            disabled={offset === 0 || dismissed.isFetching}
-            onClick={() => setOffset(Math.max(0, offset - DISMISSED_PAGE_SIZE))}
+            aria-busy={history.isFetching}
+            disabled={offset === 0 || history.isFetching}
+            onClick={() => setOffset(Math.max(0, offset - HISTORY_PAGE_SIZE))}
           >
             Previous
           </button>
           <span aria-live="polite">
-            {dismissed.isFetching
+            {history.isFetching
               ? "Loading…"
               : `${offset + 1}–${offset + page.results.length} of ${page.count}`}
           </span>
           <button
-            id="agent-inbox-dismissed-next"
+            id="agent-inbox-history-next"
             type="button"
             className="secondary small"
-            aria-busy={dismissed.isFetching}
-            disabled={!page.hasMore || dismissed.isFetching}
-            onClick={() => setOffset(offset + DISMISSED_PAGE_SIZE)}
+            aria-busy={history.isFetching}
+            disabled={!page.hasMore || history.isFetching}
+            onClick={() => setOffset(offset + HISTORY_PAGE_SIZE)}
           >
             Next
           </button>
@@ -576,6 +595,13 @@ function DismissedSection({
       )}
     </section>
   );
+}
+
+// Why an item is in History.
+function historyState(item: InboxItem) {
+  if (item.closeReason === "superseded") return "Agent moved on";
+  if (item.closeReason) return "Dismissed";
+  return "Terminal closed";
 }
 
 function itemTitle(item: InboxItem) {
@@ -586,18 +612,18 @@ function InboxRow({
   item,
   onOpen,
   preview,
-  dismissed = false,
+  past = false,
 }: {
   item: InboxItem;
   onOpen: () => void;
   preview: TerminalPreviewControl;
-  dismissed?: boolean;
+  past?: boolean;
 }) {
   const session = useItemSession()(item);
-  const { seen, close } = useInboxActions();
+  const { seen, unread, close } = useInboxActions();
   const [error, setError] = useState("");
   const approval = item.kind === "approval_requested";
-  const busy = close.isPending;
+  const busy = close.isPending || unread.isPending;
   const openTerminal = () => {
     if (!session.open) return;
     if (!item.seenAt) seen.mutate(item.id);
@@ -615,25 +641,27 @@ function InboxRow({
       onError: (e) => setError(e.message || "Could not update this item"),
     });
   };
+  const markUnread = () => {
+    setError("");
+    unread.mutate(item.id, {
+      onError: (e) => setError(e.message || "Could not update this item"),
+    });
+  };
   return (
     <li
       id={`agent-inbox-item-${item.id}`}
       className={[
         "agent-inbox-item",
-        approval && !dismissed && "agent-inbox-item-approval",
-        dismissed && "agent-inbox-item-dismissed",
-        !item.seenAt && "agent-inbox-item-unseen",
+        approval && !past && "agent-inbox-item-approval",
+        past && "agent-inbox-item-past",
+        !past && !item.seenAt && "agent-inbox-item-unseen",
       ]
         .filter(Boolean)
         .join(" ")}
     >
       <div className="agent-inbox-item-main">
         <p className="agent-inbox-item-title">
-          <span
-            className={`agent-inbox-provider agent-inbox-provider-${item.provider}`}
-          >
-            {providerName(item.provider)}
-          </span>
+          <HarnessChip harnessKey={item.harness} />
           <strong>{itemTitle(item)}</strong>
           {item.toolLabel && (
             <code className="agent-inbox-tool">{item.toolLabel}</code>
@@ -654,10 +682,10 @@ function InboxRow({
             !session.loading && <span>Unknown session</span>
           )}
           <ElapsedTime since={Date.parse(item.occurredAt)} />
-          {dismissed ? (
-            <span className="agent-inbox-state">Dismissed</span>
+          {past ? (
+            <span className="agent-inbox-state">{historyState(item)}</span>
           ) : (
-            item.seenAt && <span className="agent-inbox-state">Seen</span>
+            item.seenAt && <span className="agent-inbox-state">Read</span>
           )}
         </p>
         {error && (
@@ -705,7 +733,18 @@ function InboxRow({
             </span>
           )
         )}
-        {!dismissed && (
+        {!past && item.seenAt && (
+          <button
+            id={`agent-inbox-unread-${item.id}`}
+            type="button"
+            className="secondary small"
+            disabled={busy}
+            onClick={markUnread}
+          >
+            Mark unread
+          </button>
+        )}
+        {!past && (
           <button
             id={`agent-inbox-dismiss-${item.id}`}
             type="button"
@@ -794,6 +833,8 @@ function InboxToast({
   openInbox: () => void;
 }) {
   const session = useItemSession()(item);
+  const harnesses = useHarnesses().data;
+  const notice = itemNotice(item, harnesses);
   const { seen, close } = useInboxActions();
   const [error, setError] = useState("");
   const { permission, request } = useNotificationPermission();
@@ -819,7 +860,7 @@ function InboxToast({
   useEffect(() => {
     const timer = window.setTimeout(dismiss, TOAST_MS);
     // Outlives the toast: it stays until clicked or the item leaves the inbox.
-    showBrowserNotice(item, meta, () => openRef.current());
+    showBrowserNotice(item, notice, meta, () => openRef.current());
     return () => window.clearTimeout(timer);
     // The timer belongs to this toast; a new dismiss callback must not restart it.
   }, []);
@@ -831,7 +872,7 @@ function InboxToast({
     >
       <div className="agent-inbox-toast-body">
         <p className="agent-inbox-toast-title">
-          {itemNotice(item)}
+          {notice}
           {item.toolLabel && (
             <>
               {" "}
@@ -892,8 +933,8 @@ function InboxToast({
           id={`agent-inbox-toast-inbox-${item.id}`}
           type="button"
           className="agent-inbox-toast-inbox"
-          aria-label="Open the agent inbox"
-          title="Open the agent inbox"
+          aria-label="Open the inbox"
+          title="Open the inbox"
           onClick={() => {
             openInbox();
             dismiss();

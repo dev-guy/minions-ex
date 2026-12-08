@@ -92,6 +92,20 @@ defmodule Minions.Workflow.DocumentRevision do
     end
   end
 
+  # Every saved image is one of this document's own, and images no version
+  # uses any more are swept; see DocumentImage.adopt/2 and sweep/1.
+  changes do
+    change fn changeset, _context ->
+             changeset
+             |> Ash.Changeset.before_action(&adopt_images/1)
+             |> Ash.Changeset.after_action(fn _changeset, revision ->
+               :ok = Minions.Workflow.DocumentImage.sweep(revision.document_id)
+               {:ok, revision}
+             end)
+           end,
+           on: [:create, :update]
+  end
+
   validations do
     validate fn changeset, _context ->
       case Ash.Changeset.get_attribute(changeset, :content) do
@@ -153,6 +167,26 @@ defmodule Minions.Workflow.DocumentRevision do
     first :author_last_name, :author, :last_name, authorize?: false
     first :author_username, :author, :username, authorize?: false
     first :author_email, :author, :email, authorize?: false
+  end
+
+  defp adopt_images(changeset) do
+    if Ash.Changeset.changing_attribute?(changeset, :content) do
+      content = Ash.Changeset.get_attribute(changeset, :content)
+      document_id = Ash.Changeset.get_attribute(changeset, :document_id)
+
+      case Minions.Workflow.DocumentImage.adopt(content, document_id) do
+        {:ok, ^content} ->
+          changeset
+
+        {:ok, adopted} ->
+          Ash.Changeset.force_change_attribute(changeset, :content, adopted)
+
+        {:error, message} ->
+          Ash.Changeset.add_error(changeset, field: :content, message: message)
+      end
+    else
+      changeset
+    end
   end
 
   defp verify_current(changeset, document_id, expected_id, expected_version) do

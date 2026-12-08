@@ -304,41 +304,60 @@ defmodule Minions.Workflow.Actions do
   end
 
   defp execute(:configure_review_agent, args) do
-    profile = Map.get(args, :profile, "review_check")
+    harness = Minions.Agents.Harnesses.get!(args.harness)
+    profile = args.profile
 
-    if profile not in (~w(review_check claude_review_check codex claude) ++
-                         Minions.Agents.SkillDefinition.profile_names()),
-       do: fail("invalid_profile", "Choose a configured action profile.")
+    cond do
+      profile == "plain" ->
+        :ok
 
-    # Claude's CLI has no "ultra" effort.
-    if String.starts_with?(profile, "claude") and args.effort == "ultra",
-      do: fail("invalid_effort", "Choose a reasoning effort Claude supports.")
+      profile == "review_check" ->
+        unless Minions.Agents.Harnesses.capabilities(harness.key).pr_assessment,
+          do: fail("invalid_profile", "#{harness.label} can't run pull request assessments.")
 
-    upsert(Minions.Workflow.AgentSettings, [name: profile], %{
-      name: profile,
-      model: args.model,
-      effort: args.effort
-    })
+      Minions.Agents.SkillDefinition.key?(profile) ->
+        :ok
 
-    Minions.Agents.Harness.remember_model!(
-      args.model,
-      Minions.Agents.Harness.for_profile(profile)
-    )
+      true ->
+        fail("invalid_profile", "Choose a configured action profile.")
+    end
 
+    unless args.effort in harness.efforts,
+      do: fail("invalid_effort", "Choose a reasoning effort #{harness.label} supports.")
+
+    Minions.Agents.Profiles.save!(harness, profile, args.model, args.effort)
+    Minions.Workflow.Model.remember!(harness, args.model)
     %{}
   end
 
-  defp execute(:set_review_check_agent, %{agent: agent}) when agent in ~w(codex claude) do
-    upsert(Minions.Workflow.AgentSettings, [name: "review_check"], %{
-      name: "review_check",
-      harness: agent
-    })
+  # connect true installs the hooks, false removes them; either way, or with no
+  # argument, it answers whether they are installed and where.
+  defp execute(:antigravity_inbox, args) do
+    case Map.get(args, :connect) do
+      true -> Minions.Agents.AntigravityHooks.install()
+      false -> Minions.Agents.AntigravityHooks.uninstall()
+      nil -> :ok
+    end
+
+    Minions.Agents.Harnesses.invalidate()
+
+    %{
+      connected: Minions.Agents.AntigravityHooks.installed?(),
+      path: Minions.Agents.AntigravityHooks.path()
+    }
+  end
+
+  # Only an enabled harness that can assess pull requests.
+  defp execute(:set_review_check_harness, %{harness: key}) do
+    harness = Minions.Agents.Harnesses.enabled!(key)
+
+    unless Minions.Agents.Harnesses.capabilities(harness.key).pr_assessment,
+      do: fail("unknown_harness", "#{harness.label} can't run pull request assessments.")
+
+    upsert(Minions.Workflow.ReviewCheckSettings, [name: "default"], %{harness: harness.key})
 
     %{}
   end
-
-  defp execute(:set_review_check_agent, _args),
-    do: fail("invalid_agent", "Choose Codex or Claude.")
 
   defp execute(:update_directory_comment, args) do
     directory = get(WorkingDirectory, args.directory_id)
@@ -965,7 +984,7 @@ defmodule Minions.Workflow.Actions do
 
     %{
       text:
-        "#{ticket_context}\nPrimary ticket: #{ticket.identifier}\nRepository: #{repository.name}\nDirectory: #{directory.path}\nBranch: #{item.branch || "Not prepared"}\n\nOpen a terminal in this directory. Verify the branch and working tree. Open Codex and provide the ticket context. When you begin, manually mark Development Started in the application."
+        "#{ticket_context}\nPrimary ticket: #{ticket.identifier}\nRepository: #{repository.name}\nDirectory: #{directory.path}\nBranch: #{item.branch || "Not prepared"}\n\nOpen a terminal in this directory. Verify the branch and working tree. Open your agent and provide the ticket context. When you begin, manually mark Development Started in the application."
     }
   end
 end

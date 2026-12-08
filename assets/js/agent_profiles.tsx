@@ -1,296 +1,234 @@
 import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
-import { ModelLibrary, ModelPicker, modelsKey, type Harness } from "./models";
+import { ModelLibrary, ModelPicker, modelsKey } from "./models";
 import { ReviewCheckAgent } from "./review_check_agent";
+import { useHarnesses, type Harness } from "./harnesses";
 import type { SkillDefinition } from "./skills";
 
+// One harness's saved model and effort for one profile.
 type Settings = {
-  name: string;
+  harness: string;
+  profile: string;
   model: string;
   effort: string;
-  harness?: string | null;
 };
 
 type AgentProfile = {
-  name: string;
+  // "plain", "review_check" or a skill's key.
+  profile: string;
   title: string;
   description: string;
-  defaultModel?: string;
-  defaultEffort?: string;
-  // Unsaved settings fall back to this profile's, as launches do.
-  inheritsFrom?: string;
 };
 
-type ProfileGroup = {
-  agent: Harness;
-  title: string;
-  defaultModel: string;
-  defaultEffort: string;
-  efforts: string[];
-  profiles: AgentProfile[];
-};
+// The profiles a harness has: plain sessions, pull request assessment where it
+// can run them, and each skill allowed on it.
+function harnessProfiles(
+  harness: Harness,
+  skills: SkillDefinition[],
+): AgentProfile[] {
+  return [
+    {
+      profile: "plain",
+      title: "Plain sessions",
+      description: `Plain ${harness.label} sessions, and skills without their own settings.`,
+    },
+    ...(harness.capabilities.prAssessment
+      ? [
+          {
+            profile: "review_check",
+            title: "Pull Request Assessment",
+            description:
+              "Read-only check of outstanding feedback, failed checks, and merge conflicts.",
+          },
+        ]
+      : []),
+    ...(harness.capabilities.skills
+      ? skills
+          .filter(
+            (skill) =>
+              skill.harnesses.length === 0 ||
+              skill.harnesses.includes(harness.key),
+          )
+          .map((skill) => ({
+            profile: skill.key,
+            title: skill.label,
+            description: `Runs ${harness.skillPrefix}${skill.skill}.`,
+          }))
+      : []),
+  ];
+}
 
-// The Pull Request Assessment is a built-in action. It runs on one harness at a
-// time (chosen on its own subtab), and each harness keeps its own model and effort.
-const prAssessmentProfile = (
-  name: string,
-  defaultModel?: string,
-  defaultEffort?: string,
-): AgentProfile => ({
-  name,
-  title: "Pull Request Assessment",
-  description:
-    "Read-only check of outstanding feedback, failed checks, and merge conflicts. Its skill is set in Settings → Skills.",
-  defaultModel,
-  defaultEffort,
-});
+// A profile's own row, then the harness's plain row, then the harness's
+// defaults: the order launches use.
+function resolve(harness: Harness, profile: string, settings: Settings[]) {
+  const row = (p: string) =>
+    settings.find((s) => s.harness === harness.key && s.profile === p);
+  const own = row(profile);
+  const fallback = own ?? (profile === "plain" ? undefined : row("plain"));
+  return {
+    own,
+    model: fallback?.model ?? harness.defaultModel ?? "",
+    effort: fallback?.effort ?? harness.defaultEffort,
+  };
+}
 
-// Skills run on either harness; each harness keeps its own settings per skill.
-// A skill without its own settings uses the plain agent's.
-const profileGroups = (skills: SkillDefinition[]): ProfileGroup[] => [
-  {
-    agent: "codex",
-    title: "Codex",
-    defaultModel: "gpt-6.1-sol",
-    defaultEffort: "high",
-    efforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
-    profiles: [
-      {
-        name: "codex",
-        title: "Codex",
-        description:
-          "Plain Codex conversations, and skills without their own settings.",
-      },
-      prAssessmentProfile("review_check", "gpt-5.6-sol", "medium"),
-      ...skills.map((skill) => ({
-        name: skill.key,
-        title: skill.label,
-        description: `Runs $${skill.skill}.`,
-        inheritsFrom: "codex",
-      })),
-    ],
-  },
-  {
-    agent: "claude",
-    title: "Claude",
-    defaultModel: "claude-opus-5-5",
-    defaultEffort: "medium",
-    // Claude's CLI has no "ultra" effort.
-    efforts: ["low", "medium", "high", "xhigh", "max"],
-    profiles: [
-      {
-        name: "claude",
-        title: "Claude",
-        description:
-          "Plain Claude Code conversations, and skills without their own settings.",
-      },
-      prAssessmentProfile("claude_review_check"),
-      ...skills.map((skill) => ({
-        name: `claude_${skill.key}`,
-        title: skill.label,
-        description: `Runs /${skill.skill}.`,
-        inheritsFrom: "claude",
-      })),
-    ],
-  },
-];
-
-const subtabs = [
-  { id: "library", label: "Model library" },
-  { id: "codex", label: "Codex" },
-  { id: "claude", label: "Claude" },
-  { id: "pr-health", label: "Pull request assessment" },
-] as const;
-type Subtab = (typeof subtabs)[number]["id"];
+const lastHarnessKey = "minions.models-harness";
 
 export function AgentProfileSettings({
   settings,
   skills,
+  reviewCheckHarness,
 }: {
   settings: Settings[];
   skills: SkillDefinition[];
+  reviewCheckHarness: string | null;
 }) {
-  const [tab, setTab] = useState<Subtab>("codex");
-  const groups = profileGroups(skills);
+  const harnesses = useHarnesses();
+  const enabled = (harnesses.data ?? []).filter((h) => h.enabled);
+  const [chosen, setChosen] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(lastHarnessKey);
+    } catch {
+      return null;
+    }
+  });
+  const harness = enabled.find((h) => h.key === chosen) ?? enabled[0];
 
   return (
     <section className="panel settings-note">
       <h2>Models &amp; reasoning effort</h2>
       <p className="muted">
-        Codex and Claude keep separate models for each action. Changes apply to
-        new runs; an open terminal keeps its current model until you change it
-        with /model.
+        Each harness keeps its own models, and its own model and effort for each
+        action. Changes apply to new runs; an open terminal keeps its current
+        model.
       </p>
-      <div
-        className="terminal-view-tabs model-subtabs"
-        role="tablist"
-        aria-label="Model settings"
-      >
-        {subtabs.map(({ id, label }, index) => (
-          <button
-            key={id}
-            id={`models-${id}-tab`}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            aria-controls={`models-${id}-panel`}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => setTab(id)}
-            onKeyDown={(event) => {
-              if (
-                !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)
-              )
-                return;
-              event.preventDefault();
-              const nextIndex =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? subtabs.length - 1
-                    : (index +
-                        (event.key === "ArrowRight" ? 1 : -1) +
-                        subtabs.length) %
-                      subtabs.length;
-              const next = subtabs[nextIndex].id;
-              setTab(next);
-              document.getElementById(`models-${next}-tab`)?.focus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {groups.map((group) => (
-        <div
-          key={group.agent}
-          id={`models-${group.agent}-panel`}
-          role="tabpanel"
-          aria-labelledby={`models-${group.agent}-tab`}
-          hidden={tab !== group.agent}
-        >
-          <ProfileGroupSettings group={group} settings={settings} />
-        </div>
-      ))}
-      <div
-        id="models-pr-health-panel"
-        role="tabpanel"
-        aria-labelledby="models-pr-health-tab"
-        hidden={tab !== "pr-health"}
-      >
-        <PrAssessmentAgent settings={settings} />
-      </div>
-      <div
-        id="models-library-panel"
-        role="tabpanel"
-        aria-labelledby="models-library-tab"
-        hidden={tab !== "library"}
-      >
-        <ModelLibrary />
+      {harnesses.isPending && <p role="status">Loading harnesses…</p>}
+      {harnesses.error && (
+        <p role="alert" className="error">
+          {harnesses.error.message}
+        </p>
+      )}
+      {harness && (
+        <>
+          <label className="agent-profile-select" htmlFor="models-harness">
+            Harness
+            <select
+              id="models-harness"
+              value={harness.key}
+              onChange={(event) => {
+                setChosen(event.target.value);
+                try {
+                  localStorage.setItem(lastHarnessKey, event.target.value);
+                } catch {
+                  /* The page opens on the first harness next time. */
+                }
+              }}
+            >
+              {enabled.map((h) => (
+                <option key={h.key} value={h.key}>
+                  {h.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* Remount per harness so every form starts from its settings. */}
+          <HarnessSettings
+            key={harness.key}
+            harness={harness}
+            settings={settings}
+            skills={skills}
+          />
+        </>
+      )}
+      <div className="agent-profile-group" id="models-pr-assessment">
+        <ReviewCheckAgent harnessKey={reviewCheckHarness} />
+        <p className="muted">
+          Its model and reasoning effort are that harness&apos;s Pull Request
+          Assessment settings above. Its skill is set in Settings → Skills.
+        </p>
       </div>
     </section>
   );
 }
 
-function ProfileGroupSettings({
-  group,
+function HarnessSettings({
+  harness,
   settings,
+  skills,
 }: {
-  group: ProfileGroup;
+  harness: Harness;
   settings: Settings[];
+  skills: SkillDefinition[];
 }) {
-  const [selected, setSelected] = useState(group.profiles[0].name);
-  const profile =
-    group.profiles.find((p) => p.name === selected) ?? group.profiles[0];
-  const selectId = `${group.agent}-profile-select`;
+  const profiles = harnessProfiles(harness, skills);
+  const [selected, setSelected] = useState(profiles[0].profile);
+  const profile = profiles.find((p) => p.profile === selected) ?? profiles[0];
+  const selectId = `${harness.key}-profile-select`;
 
   return (
-    <div className="agent-profile-group">
-      <label className="agent-profile-select" htmlFor={selectId}>
-        Action
-        <select
-          id={selectId}
-          value={profile.name}
-          onChange={(event) => setSelected(event.target.value)}
-        >
-          {group.profiles.map((p) => (
-            <option key={p.name} value={p.name}>
-              {p.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      {/* Remount per profile so the form starts from that profile's settings. */}
-      <ProfileForm
-        key={profile.name}
-        group={group}
-        profile={profile}
-        settings={settings}
-      />
-    </div>
-  );
-}
-
-function PrAssessmentAgent({ settings }: { settings: Settings[] }) {
-  const agent: Harness =
-    settings.find((s) => s.name === "review_check")?.harness === "claude"
-      ? "claude"
-      : "codex";
-
-  return (
-    <div className="agent-profile-group">
-      <ReviewCheckAgent agent={agent} />
-      <p className="muted">
-        Its model and reasoning effort are set per agent on the Codex and Claude
-        tabs.
-      </p>
-    </div>
+    <>
+      <ModelLibrary harnessKey={harness.key} />
+      <div className="agent-profile-group" id={`models-${harness.key}-panel`}>
+        <h3>Actions</h3>
+        <label className="agent-profile-select" htmlFor={selectId}>
+          Action
+          <select
+            id={selectId}
+            value={profile.profile}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            {profiles.map((p) => (
+              <option key={p.profile} value={p.profile}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* Remount per profile so the form starts from that profile's settings. */}
+        <ProfileForm
+          key={profile.profile}
+          harness={harness}
+          profile={profile}
+          settings={settings}
+        />
+      </div>
+    </>
   );
 }
 
 function ProfileForm({
-  group,
+  harness,
   profile,
   settings,
 }: {
-  group: ProfileGroup;
+  harness: Harness;
   profile: AgentProfile;
   settings: Settings[];
 }) {
   const cache = useQueryClient();
-  const own = settings.find((s) => s.name === profile.name);
-  const inherited = settings.find((s) => s.name === profile.inheritsFrom);
-  const savedModel =
-    own?.model ||
-    inherited?.model ||
-    profile.defaultModel ||
-    group.defaultModel;
-  const savedEffort =
-    own?.effort ||
-    inherited?.effort ||
-    profile.defaultEffort ||
-    group.defaultEffort;
-
-  const [model, setModel] = useState(savedModel);
-  const [effort, setEffort] = useState(savedEffort);
+  const saved = resolve(harness, profile.profile, settings);
+  const [model, setModel] = useState(saved.model);
+  const [effort, setEffort] = useState(saved.effort);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [done, setDone] = useState(false);
 
-  const dirty = model.trim() !== savedModel || effort !== savedEffort;
-  const formId = `${profile.name.replaceAll("_", "-")}-agent-form`;
+  const dirty = model.trim() !== saved.model || effort !== saved.effort;
+  const formId = `${harness.key}-${profile.profile.replaceAll("_", "-")}-agent-form`;
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
     setError("");
-    setSaved(false);
+    setDone(false);
     try {
       await unwrap(
         rpc.configureReviewAgent({
           headers: headers(),
           input: {
-            profile: profile.name,
+            harness: harness.key,
+            profile: profile.profile,
             model: model.trim(),
             effort,
           },
@@ -299,7 +237,7 @@ function ProfileForm({
       await cache.invalidateQueries({ queryKey: ["dashboard"] });
       // A newly entered model joins the list.
       void cache.invalidateQueries({ queryKey: modelsKey });
-      setSaved(true);
+      setDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save settings");
     } finally {
@@ -316,8 +254,8 @@ function ProfileForm({
     >
       <p className="muted">
         {profile.description}
-        {!own && profile.inheritsFrom && (
-          <> Uses {group.title}'s settings until you save its own.</>
+        {!saved.own && profile.profile !== "plain" && (
+          <> Uses the plain session settings until you save its own.</>
         )}
       </p>
       <div className="agent-profile-fields">
@@ -325,11 +263,11 @@ function ProfileForm({
           Model
           <ModelPicker
             id={`${formId}-model`}
-            harness={group.agent}
+            harnessKey={harness.key}
             value={model}
             onChange={(value) => {
               setModel(value);
-              setSaved(false);
+              setDone(false);
             }}
           />
         </label>
@@ -340,10 +278,10 @@ function ProfileForm({
             value={effort}
             onChange={(event) => {
               setEffort(event.target.value);
-              setSaved(false);
+              setDone(false);
             }}
           >
-            {group.efforts.map((value) => (
+            {harness.efforts.map((value) => (
               <option key={value} value={value}>
                 {value}
               </option>
@@ -359,7 +297,7 @@ function ProfileForm({
         >
           {saving ? "Saving…" : "Save settings"}
         </button>
-        {saved && !dirty && (
+        {done && !dirty && (
           <span className="muted" role="status">
             Saved
           </span>

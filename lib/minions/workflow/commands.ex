@@ -25,11 +25,13 @@ defmodule Minions.Workflow.Commands do
     end
 
     action :configure_review_agent, :map do
+      # A harness key; Actions.run checks it names a harness.
+      argument :harness, :string, allow_nil?: false
+
       argument :profile, :string,
-        default: "review_check",
         allow_nil?: false,
-        # Actions.run checks the profile belongs to a skill or a built-in action.
-        constraints: [match: ~r/^[a-z][a-z0-9_-]{0,46}$/]
+        # Actions.run checks the profile is plain, review_check or a skill's key.
+        constraints: [match: ~r/^[a-z][a-z0-9_-]{0,39}$/]
 
       argument :model, :string, allow_nil?: false
       argument :effort, :string, allow_nil?: false
@@ -602,11 +604,21 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :set_review_check_agent, :map do
-      argument :agent, :string, allow_nil?: false
+    # Antigravity reads hooks only from its configuration, so the inbox's hooks are
+    # installed there on request and removed on disconnect.
+    action :antigravity_inbox, :map do
+      argument :connect, :boolean, allow_nil?: true
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:set_review_check_agent, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:antigravity_inbox, input.arguments, context.actor)
+      end
+    end
+
+    action :set_review_check_harness, :map do
+      argument :harness, :string, allow_nil?: false
+
+      run fn input, context ->
+        Minions.Workflow.Actions.run(:set_review_check_harness, input.arguments, context.actor)
       end
     end
 

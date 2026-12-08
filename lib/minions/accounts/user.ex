@@ -50,7 +50,7 @@ defmodule Minions.Accounts.User do
     end
 
     update :update_fullscreen do
-      accept [:codex_fullscreen, :claude_fullscreen]
+      accept [:fullscreen_harnesses]
     end
 
     read :get_by_subject do
@@ -130,8 +130,8 @@ defmodule Minions.Accounts.User do
 
     # Whether each agent runs fullscreen instead of inline, where its output stays in
     # tmux history.
-    attribute :codex_fullscreen, :boolean, allow_nil?: false, default: false
-    attribute :claude_fullscreen, :boolean, allow_nil?: false, default: false
+    # Keys of the harnesses whose last launch was fullscreen; each prefills the next.
+    attribute :fullscreen_harnesses, {:array, :string}, allow_nil?: false, default: []
 
     # Minutes without keyboard or pointer input before this user is signed out; nil
     # uses the installation's default. SessionSettings caps it at its maximum.

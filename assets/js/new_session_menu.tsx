@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
-import { skillKind, type ActionKind, type SkillDefinition } from "./skills";
+import {
+  harnessKind,
+  skillKind,
+  type ActionKind,
+  type SkillDefinition,
+} from "./skills";
+import type { Harness } from "./harnesses";
 
 export type SessionType = {
   id: "shell" | ActionKind;
@@ -22,18 +28,28 @@ export function isNewShellShortcut(event: KeyboardEvent): boolean {
   );
 }
 
-// Shell and the plain agents, then each enabled skill in its Settings order.
+// Shell, each enabled harness by position, then each enabled skill in its
+// Settings order. A harness whose CLI is missing stays listed, greyed out.
 export function sessionTypes({
+  harnesses = [],
   skills = [],
   disabledReason,
 }: {
+  harnesses?: Harness[];
   skills?: SkillDefinition[];
   disabledReason?: string;
 } = {}): SessionType[] {
   return [
     { id: "shell", label: `Shell (${newShellShortcut})` },
-    { id: "codex", label: "Codex", disabledReason },
-    { id: "claude", label: "Claude", disabledReason },
+    ...harnesses
+      .filter((harness) => harness.enabled)
+      .map((harness) => ({
+        id: harnessKind(harness.key),
+        label: harness.label,
+        disabledReason: harness.installed
+          ? disabledReason
+          : `Install ${harness.executable} and restart Minions`,
+      })),
     ...skills
       .filter((skill) => skill.enabled)
       .map((skill) => ({

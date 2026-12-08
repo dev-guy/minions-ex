@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { useHarnesses } from "./harnesses";
 import { IconButton } from "./icon_button";
 import { useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
@@ -80,6 +81,8 @@ type Draft = {
   requires: ("pr" | "ticket")[];
   branchNot: string;
   samplePrompts: SamplePromptDraft[];
+  // Harness keys; empty means every harness that runs skills.
+  harnesses: string[];
   enabled: boolean;
   position: number;
   fields: FieldDraft[];
@@ -114,6 +117,7 @@ const toDraft = (skill: SkillDefinition): Draft => ({
   requires: skill.requires,
   branchNot: skill.branchNot.join(", "),
   samplePrompts: toSamplePromptDrafts(skill.samplePrompts),
+  harnesses: skill.harnesses,
   enabled: skill.enabled,
   position: skill.position,
   fields: skill.fields.map(toFieldDraft),
@@ -155,6 +159,7 @@ function toInput(draft: Draft) {
     samplePrompts: draft.samplePrompts
       .map((prompt) => prompt.value)
       .filter((prompt) => samplePromptText(prompt) !== ""),
+    harnesses: draft.harnesses,
     enabled: draft.enabled,
     position: draft.position,
     fields: draft.fields.map((field) => {
@@ -416,6 +421,7 @@ export function SkillSettings() {
                 requires: [],
                 branchNot: "",
                 samplePrompts: [],
+                harnesses: [],
                 enabled: true,
                 position: list.length,
                 fields: [],
@@ -708,6 +714,11 @@ function SkillEditor({
   onSaved: () => Promise<void>;
 }) {
   const [draft, setDraft] = useState(initial);
+  const harnesses = useHarnesses();
+  // Harnesses that run skills; a skill may run on any of them.
+  const skillHarnesses = (harnesses.data ?? []).filter(
+    (h) => h.capabilities.skills,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -798,8 +809,38 @@ function SkillEditor({
               onChange={(e) => set("skill", e.target.value)}
               placeholder="my-plugin:review-pr"
             />
-            <small>Codex receives $command; Claude receives /command.</small>
+            <small>
+              {skillHarnesses
+                .map((h) => `${h.label} receives ${h.skillPrefix}command`)
+                .join("; ")}
+              .
+            </small>
           </label>
+          <fieldset id={`${id}-harnesses`} className="skill-harnesses">
+            <legend>Runs on</legend>
+            {skillHarnesses.map((h) => (
+              <label key={h.key} htmlFor={`skill-harness-${h.key}`}>
+                <input
+                  id={`skill-harness-${h.key}`}
+                  type="checkbox"
+                  checked={draft.harnesses.includes(h.key)}
+                  onChange={(e) =>
+                    set(
+                      "harnesses",
+                      e.target.checked
+                        ? [...draft.harnesses, h.key]
+                        : draft.harnesses.filter((key) => key !== h.key),
+                    )
+                  }
+                />{" "}
+                {h.label}
+              </label>
+            ))}
+            <small>
+              With none ticked, it runs on every harness that runs skills. Each
+              harness finds the skill in its own skill folders.
+            </small>
+          </fieldset>
           <label className="agent-yolo-toggle" htmlFor={`${id}-enabled`}>
             <input
               id={`${id}-enabled`}

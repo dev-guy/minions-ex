@@ -59,6 +59,7 @@ import { AgentInbox } from "./agent_inbox";
 import { TerminalSettings } from "./terminal_settings";
 import { RefreshSettings, useRefreshSettings } from "./refresh_settings";
 import { AgentProfileSettings } from "./agent_profiles";
+import { HarnessSettings } from "./harness_settings";
 import { ReviewCheckAgent } from "./review_check_agent";
 import {
   GithubIdentitySelect,
@@ -80,7 +81,6 @@ import { useTopBarPopup } from "./top_bar_popups";
 // Loaded on first open, so Markdown rendering stays out of the main bundle.
 const UserGuide = React.lazy(() => import("./user_guide"));
 const TicketDescription = React.lazy(() => import("./ticket_description"));
-import { ModelField, type Harness } from "./models";
 import {
   QueryClient,
   QueryClientProvider,
@@ -794,7 +794,7 @@ function ReviewAnalysis({
   );
 }
 
-function CodexOutputDialog({
+function AgentOutputDialog({
   item,
   context,
   close,
@@ -811,12 +811,12 @@ function CodexOutputDialog({
     <dialog
       ref={dialog}
       className="review-report-dialog"
-      aria-labelledby="codex-output-title"
+      aria-labelledby="agent-output-title"
       onClose={close}
     >
       <header className="agent-heading">
         <div>
-          <h2 id="codex-output-title">Agent output</h2>
+          <h2 id="agent-output-title">Agent output</h2>
           <WorkspaceContextHeader {...context} />
         </div>
         <button
@@ -903,14 +903,14 @@ function ReviewCheckCell({
           </p>
           <button
             type="button"
-            id={`codex-output-${idSuffix}`}
+            id={`agent-output-${idSuffix}`}
             className="secondary small"
             onClick={() => setShowOutput(true)}
           >
             View agent output
           </button>
           {showOutput && (
-            <CodexOutputDialog
+            <AgentOutputDialog
               item={item}
               context={context}
               close={() => setShowOutput(false)}
@@ -993,8 +993,6 @@ type DialogConfig = {
     required?: boolean;
     maxLength?: number;
     options?: { value: string; label: string; disabled?: boolean }[];
-    // Offer this harness's saved models while still accepting a new name.
-    modelsFor?: Harness;
     value?: string;
     // A caution shown under the field for the value currently chosen.
     warning?: (value: string) => string | null;
@@ -1160,12 +1158,6 @@ function Modal({
                   maxLength={f.maxLength}
                   required={f.required !== false}
                   defaultValue={f.value}
-                />
-              ) : f.modelsFor ? (
-                <ModelField
-                  name={f.name}
-                  harness={f.modelsFor}
-                  defaultValue={f.value || ""}
                 />
               ) : (
                 <input
@@ -1921,6 +1913,11 @@ type TicketSearchResult = {
     assignee?: { name?: string | null; displayName?: string | null } | null;
     cycle?: { name?: string | null; number?: number | null } | null;
     state?: { name?: string | null } | null;
+    parent?: {
+      identifier: string;
+      title?: string | null;
+      url?: string | null;
+    } | null;
   }[];
   pageInfo: { hasNextPage: boolean; endCursor: string | null };
   source: string;
@@ -2243,6 +2240,7 @@ const settingsTabs = [
   { id: "tmux", label: "tmux" },
   { id: "session", label: "Sign-in" },
   { id: "skills", label: "Skills" },
+  { id: "harnesses", label: "Harnesses" },
   { id: "models", label: "Models" },
   { id: "prompt", label: "Prompts" },
   { id: "refresh", label: "Refresh" },
@@ -6619,6 +6617,12 @@ function App() {
                                     </TicketLink>
                                     <div className="ticket-search-result-content">
                                       <span>{ticket.title}</span>
+                                      {ticket.parent && (
+                                        <p className="ticket-search-result-parent">
+                                          Subtask of{" "}
+                                          <TicketLink ticket={ticket.parent} />
+                                        </p>
+                                      )}
                                       {key === "linear" && (
                                         <dl className="ticket-search-result-meta">
                                           <div>
@@ -7354,6 +7358,16 @@ function App() {
                     <SkillSettings />
                   </div>
                   <div
+                    id="settings-harnesses-panel"
+                    className="settings-panel"
+                    role="tabpanel"
+                    aria-labelledby="settings-harnesses-tab"
+                    hidden={settingsTab !== "harnesses"}
+                    tabIndex={0}
+                  >
+                    <HarnessSettings />
+                  </div>
+                  <div
                     id="settings-models-panel"
                     className="settings-panel"
                     role="tabpanel"
@@ -7363,6 +7377,7 @@ function App() {
                   >
                     <AgentProfileSettings
                       settings={d.agentSettings}
+                      reviewCheckHarness={d.reviewCheck?.harness ?? null}
                       skills={skills.data ?? []}
                     />
                   </div>
@@ -7583,13 +7598,7 @@ function App() {
                             <ReviewCheckAgent
                               id="github-review-check-agent"
                               legend="Run with"
-                              agent={
-                                d.agentSettings.find(
-                                  (s) => s.name === "review_check",
-                                )?.harness === "claude"
-                                  ? "claude"
-                                  : "codex"
-                              }
+                              harnessKey={d.reviewCheck?.harness ?? null}
                             />
                           </section>
                         )}

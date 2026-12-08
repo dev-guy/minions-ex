@@ -6,8 +6,13 @@ defmodule Minions.Workflow do
       rpc_action :list_agent_settings, :read
     end
 
-    resource Minions.Workflow.ModelVendor do
-      rpc_action :list_model_vendors, :read
+    resource Minions.Workflow.ReviewCheckSettings do
+      rpc_action :list_review_check_settings, :read
+    end
+
+    resource Minions.Agents.Harness do
+      rpc_action :list_harnesses, :list
+      rpc_action :configure_harness, :configure
     end
 
     resource Minions.Agents.SkillDefinition do
@@ -86,8 +91,9 @@ defmodule Minions.Workflow do
 
     resource Minions.Agents.Notification do
       rpc_action :list_agent_notifications_needing_attention, :needs_attention
-      rpc_action :list_dismissed_agent_notifications, :dismissed
+      rpc_action :list_agent_notification_history, :history
       rpc_action :mark_agent_notification_seen, :mark_seen
+      rpc_action :mark_agent_notification_unread, :mark_unread
       rpc_action :close_agent_notification, :close
     end
 
@@ -155,7 +161,8 @@ defmodule Minions.Workflow do
       rpc_action :link_pull_request, :link_pull_request
       rpc_action :branch_pull_requests, :branch_pull_requests
       rpc_action :github_accounts, :github_accounts
-      rpc_action :set_review_check_agent, :set_review_check_agent
+      rpc_action :set_review_check_harness, :set_review_check_harness
+      rpc_action :antigravity_inbox, :antigravity_inbox
       rpc_action :set_github_identity, :set_github_identity
       rpc_action :choose_directory_pull_request, :choose_directory_pull_request
       rpc_action :sync_github, :sync_github
@@ -181,7 +188,8 @@ defmodule Minions.Workflow do
     resource Minions.Agents.Notification
     resource Minions.Agents.SkillDefinition
     resource Minions.Workflow.AgentSettings
-    resource Minions.Workflow.ModelVendor
+    resource Minions.Agents.Harness
+    resource Minions.Workflow.ReviewCheckSettings
     resource Minions.Workflow.Model
     resource Minions.Workflow.Reminder
     resource Minions.Workflow.Ticket
@@ -201,5 +209,6 @@ defmodule Minions.Workflow do
     resource Minions.Workflow.LinearConnection
     resource Minions.Workflow.Document
     resource Minions.Workflow.DocumentRevision
+    resource Minions.Workflow.DocumentImage
   end
 end

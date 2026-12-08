@@ -6,13 +6,55 @@
 export type UUID = string;
 export type UtcDateTimeUsec = string;
 
+// Harness Schema
+export type HarnessResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "installed" | "key" | "label" | "position" | "skillPrefix";
+  adapter: string;
+  color: string;
+  defaultEffort: string;
+  defaultModel: string | null;
+  efforts: Array<string>;
+  enabled: boolean;
+  executable: string;
+  id: UUID;
+  installed: boolean;
+  key: string;
+  label: string;
+  position: number;
+  skillPrefix: string;
+  capabilities: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+  models: { __type: "Relationship"; __array: true; __resource: ModelResourceSchema; __pagination: "mixed"; __filterInput: ModelFilterInput; __sortField: ModelSortField; };
+};
+
+
+
+export type HarnessAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "key" | "label" | "position" | "skillPrefix";
+  adapter: string;
+  color: string;
+  defaultEffort: string;
+  defaultModel: string | null;
+  efforts: Array<string>;
+  enabled: boolean;
+  executable: string;
+  id: UUID;
+  key: string;
+  label: string;
+  position: number;
+  skillPrefix: string;
+};
+
+
 // AgentNotification Schema
 export type AgentNotificationResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
+  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "harness" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
   closeReason: string | null;
   closedAt: UtcDateTimeUsec | null;
   eventId: UUID;
+  harness: string;
   id: UUID;
   kind: string;
   occurredAt: UtcDateTimeUsec;
@@ -27,10 +69,11 @@ export type AgentNotificationResourceSchema = {
 
 export type AgentNotificationAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
+  __primitiveFields: "closeReason" | "closedAt" | "eventId" | "harness" | "id" | "kind" | "occurredAt" | "provider" | "receivedAt" | "seenAt" | "sessionId" | "toolLabel";
   closeReason: string | null;
   closedAt: UtcDateTimeUsec | null;
   eventId: UUID;
+  harness: string;
   id: UUID;
   kind: string;
   occurredAt: UtcDateTimeUsec;
@@ -45,10 +88,11 @@ export type AgentNotificationAttributesOnlySchema = {
 // SkillDefinition Schema
 export type SkillDefinitionResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "branchNot" | "description" | "enabled" | "id" | "key" | "label" | "position" | "requires" | "samplePrompts" | "skill" | "template";
+  __primitiveFields: "branchNot" | "description" | "enabled" | "harnesses" | "id" | "key" | "label" | "position" | "requires" | "samplePrompts" | "skill" | "template";
   branchNot: Array<string>;
   description: string;
   enabled: boolean;
+  harnesses: Array<string>;
   id: UUID;
   key: string;
   label: string;
@@ -64,10 +108,11 @@ export type SkillDefinitionResourceSchema = {
 
 export type SkillDefinitionAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "branchNot" | "description" | "enabled" | "id" | "key" | "label" | "position" | "requires" | "samplePrompts" | "skill" | "template";
+  __primitiveFields: "branchNot" | "description" | "enabled" | "harnesses" | "id" | "key" | "label" | "position" | "requires" | "samplePrompts" | "skill" | "template";
   branchNot: Array<string>;
   description: string;
   enabled: boolean;
+  harnesses: Array<string>;
   id: UUID;
   key: string;
   label: string;
@@ -167,26 +212,25 @@ export type SkillOptionInputSchema = {
 // AgentSettings Schema
 export type AgentSettingsResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "effort" | "harness" | "id" | "model" | "name" | "skillPath";
+  __primitiveFields: "effort" | "harnessId" | "id" | "model" | "profile";
   effort: string;
-  harness: string | null;
+  harnessId: UUID;
   id: UUID;
   model: string;
-  name: string;
-  skillPath: string | null;
+  profile: string;
+  harness: { __type: "Relationship"; __resource: HarnessResourceSchema; };
 };
 
 
 
 export type AgentSettingsAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "effort" | "harness" | "id" | "model" | "name" | "skillPath";
+  __primitiveFields: "effort" | "harnessId" | "id" | "model" | "profile";
   effort: string;
-  harness: string | null;
+  harnessId: UUID;
   id: UUID;
   model: string;
-  name: string;
-  skillPath: string | null;
+  profile: string;
 };
 
 
@@ -328,38 +372,19 @@ export type IntegrationAttributesOnlySchema = {
 // Model Schema
 export type ModelResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "id" | "name" | "vendorId";
+  __primitiveFields: "harnessId" | "id" | "name";
+  harnessId: UUID;
   id: UUID;
   name: string;
-  vendorId: UUID;
-  vendor: { __type: "Relationship"; __resource: ModelVendorResourceSchema; };
+  harness: { __type: "Relationship"; __resource: HarnessResourceSchema; };
 };
 
 
 
 export type ModelAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "id" | "name" | "vendorId";
-  id: UUID;
-  name: string;
-  vendorId: UUID;
-};
-
-
-// ModelVendor Schema
-export type ModelVendorResourceSchema = {
-  __type: "Resource";
-  __primitiveFields: "id" | "name";
-  id: UUID;
-  name: string;
-  models: { __type: "Relationship"; __array: true; __resource: ModelResourceSchema; __pagination: "mixed"; __filterInput: ModelFilterInput; __sortField: ModelSortField; };
-};
-
-
-
-export type ModelVendorAttributesOnlySchema = {
-  __type: "Resource";
-  __primitiveFields: "id" | "name";
+  __primitiveFields: "harnessId" | "id" | "name";
+  harnessId: UUID;
   id: UUID;
   name: string;
 };
@@ -548,6 +573,24 @@ export type ReservationAttributesOnlySchema = {
 };
 
 
+// ReviewCheckSettings Schema
+export type ReviewCheckSettingsResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "harness" | "skillPath";
+  harness: string;
+  skillPath: string | null;
+};
+
+
+
+export type ReviewCheckSettingsAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "harness" | "skillPath";
+  harness: string;
+  skillPath: string | null;
+};
+
+
 // ReviewCycle Schema
 export type ReviewCycleResourceSchema = {
   __type: "Resource";
@@ -612,7 +655,7 @@ export type ScanRootAttributesOnlySchema = {
 // Ticket Schema
 export type TicketResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "archived" | "assignee" | "cycle" | "description" | "id" | "identifier" | "insertedAt" | "linearCreatedAt" | "linearId" | "linearStateType" | "linearStatus" | "syncedAt" | "teamKey" | "ticketNumber" | "title" | "updatedAt" | "url";
+  __primitiveFields: "archived" | "assignee" | "cycle" | "description" | "id" | "identifier" | "insertedAt" | "linearCreatedAt" | "linearId" | "linearStateType" | "linearStatus" | "parentIdentifier" | "parentTitle" | "syncedAt" | "teamKey" | "ticketNumber" | "title" | "updatedAt" | "url";
   archived: boolean;
   assignee: string | null;
   cycle: string | null;
@@ -624,6 +667,8 @@ export type TicketResourceSchema = {
   linearId: string;
   linearStateType: string | null;
   linearStatus: string | null;
+  parentIdentifier: string | null;
+  parentTitle: string | null;
   syncedAt: UtcDateTimeUsec | null;
   teamKey: string | null;
   ticketNumber: number | null;
@@ -636,7 +681,7 @@ export type TicketResourceSchema = {
 
 export type TicketAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "archived" | "assignee" | "cycle" | "description" | "id" | "identifier" | "insertedAt" | "linearCreatedAt" | "linearId" | "linearStateType" | "linearStatus" | "syncedAt" | "teamKey" | "ticketNumber" | "title" | "updatedAt" | "url";
+  __primitiveFields: "archived" | "assignee" | "cycle" | "description" | "id" | "identifier" | "insertedAt" | "linearCreatedAt" | "linearId" | "linearStateType" | "linearStatus" | "parentIdentifier" | "parentTitle" | "syncedAt" | "teamKey" | "ticketNumber" | "title" | "updatedAt" | "url";
   archived: boolean;
   assignee: string | null;
   cycle: string | null;
@@ -648,6 +693,8 @@ export type TicketAttributesOnlySchema = {
   linearId: string;
   linearStateType: string | null;
   linearStatus: string | null;
+  parentIdentifier: string | null;
+  parentTitle: string | null;
   syncedAt: UtcDateTimeUsec | null;
   teamKey: string | null;
   ticketNumber: number | null;
@@ -773,6 +820,168 @@ export type WorkingDirectoryAttributesOnlySchema = {
 };
 
 
+export type HarnessFilterInput = {
+  and?: Array<HarnessFilterInput>;
+  or?: Array<HarnessFilterInput>;
+  not?: Array<HarnessFilterInput>;
+
+  adapter?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  capabilities?: {
+    eq?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+    notEq?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+    in?: Array<{inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"}>;
+    lessThan?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+    greaterThan?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+    lessThanOrEqual?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+    greaterThanOrEqual?: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
+  };
+
+  color?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  defaultEffort?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  defaultModel?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  efforts?: {
+    eq?: Array<string>;
+    notEq?: Array<string>;
+    in?: Array<Array<string>>;
+    has?: string;
+  };
+
+  enabled?: {
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  executable?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  installed?: {
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  key?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  label?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  position?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  skillPrefix?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  models?: ModelFilterInput;
+
+};
 export type AgentNotificationFilterInput = {
   and?: Array<AgentNotificationFilterInput>;
   or?: Array<AgentNotificationFilterInput>;
@@ -811,6 +1020,19 @@ export type AgentNotificationFilterInput = {
     greaterThan?: UUID;
     lessThanOrEqual?: UUID;
     greaterThanOrEqual?: UUID;
+  };
+
+  harness?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
   };
 
   id?: {
@@ -943,6 +1165,13 @@ export type SkillDefinitionFilterInput = {
     notEq?: Array<SkillFieldResourceSchema>;
     in?: Array<Array<SkillFieldResourceSchema>>;
     has?: SkillFieldResourceSchema;
+  };
+
+  harnesses?: {
+    eq?: Array<string>;
+    notEq?: Array<string>;
+    in?: Array<Array<string>>;
+    has?: string;
   };
 
   id?: {
@@ -1250,18 +1479,14 @@ export type AgentSettingsFilterInput = {
     stringStartsWith?: string;
   };
 
-  harness?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
+  harnessId?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
   };
 
   id?: {
@@ -1287,7 +1512,7 @@ export type AgentSettingsFilterInput = {
     stringStartsWith?: string;
   };
 
-  name?: {
+  profile?: {
     eq?: string;
     notEq?: string;
     in?: Array<string>;
@@ -1300,20 +1525,7 @@ export type AgentSettingsFilterInput = {
     stringStartsWith?: string;
   };
 
-  skillPath?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
+  harness?: HarnessFilterInput;
 
 };
 export type CommandsFilterInput = {
@@ -1733,7 +1945,7 @@ export type ModelFilterInput = {
   or?: Array<ModelFilterInput>;
   not?: Array<ModelFilterInput>;
 
-  id?: {
+  harnessId?: {
     eq?: UUID;
     notEq?: UUID;
     in?: Array<UUID>;
@@ -1742,37 +1954,6 @@ export type ModelFilterInput = {
     lessThanOrEqual?: UUID;
     greaterThanOrEqual?: UUID;
   };
-
-  name?: {
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  vendorId?: {
-    eq?: UUID;
-    notEq?: UUID;
-    in?: Array<UUID>;
-    lessThan?: UUID;
-    greaterThan?: UUID;
-    lessThanOrEqual?: UUID;
-    greaterThanOrEqual?: UUID;
-  };
-
-  vendor?: ModelVendorFilterInput;
-
-};
-export type ModelVendorFilterInput = {
-  and?: Array<ModelVendorFilterInput>;
-  or?: Array<ModelVendorFilterInput>;
-  not?: Array<ModelVendorFilterInput>;
 
   id?: {
     eq?: UUID;
@@ -1797,7 +1978,7 @@ export type ModelVendorFilterInput = {
     stringStartsWith?: string;
   };
 
-  models?: ModelFilterInput;
+  harness?: HarnessFilterInput;
 
 };
 export type PrReportFilterInput = {
@@ -2453,6 +2634,40 @@ export type ReservationFilterInput = {
   workItem?: WorkItemFilterInput;
 
 };
+export type ReviewCheckSettingsFilterInput = {
+  and?: Array<ReviewCheckSettingsFilterInput>;
+  or?: Array<ReviewCheckSettingsFilterInput>;
+  not?: Array<ReviewCheckSettingsFilterInput>;
+
+  harness?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  skillPath?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+
+};
 export type ReviewCycleFilterInput = {
   and?: Array<ReviewCycleFilterInput>;
   or?: Array<ReviewCycleFilterInput>;
@@ -2759,6 +2974,34 @@ export type TicketFilterInput = {
   };
 
   linearStatus?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  parentIdentifier?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  parentTitle?: {
     isNil?: boolean;
     eq?: string;
     notEq?: string;
@@ -3353,10 +3596,13 @@ export type WorkingDirectoryFilterInput = {
 };
 
 
-export const agentNotificationFilterFields = ["closeReason", "closedAt", "eventId", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
+export const harnessFilterFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "models"] as const;
+export type HarnessFilterField = (typeof harnessFilterFields)[number];
+
+export const agentNotificationFilterFields = ["closeReason", "closedAt", "eventId", "harness", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
 export type AgentNotificationFilterField = (typeof agentNotificationFilterFields)[number];
 
-export const skillDefinitionFilterFields = ["branchNot", "description", "enabled", "fields", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
+export const skillDefinitionFilterFields = ["branchNot", "description", "enabled", "fields", "harnesses", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
 export type SkillDefinitionFilterField = (typeof skillDefinitionFilterFields)[number];
 
 export const skillFieldFilterFields = ["default", "help", "kind", "label", "max", "min", "multiline", "name", "options", "optionsFrom", "pattern", "placeholder", "required", "showIf"] as const;
@@ -3365,7 +3611,7 @@ export type SkillFieldFilterField = (typeof skillFieldFilterFields)[number];
 export const skillOptionFilterFields = ["label", "value"] as const;
 export type SkillOptionFilterField = (typeof skillOptionFilterFields)[number];
 
-export const agentSettingsFilterFields = ["effort", "harness", "id", "model", "name", "skillPath"] as const;
+export const agentSettingsFilterFields = ["effort", "harnessId", "id", "model", "profile", "harness"] as const;
 export type AgentSettingsFilterField = (typeof agentSettingsFilterFields)[number];
 
 
@@ -3381,11 +3627,8 @@ export type EventFilterField = (typeof eventFilterFields)[number];
 export const integrationFilterFields = ["error", "id", "insertedAt", "name", "status", "syncedAt", "updatedAt", "workspace"] as const;
 export type IntegrationFilterField = (typeof integrationFilterFields)[number];
 
-export const modelFilterFields = ["id", "name", "vendorId", "vendor"] as const;
+export const modelFilterFields = ["harnessId", "id", "name", "harness"] as const;
 export type ModelFilterField = (typeof modelFilterFields)[number];
-
-export const modelVendorFilterFields = ["id", "name", "models"] as const;
-export type ModelVendorFilterField = (typeof modelVendorFilterFields)[number];
 
 export const prReportFilterFields = ["id", "insertedAt", "prHealthCheckedAt", "prHealthHeadSha", "reviewCheckActionable", "reviewCheckChecksPassed", "reviewCheckError", "reviewCheckFailedChecks", "reviewCheckHasMergeConflicts", "reviewCheckHeadSha", "reviewCheckLogin", "reviewCheckOutput", "reviewCheckReviewers", "reviewCheckStartedAt", "reviewCheckStatus", "reviewCheckText", "reviewCheckToken", "reviewCheckedAt", "updatedAt", "url"] as const;
 export type PrReportFilterField = (typeof prReportFilterFields)[number];
@@ -3402,13 +3645,16 @@ export type RepositoryFilterField = (typeof repositoryFilterFields)[number];
 export const reservationFilterFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId", "directory", "workItem"] as const;
 export type ReservationFilterField = (typeof reservationFilterFields)[number];
 
+export const reviewCheckSettingsFilterFields = ["harness", "skillPath"] as const;
+export type ReviewCheckSettingsFilterField = (typeof reviewCheckSettingsFilterFields)[number];
+
 export const reviewCycleFilterFields = ["completedAt", "expectedReviewers", "headSha", "id", "insertedAt", "manualReviews", "sequence", "updatedAt", "workItemId", "workItem"] as const;
 export type ReviewCycleFilterField = (typeof reviewCycleFilterFields)[number];
 
 export const scanRootFilterFields = ["enabled", "error", "id", "insertedAt", "path", "scannedAt", "updatedAt"] as const;
 export type ScanRootFilterField = (typeof scanRootFilterFields)[number];
 
-export const ticketFilterFields = ["archived", "assignee", "cycle", "description", "id", "identifier", "insertedAt", "linearCreatedAt", "linearId", "linearStateType", "linearStatus", "syncedAt", "teamKey", "ticketNumber", "title", "updatedAt", "url"] as const;
+export const ticketFilterFields = ["archived", "assignee", "cycle", "description", "id", "identifier", "insertedAt", "linearCreatedAt", "linearId", "linearStateType", "linearStatus", "parentIdentifier", "parentTitle", "syncedAt", "teamKey", "ticketNumber", "title", "updatedAt", "url"] as const;
 export type TicketFilterField = (typeof ticketFilterFields)[number];
 
 export const workItemFilterFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt", "additionalTickets", "repository", "ticket"] as const;
@@ -3418,10 +3664,13 @@ export const workingDirectoryFilterFields = ["available", "branch", "comment", "
 export type WorkingDirectoryFilterField = (typeof workingDirectoryFilterFields)[number];
 
 
-export const agentNotificationSortFields = ["closeReason", "closedAt", "eventId", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
+export const harnessSortFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix"] as const;
+export type HarnessSortField = (typeof harnessSortFields)[number];
+
+export const agentNotificationSortFields = ["closeReason", "closedAt", "eventId", "harness", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
 export type AgentNotificationSortField = (typeof agentNotificationSortFields)[number];
 
-export const skillDefinitionSortFields = ["branchNot", "description", "enabled", "fields", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
+export const skillDefinitionSortFields = ["branchNot", "description", "enabled", "fields", "harnesses", "id", "key", "label", "position", "requires", "samplePrompts", "skill", "template"] as const;
 export type SkillDefinitionSortField = (typeof skillDefinitionSortFields)[number];
 
 export const skillFieldSortFields = ["default", "help", "kind", "label", "max", "min", "multiline", "name", "options", "optionsFrom", "pattern", "placeholder", "required", "showIf"] as const;
@@ -3430,7 +3679,7 @@ export type SkillFieldSortField = (typeof skillFieldSortFields)[number];
 export const skillOptionSortFields = ["label", "value"] as const;
 export type SkillOptionSortField = (typeof skillOptionSortFields)[number];
 
-export const agentSettingsSortFields = ["effort", "harness", "id", "model", "name", "skillPath"] as const;
+export const agentSettingsSortFields = ["effort", "harnessId", "id", "model", "profile"] as const;
 export type AgentSettingsSortField = (typeof agentSettingsSortFields)[number];
 
 
@@ -3446,11 +3695,8 @@ export type EventSortField = (typeof eventSortFields)[number];
 export const integrationSortFields = ["error", "id", "insertedAt", "name", "status", "syncedAt", "updatedAt", "workspace"] as const;
 export type IntegrationSortField = (typeof integrationSortFields)[number];
 
-export const modelSortFields = ["id", "name", "vendorId"] as const;
+export const modelSortFields = ["harnessId", "id", "name"] as const;
 export type ModelSortField = (typeof modelSortFields)[number];
-
-export const modelVendorSortFields = ["id", "name"] as const;
-export type ModelVendorSortField = (typeof modelVendorSortFields)[number];
 
 export const prReportSortFields = ["id", "insertedAt", "prHealthCheckedAt", "prHealthHeadSha", "reviewCheckActionable", "reviewCheckChecksPassed", "reviewCheckError", "reviewCheckFailedChecks", "reviewCheckHasMergeConflicts", "reviewCheckHeadSha", "reviewCheckLogin", "reviewCheckOutput", "reviewCheckReviewers", "reviewCheckStartedAt", "reviewCheckStatus", "reviewCheckText", "reviewCheckToken", "reviewCheckedAt", "updatedAt", "url"] as const;
 export type PrReportSortField = (typeof prReportSortFields)[number];
@@ -3467,13 +3713,16 @@ export type RepositorySortField = (typeof repositorySortFields)[number];
 export const reservationSortFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId"] as const;
 export type ReservationSortField = (typeof reservationSortFields)[number];
 
+export const reviewCheckSettingsSortFields = ["harness", "skillPath"] as const;
+export type ReviewCheckSettingsSortField = (typeof reviewCheckSettingsSortFields)[number];
+
 export const reviewCycleSortFields = ["completedAt", "expectedReviewers", "headSha", "id", "insertedAt", "manualReviews", "sequence", "updatedAt", "workItemId"] as const;
 export type ReviewCycleSortField = (typeof reviewCycleSortFields)[number];
 
 export const scanRootSortFields = ["enabled", "error", "id", "insertedAt", "path", "scannedAt", "updatedAt"] as const;
 export type ScanRootSortField = (typeof scanRootSortFields)[number];
 
-export const ticketSortFields = ["archived", "assignee", "cycle", "description", "id", "identifier", "insertedAt", "linearCreatedAt", "linearId", "linearStateType", "linearStatus", "syncedAt", "teamKey", "ticketNumber", "title", "updatedAt", "url"] as const;
+export const ticketSortFields = ["archived", "assignee", "cycle", "description", "id", "identifier", "insertedAt", "linearCreatedAt", "linearId", "linearStateType", "linearStatus", "parentIdentifier", "parentTitle", "syncedAt", "teamKey", "ticketNumber", "title", "updatedAt", "url"] as const;
 export type TicketSortField = (typeof ticketSortFields)[number];
 
 export const workItemSortFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt"] as const;

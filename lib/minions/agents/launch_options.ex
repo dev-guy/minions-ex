@@ -2,7 +2,8 @@ defmodule Minions.Agents.LaunchOptions do
   @moduledoc "Validated per-run overrides of configured agent defaults."
   import Minions.Workflow.Store, only: [fail: 2]
 
-  def resolve(defaults, params) do
+  # The effort must be one the harness's CLI accepts.
+  def resolve(harness, defaults, params) do
     model = Map.get(params, "model", defaults.model)
     effort = Map.get(params, "effort", defaults.effort)
     yolo = Map.get(params, "yolo", false)
@@ -11,8 +12,8 @@ defmodule Minions.Agents.LaunchOptions do
     unless is_binary(model) and Regex.match?(~r/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$/, model),
       do: fail("invalid_model", "Enter a valid model.")
 
-    unless effort in ~w(low medium high xhigh max ultra),
-      do: fail("invalid_effort", "Choose a supported reasoning effort.")
+    unless effort in harness.efforts,
+      do: fail("invalid_effort", "Choose a reasoning effort #{harness.label} supports.")
 
     unless is_boolean(yolo), do: fail("invalid_mode", "YOLO mode must be true or false.")
 
@@ -52,9 +53,4 @@ defmodule Minions.Agents.LaunchOptions do
       prompt <> " Additional instructions (JSON string): " <> Jason.encode!(text)
     )
   end
-
-  def permission_args(true), do: ["--dangerously-bypass-approvals-and-sandbox"]
-
-  def permission_args(false),
-    do: ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"]
 end

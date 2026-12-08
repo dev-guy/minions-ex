@@ -2,6 +2,7 @@ import { SessionHistoryButtons } from "./terminal_history_menu";
 import { useOpenShell } from "./new_workspace_terminal";
 import { AgentDialog, AgentSessionActions } from "./agent_actions";
 import { useSkillDefinitions, type ActionKind } from "./skills";
+import { harnessLabel, useHarnesses } from "./harnesses";
 import { useWorkspaceSessions, sessionKey } from "./workspace_session_switcher";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -74,6 +75,7 @@ export function WorkspaceTerminals({
 }) {
   const [launchKind, setLaunchKind] = useState<ActionKind | null>(null);
   const skills = useSkillDefinitions();
+  const harnesses = useHarnesses();
   const workspaceSessions = useWorkspaceSessions(directory.id);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(
     initialSession?.kind === "agent" ? initialSession.sessionId : null,
@@ -259,6 +261,7 @@ export function WorkspaceTerminals({
       disabled={busy}
       newSession={{
         types: sessionTypes({
+          harnesses: harnesses.data,
           skills: skills.data,
           disabledReason: disabled
             ? "Wait for the current action to finish."
@@ -454,6 +457,11 @@ export function WorkspaceTerminals({
                           ticket: agent?.ticket || ticket,
                         }}
                         shell={!agent}
+                        label={
+                          agent
+                            ? `${harnessLabel(harnesses.data, agent.harness ?? "")} terminal`
+                            : "Workspace terminal"
+                        }
                         onClosed={() => {
                           const next = workspaceSessions.sessions.find(
                             (session) =>

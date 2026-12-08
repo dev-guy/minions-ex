@@ -37,10 +37,8 @@ defmodule Minions.Agents.ActionRun do
     uuid_primary_key :id
     attribute :skill, :string, allow_nil?: false
 
-    attribute :agent, :string,
-      allow_nil?: false,
-      default: "codex",
-      constraints: [match: ~r/^(codex|claude)$/]
+    # The harness key. Kept as written, so a run outlives a disabled harness.
+    attribute :agent, :string, allow_nil?: false
 
     attribute :status, :string,
       allow_nil?: false,

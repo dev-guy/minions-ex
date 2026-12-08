@@ -23,14 +23,14 @@ defmodule Minions.Workflow.PromptSettings do
 
   # Sessions get no shared instructions until someone saves a prompt.
   def current do
-    case Minions.Workflow.Store.find(__MODULE__, name: "codex") do
+    case Minions.Workflow.Store.find(__MODULE__, name: "shared") do
       nil -> ""
       settings -> settings.prompt
     end
   end
 
   def save(prompt) do
-    with {:ok, settings} <- upsert("codex", prompt) do
+    with {:ok, settings} <- upsert("shared", prompt) do
       {:ok, %{prompt: settings.prompt}}
     end
   end

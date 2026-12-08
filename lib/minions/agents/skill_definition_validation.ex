@@ -10,6 +10,7 @@ defmodule Minions.Agents.SkillDefinitionValidation do
     prompts = Ash.Changeset.get_attribute(changeset, :sample_prompts) || []
 
     with :ok <- key(Ash.Changeset.get_attribute(changeset, :key)),
+         :ok <- harnesses(Ash.Changeset.get_attribute(changeset, :harnesses) || []),
          :ok <- unique_names(fields),
          :ok <- each(fields, &field(&1, fields)),
          :ok <- template(template, Enum.map(fields, & &1.name)),
@@ -20,12 +21,18 @@ defmodule Minions.Agents.SkillDefinitionValidation do
     end
   end
 
-  # The key names model profiles, where "claude…" means Claude and these are built in.
-  defp key(key) when key in ~w(codex plain review_check),
+  # The key names the skill's settings profile; these profiles are built in.
+  defp key(key) when key in ~w(plain review_check),
     do: {:error, :key, "#{key} is reserved for a built-in action."}
 
-  defp key("claude" <> _), do: {:error, :key, "Keys cannot start with claude."}
   defp key(_), do: :ok
+
+  defp harnesses(keys) do
+    case Enum.find(keys, &is_nil(Minions.Agents.Harnesses.get(&1))) do
+      nil -> :ok
+      key -> {:error, :harnesses, "There is no harness named #{key}."}
+    end
+  end
 
   defp unique_names(fields) do
     reserved = Enum.find(fields, &(&1.name in SkillContext.keys()))

@@ -53,6 +53,7 @@ defmodule Minions.Agents.ActionsTest do
       Store.create(ActionRun, %{
         session_id: session.id,
         skill: "my-skills:bot-review",
+        agent: "codex",
         status: "exited",
         model: "test",
         effort: "medium",
@@ -468,6 +469,7 @@ defmodule Minions.Agents.ActionsTest do
     end)
 
     preview = %{
+      "harness" => "codex",
       "key" => "bot_review",
       "work_item_id" => ctx.item.id,
       "values" => %{"reviewers" => ["alice-dev"], "channel" => "#code-reviews"}
@@ -595,26 +597,29 @@ defmodule Minions.Agents.ActionsTest do
     """)
 
     File.chmod!(binary, 0o700)
-    Application.put_env(:minions, :agent_codex_executable, binary)
+    Application.put_env(:minions, :agent_executables, %{"codex" => binary})
 
     on_exit(fn ->
-      Application.delete_env(:minions, :agent_codex_executable)
+      Application.delete_env(:minions, :agent_executables)
       File.rm_rf!(root)
     end)
 
-    Store.create(Minions.Workflow.AgentSettings, %{
-      name: "review_check",
-      model: "light-model",
-      effort: "low"
-    })
+    Minions.Agents.Profiles.save!(
+      Minions.Agents.Harnesses.get!("codex"),
+      "review_check",
+      "light-model",
+      "low"
+    )
 
-    Store.create(Minions.Workflow.AgentSettings, %{
-      name: "bot_review",
-      model: "strong-model",
-      effort: "high"
-    })
+    Minions.Agents.Profiles.save!(
+      Minions.Agents.Harnesses.get!("codex"),
+      "bot_review",
+      "strong-model",
+      "high"
+    )
 
     args = %{
+      "harness" => "codex",
       "key" => "bot_review",
       "work_item_id" => ctx.item.id,
       "values" => %{"reviewers" => ["alice-dev"], "channel" => "#code-reviews"},
@@ -716,6 +721,7 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run(
                "start_skill",
                %{
+                 "harness" => "codex",
                  "key" => "bot_review",
                  "work_item_id" => ctx.item.id,
                  "values" => %{
@@ -760,7 +766,7 @@ defmodule Minions.Agents.ActionsTest do
             }} =
              Actions.run(
                "skill_details",
-               %{"key" => "bot_review", "work_item_id" => ctx.item.id},
+               %{"harness" => "codex", "key" => "bot_review", "work_item_id" => ctx.item.id},
                ctx.owner
              )
 
@@ -771,6 +777,7 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run(
                "start_skill",
                %{
+                 "harness" => "codex",
                  "key" => "implement",
                  "work_item_id" => ctx.item.id,
                  "linear_id" => "OTHER-999",
@@ -795,7 +802,10 @@ defmodule Minions.Agents.ActionsTest do
 
     # A model or effort changed at launch is saved as the skill's setting.
     assert %{model: "override-model", effort: "xhigh"} =
-             Store.find(Minions.Workflow.AgentSettings, name: "implement")
+             Store.find(Minions.Workflow.AgentSettings,
+               harness_id: Minions.Agents.Harnesses.get!("codex").id,
+               profile: "implement"
+             )
 
     assert implementation.yolo
 
@@ -827,20 +837,25 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run("stop", %{"session_id" => implementation.session_id}, ctx.owner)
 
     # A plain launch uses the shared guidance without a PR or a skill.
-    Store.create(Minions.Workflow.AgentSettings, %{
-      name: "codex",
-      model: "plain-model",
-      effort: "medium"
-    })
+    Minions.Agents.Profiles.save!(
+      Minions.Agents.Harnesses.get!("codex"),
+      "plain",
+      "plain-model",
+      "medium"
+    )
 
-    assert {:ok, details} = Actions.run("codex_details", %{}, ctx.owner)
+    assert {:ok, details} = Actions.run("harness_details", %{"harness" => "codex"}, ctx.owner)
     assert details.prompt == Runtime.plain_prompt()
     before_plain = length(commands(root))
 
     assert {:ok, plain_run} =
              Actions.run(
-               "start_codex",
-               %{"work_item_id" => ctx.item.id, "additional_prompt" => "Inspect the tests."},
+               "start_harness",
+               %{
+                 "harness" => "codex",
+                 "work_item_id" => ctx.item.id,
+                 "additional_prompt" => "Inspect the tests."
+               },
                ctx.owner
              )
 
@@ -860,7 +875,7 @@ defmodule Minions.Agents.ActionsTest do
     assert ["--model", "plain-model"] in Enum.chunk_every(plain_launch.argv, 2, 1, :discard)
     assert ~s(model_reasoning_effort="medium") in plain_launch.argv
 
-    assert plain_run.skill == "codex"
+    assert plain_run.skill == "plain"
     refute plain_run.yolo
     refute Map.has_key?(plain_run.inputs, "pr_url")
     refute Map.has_key?(plain_run.inputs, "reviewers")
@@ -906,9 +921,14 @@ defmodule Minions.Agents.ActionsTest do
     item_count = length(Store.all(WorkItem))
 
     for target <- [Store.get(WorkingDirectory, directory.id), plain_directory] do
-      params = %{"directory_id" => target.id, "additional_prompt" => "Inspect this directory."}
-      assert {:error, %{code: "unauthorized"}} = Actions.run("start_codex", params, nil)
-      assert {:ok, independent} = Actions.run("start_codex", params, ctx.owner)
+      params = %{
+        "harness" => "codex",
+        "directory_id" => target.id,
+        "additional_prompt" => "Inspect this directory."
+      }
+
+      assert {:error, %{code: "unauthorized"}} = Actions.run("start_harness", params, nil)
+      assert {:ok, independent} = Actions.run("start_harness", params, ctx.owner)
       assert independent.directory_id == target.id
       assert is_nil(independent.reservation_id)
       assert is_nil(independent.work_item_id)
@@ -948,7 +968,7 @@ defmodule Minions.Agents.ActionsTest do
     end
 
     # Skill actions also run on an unreserved checkout, without a ticket.
-    unreserved = %{"directory_id" => directory.id}
+    unreserved = %{"directory_id" => directory.id, "harness" => "codex"}
 
     reviews_in_values = %{"reviews_are_in" => true, "channel" => "#code-reviews"}
 
@@ -958,17 +978,21 @@ defmodule Minions.Agents.ActionsTest do
     assert {:error, %{code: "pr_required"}} =
              Actions.run(
                "start_skill",
-               Map.merge(unreserved, %{"key" => "bot_review", "values" => reviews_in_values}),
+               Map.merge(unreserved, %{
+                 "harness" => "codex",
+                 "key" => "bot_review",
+                 "values" => reviews_in_values
+               }),
                ctx.owner
              )
 
     Store.update(Store.get(WorkingDirectory, directory.id), %{pr_number: 7})
 
     for {params, expected} <- [
-          {%{"key" => "implement"}, "$my-skills:implement"},
-          {%{"key" => "bot_review", "values" => reviews_in_values},
+          {%{"harness" => "codex", "key" => "implement"}, "$my-skills:implement"},
+          {%{"harness" => "codex", "key" => "bot_review", "values" => reviews_in_values},
            ~s($my-skills:bot-review Reviews are in {"channel":"#code-reviews","pr_url":"https://github.com/example/webapp/pull/7"})},
-          {%{"key" => "branch_task"}, ~s(branch="TEST-44")}
+          {%{"harness" => "codex", "key" => "branch_task"}, ~s(branch="TEST-44")}
         ] do
       assert {:ok, ticketless} =
                Actions.run("start_skill", Map.merge(unreserved, params), ctx.owner)
@@ -1049,7 +1073,7 @@ defmodule Minions.Agents.ActionsTest do
     assert_receive {:DOWN, ^terminal_ref, :process, _, :normal}
 
     if expected_status == "running" do
-      root = Path.dirname(Application.fetch_env!(:minions, :agent_codex_executable))
+      root = Path.dirname(Application.fetch_env!(:minions, :agent_executables)["codex"])
       invocation = Minions.Agents.Runtime.invocation(Store.get(ActionRun, run_id))
       await_command(root, invocation, System.monotonic_time(:millisecond) + 5000)
     end

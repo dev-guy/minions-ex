@@ -1,54 +1,30 @@
 import React, { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, headers, unwrap } from "./api";
+import { harnessesKey, harnessLabel, useHarnesses } from "./harnesses";
 
-export type Harness = "codex" | "claude";
-// Codex and Claude are harnesses, not models; each runs only its vendor's models.
-export const harnessVendor: Record<Harness, string> = {
-  codex: "OpenAI",
-  claude: "Anthropic",
-};
-
-export const modelsKey = ["model-vendors"];
-
-export function useModelVendors() {
-  return useQuery({
-    queryKey: modelsKey,
-    queryFn: async () => {
-      const vendors = await unwrap(
-        rpc.listModelVendors({
-          headers: headers(),
-          fields: ["id", "name", { models: ["id", "name"] }],
-          sort: "name",
-        }),
-      );
-      return vendors.map((vendor) => ({
-        ...vendor,
-        models: [...vendor.models].sort((a, b) => a.name.localeCompare(b.name)),
-      }));
-    },
-  });
-}
+// Models load with the harnesses; refreshing either refreshes both.
+export const modelsKey = harnessesKey;
 
 const otherModel = "__other__";
 
-// Pick a saved model for the harness's vendor, or choose "Other…" to type a new one.
+// Pick a saved model for the harness, or choose "Other…" to type a new one.
 export function ModelPicker({
   id,
-  harness,
+  harnessKey,
   value,
   onChange,
 }: {
   id: string;
-  harness: Harness;
+  harnessKey: string;
   value: string;
   onChange: (model: string) => void;
 }) {
-  const vendors = useModelVendors();
+  const harnesses = useHarnesses();
   const [custom, setCustom] = useState(false);
   const saved =
-    vendors.data
-      ?.find((v) => v.name === harnessVendor[harness])
+    harnesses.data
+      ?.find((h) => h.key === harnessKey)
       ?.models.map((m) => m.name) ?? [];
   // Keep a configured model selectable even before it is saved to the list.
   const names =
@@ -68,7 +44,7 @@ export function ModelPicker({
       >
         {!value && !custom && (
           <option value="" disabled>
-            {vendors.isPending ? "Loading models…" : "Select a model…"}
+            {harnesses.isPending ? "Loading models…" : "Select a model…"}
           </option>
         )}
         {names.map((name) => (
@@ -85,7 +61,7 @@ export function ModelPicker({
           autoFocus
           autoComplete="off"
           aria-label="New model name"
-          placeholder={`New ${harnessVendor[harness]} model`}
+          placeholder={`New ${harnessLabel(harnesses.data, harnessKey)} model`}
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
@@ -94,37 +70,17 @@ export function ModelPicker({
   );
 }
 
-// ModelPicker for uncontrolled forms that submit through FormData.
-export function ModelField({
-  name,
-  harness,
-  defaultValue,
-}: {
-  name: string;
-  harness: Harness;
-  defaultValue: string;
-}) {
-  const [value, setValue] = useState(defaultValue);
-  return (
-    <>
-      <ModelPicker
-        id={`model-field-${name}`}
-        harness={harness}
-        value={value}
-        onChange={setValue}
-      />
-      <input type="hidden" name={name} value={value.trim()} />
-    </>
-  );
-}
-
-export function ModelLibrary() {
+// One harness's model list, or every harness's when no key is given.
+export function ModelLibrary({ harnessKey }: { harnessKey?: string } = {}) {
   const cache = useQueryClient();
-  const vendors = useModelVendors();
+  const harnesses = useHarnesses();
+  const shown = (harnesses.data ?? []).filter(
+    (h) => !harnessKey || h.key === harnessKey,
+  );
   const [error, setError] = useState("");
   const refresh = () => cache.invalidateQueries({ queryKey: modelsKey });
   const add = useMutation({
-    mutationFn: (input: { name: string; vendorId: string }) =>
+    mutationFn: (input: { name: string; harnessId: string }) =>
       unwrap(rpc.createModel({ headers: headers(), input, fields: ["id"] })),
     onSuccess: refresh,
     onError: (e) => setError(e.message || "Could not add the model"),
@@ -137,16 +93,16 @@ export function ModelLibrary() {
   });
   return (
     <section className="panel settings-note" id="model-library">
-      <h2>Model list</h2>
+      <h3>Models</h3>
       <p className="muted">
-        Models offered when you choose one. A model you enter with Other… for a
-        run or a setting is added automatically. Codex lists OpenAI models;
-        Claude lists Anthropic models.
+        Models offered when you choose one: whatever this harness&apos;s CLI
+        accepts as a model. A model you enter with Other… for a run or a setting
+        is added automatically.
       </p>
-      {vendors.isPending && <p role="status">Loading models…</p>}
-      {vendors.error && (
+      {harnesses.isPending && <p role="status">Loading models…</p>}
+      {harnesses.error && (
         <p role="alert" className="error">
-          {vendors.error.message}
+          {harnesses.error.message}
         </p>
       )}
       {error && (
@@ -154,18 +110,18 @@ export function ModelLibrary() {
           {error}
         </p>
       )}
-      {vendors.data?.map((vendor) => (
+      {shown.map((harness) => (
         <div
-          key={vendor.id}
+          key={harness.id}
           className="agent-profile-group"
-          id={`model-vendor-${vendor.name.toLowerCase()}`}
+          id={`model-harness-${harness.key}`}
         >
-          <h3>{vendor.name}</h3>
+          {!harnessKey && <h3>{harness.label}</h3>}
           <ul className="model-list">
-            {vendor.models.length === 0 && (
+            {harness.models.length === 0 && (
               <li className="muted">No models yet.</li>
             )}
-            {vendor.models.map((model) => (
+            {harness.models.map((model) => (
               <li key={model.id}>
                 <code>{model.name}</code>
                 <button
@@ -186,7 +142,7 @@ export function ModelLibrary() {
           </ul>
           <form
             className="model-add"
-            id={`add-model-${vendor.name.toLowerCase()}`}
+            id={`add-model-${harness.key}`}
             onSubmit={(event) => {
               event.preventDefault();
               const form = event.currentTarget;
@@ -194,7 +150,7 @@ export function ModelLibrary() {
               if (!name) return;
               setError("");
               add.mutate(
-                { name, vendorId: vendor.id },
+                { name, harnessId: harness.id },
                 { onSuccess: () => form.reset() },
               );
             }}
@@ -203,8 +159,8 @@ export function ModelLibrary() {
               name="name"
               required
               autoComplete="off"
-              aria-label={`New ${vendor.name} model`}
-              placeholder={`Add ${vendor.name} model`}
+              aria-label={`New ${harness.label} model`}
+              placeholder={`Add ${harness.label} model`}
             />
             <button className="secondary" disabled={add.isPending}>
               Add

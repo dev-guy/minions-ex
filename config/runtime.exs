@@ -26,15 +26,13 @@ if config_env() != :dev do
   config :minions, MinionsWeb.Endpoint, http: [port: port]
 end
 
-# Agent notification inbox: on by default in dev, opt-in elsewhere.
-# MINIONS_AGENT_NOTIFICATIONS=true or false overrides the default.
+# Agent notification inbox: on unless MINIONS_AGENT_NOTIFICATIONS is exactly
+# "false". Any other value, or none, leaves it on.
 # MINIONS_AGENT_NOTIFICATIONS_DIR moves its private spool and hook helper; it must
 # be outside every repository and worktree.
 if config_env() != :test do
-  notifications_default = if config_env() == :dev, do: "true", else: "false"
-
   config :minions, :agent_notifications,
-    enabled: System.get_env("MINIONS_AGENT_NOTIFICATIONS", notifications_default) in ~w(1 true),
+    enabled: System.get_env("MINIONS_AGENT_NOTIFICATIONS") != "false",
     root: System.get_env("MINIONS_AGENT_NOTIFICATIONS_DIR")
 end
 

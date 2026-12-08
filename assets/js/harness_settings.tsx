@@ -1,0 +1,377 @@
+import React, { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { headers, rpc, unwrap } from "./api";
+import { harnessesKey, useHarnesses, type Harness } from "./harnesses";
+
+// The chip palette; the CSS holds each token's colors.
+const colors = ["amber", "blue", "teal", "violet", "rose", "slate"] as const;
+
+type Changes = Partial<
+  Pick<Harness, "label" | "executable" | "enabled" | "position" | "color">
+>;
+
+async function configure(harness: Harness, input: Changes) {
+  await unwrap(
+    rpc.configureHarness({
+      headers: headers(),
+      identity: harness.id,
+      input,
+      fields: ["id"],
+    }),
+  );
+}
+
+// Settings → Harnesses: turn each agent CLI on or off, name it, color it, order
+// it in the New session menu, and point it at its program.
+export function HarnessSettings() {
+  const harnesses = useHarnesses();
+  const cache = useQueryClient();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = harnesses.data ?? [];
+  const refresh = () => cache.invalidateQueries({ queryKey: harnessesKey });
+
+  // Swapping positions keeps every other harness where it is.
+  const move = async (index: number, offset: -1 | 1) => {
+    const a = list[index];
+    const b = list[index + offset];
+    if (!a || !b) return;
+    setBusy(true);
+    setError("");
+    try {
+      const [first, second] =
+        a.position === b.position
+          ? [index + offset + 1, index + 1]
+          : [b.position, a.position];
+      await configure(a, { position: first });
+      await configure(b, { position: second });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not reorder");
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="panel settings-note" id="harness-settings">
+      <h2>Harnesses</h2>
+      <p className="muted">
+        The agent CLIs minions starts. Turn each on or off, set its label, color
+        and place in the <strong>New session</strong> menu, and the program
+        minions runs for it, in case yours isn&apos;t on the <code>PATH</code>{" "}
+        under its usual name. Saving checks again whether it is installed.
+      </p>
+      {harnesses.isPending && <p role="status">Loading harnesses…</p>}
+      {(harnesses.error || error) && (
+        <p role="alert" className="error">
+          {harnesses.error?.message || error}
+        </p>
+      )}
+      {list.map((harness, index) => (
+        <HarnessRow
+          key={`${harness.id}-${harness.label}-${harness.executable}-${harness.enabled}-${harness.color}`}
+          harness={harness}
+          first={index === 0}
+          last={index === list.length - 1}
+          busy={busy}
+          onMove={(offset) => void move(index, offset)}
+          onSaved={refresh}
+        />
+      ))}
+    </section>
+  );
+}
+
+function HarnessRow({
+  harness,
+  first,
+  last,
+  busy,
+  onMove,
+  onSaved,
+}: {
+  harness: Harness;
+  first: boolean;
+  last: boolean;
+  busy: boolean;
+  onMove: (offset: -1 | 1) => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [label, setLabel] = useState(harness.label);
+  const [executable, setExecutable] = useState(harness.executable);
+  const [enabled, setEnabled] = useState(harness.enabled);
+  const [color, setColor] = useState(harness.color);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const id = `harness-${harness.key}`;
+  const dirty =
+    label.trim() !== harness.label ||
+    executable.trim() !== harness.executable ||
+    enabled !== harness.enabled ||
+    color !== harness.color;
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await configure(harness, {
+        label: label.trim(),
+        executable: executable.trim(),
+        enabled,
+        color,
+      });
+      await onSaved();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form
+      id={id}
+      className="agent-profile-group harness-row"
+      onSubmit={save}
+      aria-busy={saving}
+    >
+      <div className="harness-row-heading">
+        <h3>
+          <span className="harness-chip" data-color={harness.color}>
+            {harness.label}
+          </span>
+        </h3>
+        <span
+          id={`${id}-installed`}
+          className={harness.installed ? "muted" : "error"}
+          role="status"
+        >
+          {harness.installed
+            ? "Installed"
+            : `Not found: install ${harness.executable} and restart minions`}
+        </span>
+        <span className="harness-row-order">
+          <button
+            type="button"
+            id={`${id}-up`}
+            className="secondary small"
+            aria-label={`Move ${harness.label} up`}
+            disabled={first || busy}
+            onClick={() => onMove(-1)}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            id={`${id}-down`}
+            className="secondary small"
+            aria-label={`Move ${harness.label} down`}
+            disabled={last || busy}
+            onClick={() => onMove(1)}
+          >
+            ↓
+          </button>
+        </span>
+      </div>
+      <fieldset className="agent-profile-fields" disabled={saving}>
+        <label>
+          Label
+          <input
+            id={`${id}-label`}
+            required
+            maxLength={40}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+          />
+        </label>
+        <label>
+          Program
+          <input
+            id={`${id}-executable`}
+            required
+            pattern="[^\s]{1,255}"
+            value={executable}
+            onChange={(e) => setExecutable(e.target.value)}
+          />
+        </label>
+        <label>
+          Color
+          <select
+            id={`${id}-color`}
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+          >
+            {colors.map((token) => (
+              <option key={token} value={token}>
+                {token}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="agent-yolo-toggle">
+          <input
+            id={`${id}-enabled`}
+            type="checkbox"
+            checked={enabled}
+            onChange={(e) => setEnabled(e.target.checked)}
+          />{" "}
+          Enabled
+        </label>
+      </fieldset>
+      {harness.adapter === "antigravity" && (
+        <AntigravityInbox
+          connected={harness.capabilities.inbox}
+          onChanged={onSaved}
+        />
+      )}
+      <dl className="harness-row-facts muted">
+        <dt>Key</dt>
+        <dd>
+          <code>{harness.key}</code>
+        </dd>
+        <dt>Adapter</dt>
+        <dd>
+          <code>{harness.adapter}</code>
+        </dd>
+        <dt>Efforts</dt>
+        <dd>{harness.efforts.join(", ")}</dd>
+        <dt>Skill prefix</dt>
+        <dd>
+          <code>{harness.skillPrefix}</code>
+        </dd>
+      </dl>
+      <div className="agent-profile-actions">
+        {error && (
+          <span className="error" role="alert">
+            {error}
+          </span>
+        )}
+        <button
+          id={`${id}-save`}
+          type="submit"
+          disabled={saving || !dirty || !label.trim() || !executable.trim()}
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Antigravity reads hooks only from its own configuration, so connecting writes a
+// minions entry there; it applies to every Antigravity session until disconnected.
+function AntigravityInbox({
+  connected,
+  onChanged,
+}: {
+  connected: boolean;
+  onChanged: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [path, setPath] = useState("~/.gemini/config/hooks.json");
+  const [confirming, setConfirming] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  const change = async (connect: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = (await unwrap(
+        rpc.antigravityInbox({ headers: headers(), input: { connect } }),
+      )) as { connected: boolean; path: string };
+      setPath(result.path);
+      await onChanged();
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not change the inbox hooks",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (confirming) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [confirming]);
+
+  return (
+    <div className="harness-inbox" id="harness-antigravity-inbox">
+      <p className="muted">
+        {connected ? (
+          <>
+            Connected: Antigravity&apos;s questions and finished turns reach the
+            inbox. Its hooks are a <code>minions-inbox</code> entry in{" "}
+            <code>{path}</code>.
+          </>
+        ) : (
+          <>
+            Antigravity reads hooks only from its own configuration. Connecting
+            adds a <code>minions-inbox</code> entry to <code>{path}</code>,
+            which runs for every Antigravity session; it ignores sessions
+            minions didn&apos;t start.
+          </>
+        )}
+      </p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {connected ? (
+        <button
+          type="button"
+          id="harness-antigravity-disconnect"
+          className="secondary"
+          disabled={busy}
+          onClick={() => setConfirming(true)}
+        >
+          {busy ? "Disconnecting…" : "Disconnect"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          id="harness-antigravity-connect"
+          disabled={busy}
+          onClick={() => void change(true)}
+        >
+          {busy ? "Connecting…" : "Connect to the inbox"}
+        </button>
+      )}
+      <dialog
+        ref={dialog}
+        id="harness-antigravity-disconnect-dialog"
+        onClose={() => setConfirming(false)}
+      >
+        <p>
+          Remove minions&apos; entry from <code>{path}</code>?
+          Antigravity&apos;s questions and finished turns stop reaching the
+          inbox. Its other hooks stay.
+        </p>
+        <div className="dialog-footer">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setConfirming(false)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="danger"
+            id="harness-antigravity-disconnect-confirm"
+            onClick={() => {
+              setConfirming(false);
+              void change(false);
+            }}
+          >
+            Disconnect
+          </button>
+        </div>
+      </dialog>
+    </div>
+  );
+}

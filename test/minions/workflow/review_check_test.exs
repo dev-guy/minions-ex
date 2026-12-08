@@ -118,11 +118,12 @@ defmodule Minions.Workflow.ReviewCheckTest do
   test "Claude runs the check when configured, with its own model and read-only tools", %{
     item: item
   } do
-    assert {:ok, _} = Actions.run(:set_review_check_agent, %{agent: "claude"})
+    assert {:ok, _} = Actions.run(:set_review_check_harness, %{harness: "claude"})
 
     assert {:ok, _} =
              Actions.run(:configure_review_agent, %{
-               profile: "claude_review_check",
+               harness: "claude",
+               profile: "review_check",
                model: "claude-test-model",
                effort: "high"
              })
@@ -168,8 +169,62 @@ defmodule Minions.Workflow.ReviewCheckTest do
     assert updated.review_check_actionable == false
 
     # Claude has no "ultra" effort.
-    Store.update(Store.find(AgentSettings, name: "claude_review_check"), %{effort: "ultra"})
+    Store.update(
+      Store.find(AgentSettings,
+        harness_id: Minions.Agents.Harnesses.get!("claude").id,
+        profile: "review_check"
+      ),
+      %{effort: "ultra"}
+    )
+
     assert {:error, %{code: "invalid_effort"}} = ReviewCheck.enqueue(item.id)
+  end
+
+  test "Antigravity runs the check when chosen, with its saved model, read-only", %{item: item} do
+    assert {:ok, _} = Actions.run(:set_review_check_harness, %{harness: "antigravity"})
+
+    # It has no default model, so a check needs one saved first.
+    assert {:error, %{code: "invalid_model", detail: detail}} = ReviewCheck.enqueue(item.id)
+    assert detail =~ "Antigravity's Pull Request Assessment in Settings → Models"
+
+    assert {:ok, _} =
+             Actions.run(:configure_review_agent, %{
+               harness: "antigravity",
+               profile: "review_check",
+               model: "gemini-test",
+               effort: "medium"
+             })
+
+    previous = Application.get_env(:minions, :review_check_command)
+    owner = self()
+
+    Application.put_env(:minions, :review_check_command, fn
+      "agy", args, opts ->
+        send(owner, {:agy, args, opts})
+
+        {Jason.encode!(%{
+           status: "SUCCESS",
+           structured_output: %{actionable: false, text: "Nothing outstanding.", reviewers: []}
+         }), 0}
+
+      exe, args, opts ->
+        previous.(exe, args, opts)
+    end)
+
+    assert {:ok, %{already_running: false}} = ReviewCheck.enqueue(item.id)
+    [job] = Repo.all(Oban.Job)
+    assert job.args["agent"] == "antigravity"
+    assert :ok = ReviewCheckWorker.perform(job)
+
+    assert_received {:agy, args, opts}
+    assert Enum.at(args, Enum.find_index(args, &(&1 == "--model")) + 1) == "gemini-test"
+    assert Enum.at(args, Enum.find_index(args, &(&1 == "--effort")) + 1) == "medium"
+    assert Enum.at(args, Enum.find_index(args, &(&1 == "--mode")) + 1) == "plan"
+    assert opts[:cd]
+
+    updated = report()
+    assert updated.review_check_status == "complete"
+    assert updated.review_check_text == "Nothing outstanding."
   end
 
   test "review check pins explicit launch overrides and applies YOLO only when selected", %{
@@ -596,61 +651,104 @@ defmodule Minions.Workflow.ReviewCheckTest do
 
   test "settings persist and a queued job retains its selected settings", %{item: item} do
     assert {:ok, _} =
-             Actions.run(:configure_review_agent, %{model: "gpt-6.1-sol", effort: "high"})
+             Actions.run(:configure_review_agent, %{
+               harness: "codex",
+               profile: "review_check",
+               model: "gpt-6.1-sol",
+               effort: "high"
+             })
 
     assert {:ok, _} = ReviewCheck.enqueue(item.id)
 
     assert {:ok, _} =
-             Actions.run(:configure_review_agent, %{model: "gpt-5.6-sol", effort: "medium"})
+             Actions.run(:configure_review_agent, %{
+               harness: "codex",
+               profile: "review_check",
+               model: "gpt-5.6-sol",
+               effort: "medium"
+             })
 
     [job] = Repo.all(Oban.Job)
     assert job.args["model"] == "gpt-6.1-sol"
     assert job.args["effort"] == "high"
-    assert Store.find(AgentSettings, name: "review_check").model == "gpt-5.6-sol"
+
+    assert Store.find(AgentSettings,
+             harness_id: Minions.Agents.Harnesses.get!("codex").id,
+             profile: "review_check"
+           ).model == "gpt-5.6-sol"
 
     assert {:error, _} =
-             Actions.run(:configure_review_agent, %{model: "bad model --flag", effort: "medium"})
+             Actions.run(:configure_review_agent, %{
+               harness: "codex",
+               profile: "review_check",
+               model: "bad model --flag",
+               effort: "medium"
+             })
 
     assert {:error, _} =
-             Actions.run(:configure_review_agent, %{model: "gpt-5.6-sol", effort: "wrong"})
+             Actions.run(:configure_review_agent, %{
+               harness: "codex",
+               profile: "review_check",
+               model: "gpt-5.6-sol",
+               effort: "wrong"
+             })
   end
 
   test "the Claude profile saves a model and rejects ultra effort" do
     assert {:ok, _} =
              Actions.run(:configure_review_agent, %{
-               profile: "claude",
+               harness: "claude",
+               profile: "plain",
                model: "sonnet",
                effort: "max"
              })
 
-    assert %{model: "sonnet", effort: "max"} = Store.find(AgentSettings, name: "claude")
+    assert %{model: "sonnet", effort: "max"} =
+             Store.find(AgentSettings,
+               harness_id: Minions.Agents.Harnesses.get!("claude").id,
+               profile: "plain"
+             )
 
     assert {:error, _} =
              Actions.run(:configure_review_agent, %{
-               profile: "claude",
+               harness: "claude",
+               profile: "plain",
                model: "opus",
                effort: "ultra"
              })
 
-    assert Store.find(AgentSettings, name: "claude").model == "sonnet"
+    assert Store.find(AgentSettings,
+             harness_id: Minions.Agents.Harnesses.get!("claude").id,
+             profile: "plain"
+           ).model == "sonnet"
   end
 
   test "Claude skill actions keep settings separate from Codex" do
     assert {:ok, _} =
              Actions.run(:configure_review_agent, %{
-               profile: "claude_bot_review",
+               harness: "claude",
+               profile: "bot_review",
                model: "opus",
                effort: "xhigh"
              })
 
     assert %{model: "opus", effort: "xhigh"} =
-             Store.find(AgentSettings, name: "claude_bot_review")
+             Store.find(AgentSettings,
+               harness_id: Minions.Agents.Harnesses.get!("claude").id,
+               profile: "bot_review"
+             )
 
-    assert is_nil(Store.find(AgentSettings, name: "bot_review"))
+    assert is_nil(
+             Store.find(AgentSettings,
+               harness_id: Minions.Agents.Harnesses.get!("codex").id,
+               profile: "bot_review"
+             )
+           )
 
     assert {:error, _} =
              Actions.run(:configure_review_agent, %{
-               profile: "claude_implement",
+               harness: "claude",
+               profile: "implement",
                model: "opus",
                effort: "ultra"
              })

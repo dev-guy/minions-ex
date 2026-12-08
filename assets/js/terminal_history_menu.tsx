@@ -20,6 +20,7 @@ import {
 } from "./terminal_history";
 import { useSessionSnapshot } from "./workspace_sessions";
 import { agentSessionName } from "./workspace_session_switcher";
+import { harnessLabel, useHarnesses } from "./harnesses";
 import { WorkspaceTerminals } from "./workspace_terminals";
 import { WorkspaceContextHeader } from "./workspace_context";
 import { shownSession, useSessionPanelOpen } from "./session_panel";
@@ -159,6 +160,7 @@ export function useOpenSession() {
 // The sidebar's Sessions menu. It opens to the right of its button, fixed to
 // the viewport, so the scrolling sidebar does not clip it.
 export function TerminalHistoryMenu({ id }: { id: string }) {
+  const harnesses = useHarnesses().data;
   const context = useContext(TerminalHistoryContext);
   const [history, setHistory] = useState(readTerminalHistory);
   const details = useRef<HTMLDetailsElement>(null);
@@ -242,7 +244,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
         kind: "agent" as const,
         sessionId: run.session_id,
         directoryId: run.directory_id,
-        name: run.name || agentSessionName(run),
+        name: run.name || agentSessionName(run, harnesses),
         ticket: run.ticket,
       })),
     ...(snapshot.data?.terminals ?? [])
@@ -496,9 +498,9 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                           {entry.name} ·{" "}
                           {entry.kind === "shell"
                             ? "Terminal"
-                            : run?.agent === "claude"
-                              ? "Claude"
-                              : "Codex"}
+                            : run
+                              ? harnessLabel(harnesses, run.agent)
+                              : "Agent"}
                         </span>
                         {entry.visitedAt ? (
                           <time
@@ -991,6 +993,7 @@ function useSidebarTooltip(id: string) {
 
 // A session's current name; a rename since the visit is not in the history.
 function useSessionName() {
+  const harnesses = useHarnesses().data;
   const snapshot = useSessionSnapshot();
   return (entry: TerminalVisit) => {
     if (entry.kind === "shell")
@@ -1001,7 +1004,7 @@ function useSessionName() {
     const run = snapshot.data?.runs.find(
       (r) => r.session_id === entry.sessionId,
     );
-    return run ? run.name || agentSessionName(run) : entry.name;
+    return run ? run.name || agentSessionName(run, harnesses) : entry.name;
   };
 }
 

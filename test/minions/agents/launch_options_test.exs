@@ -2,12 +2,13 @@ defmodule Minions.Agents.LaunchOptionsTest do
   use Minions.DataCase, async: false
   alias Minions.Agents.LaunchOptions
   @defaults %{model: "default-model", effort: "medium"}
+  @harness %{label: "Claude", efforts: ~w(low medium high xhigh max)}
 
   test "defaults and explicit per-run overrides" do
-    assert LaunchOptions.resolve(@defaults, %{}) ==
+    assert LaunchOptions.resolve(@harness, @defaults, %{}) ==
              Map.merge(@defaults, %{yolo: false, fullscreen: false})
 
-    assert LaunchOptions.resolve(@defaults, %{
+    assert LaunchOptions.resolve(@harness, @defaults, %{
              "model" => "other-model",
              "effort" => "high",
              "yolo" => true,
@@ -17,8 +18,8 @@ defmodule Minions.Agents.LaunchOptionsTest do
 
   test "fullscreen mode defaults to the user's saved choice" do
     defaults = Map.put(@defaults, :fullscreen, true)
-    assert LaunchOptions.resolve(defaults, %{}).fullscreen == true
-    assert LaunchOptions.resolve(defaults, %{"fullscreen" => false}).fullscreen == false
+    assert LaunchOptions.resolve(@harness, defaults, %{}).fullscreen == true
+    assert LaunchOptions.resolve(@harness, defaults, %{"fullscreen" => false}).fullscreen == false
   end
 
   test "invalid overrides cannot enable permissions or inject configuration" do
@@ -28,8 +29,25 @@ defmodule Minions.Agents.LaunchOptionsTest do
           %{"model" => "foo\nbar"},
           %{"effort" => "whatever"}
         ] do
-      assert_raise Minions.Workflow.Error, fn -> LaunchOptions.resolve(@defaults, params) end
+      assert_raise Minions.Workflow.Error, fn ->
+        LaunchOptions.resolve(@harness, @defaults, params)
+      end
     end
+  end
+
+  test "the effort must be one the harness lists" do
+    assert LaunchOptions.resolve(@harness, @defaults, %{"effort" => "max"}).effort == "max"
+
+    error =
+      assert_raise Minions.Workflow.Error, fn ->
+        LaunchOptions.resolve(@harness, @defaults, %{"effort" => "ultra"})
+      end
+
+    assert error.code == "invalid_effort"
+    assert Exception.message(error) =~ "Claude"
+
+    codex = %{label: "Codex", efforts: ~w(low medium high xhigh max ultra)}
+    assert LaunchOptions.resolve(codex, @defaults, %{"effort" => "ultra"}).effort == "ultra"
   end
 
   test "additional instructions are optional, bounded text" do
@@ -52,9 +70,10 @@ defmodule Minions.Agents.LaunchOptionsTest do
     text = "Focus on saves.\nKeep \"quotes\", $HOME, and `commands` literal.\e[201~"
 
     for run <- [
-          %{skill: "codex", inputs: %{}},
-          %{skill: "my-skills:implement", inputs: %{linear_id: "TEST-1"}},
+          %{agent: "codex", skill: "plain", inputs: %{}},
+          %{agent: "codex", skill: "my-skills:implement", inputs: %{linear_id: "TEST-1"}},
           %{
+            agent: "codex",
             skill: "my-skills:bot-review",
             inputs: %{
               pr_url: "https://github.com/example/app/pull/1",
@@ -62,6 +81,7 @@ defmodule Minions.Agents.LaunchOptionsTest do
             }
           },
           %{
+            agent: "codex",
             skill: "my-skills:bot-review",
             inputs: %{pr_url: "https://github.com/example/app/pull/1", reviews_are_in: true}
           }

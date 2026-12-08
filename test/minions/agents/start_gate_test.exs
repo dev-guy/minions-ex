@@ -19,14 +19,14 @@ defmodule Minions.Agents.StartGateTest do
     """)
 
     File.chmod!(binary, 0o700)
-    Application.put_env(:minions, :agent_codex_executable, binary)
+    Application.put_env(:minions, :agent_executables, %{"codex" => binary})
     Application.put_env(:minions, :agent_start_timeout_ms, 30_000)
     id = Ash.UUID.generate()
     session = %{id: id, tmux_name: "test-agent-#{id}"}
 
     on_exit(fn ->
       Runtime.stop(session.tmux_name)
-      Application.delete_env(:minions, :agent_codex_executable)
+      Application.delete_env(:minions, :agent_executables)
       Application.put_env(:minions, :agent_start_timeout_ms, 0)
       File.rm_rf!(root)
     end)

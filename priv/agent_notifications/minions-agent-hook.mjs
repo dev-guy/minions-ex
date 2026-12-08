@@ -1,7 +1,7 @@
 // Minions agent notification hook. Installed by Minions outside any worktree and
-// run by Codex or Claude Code hooks as:
+// run by Codex, Claude Code or Antigravity hooks as:
 //
-//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code> <permission_request|stop|prompt_submit|question>
+//   node minions-agent-hook.mjs <spool-dir> <codex|claude_code|antigravity> <permission_request|stop|prompt_submit|question>
 //
 // It stages a small JSON envelope for Minions and never decides anything: it
 // prints nothing and always exits 0, so the agent's own approval prompt and stop
@@ -25,10 +25,44 @@ const KINDS = {
   prompt_submit: "prompt_submitted",
   question: "question_asked",
 };
-// The tools an agent asks the operator a question with. The hook's matcher
-// already narrows PreToolUse to these; this guards a broader matcher.
-const QUESTION_TOOLS = /^(request_user_input(_async)?|AskUserQuestion)$/;
-const PROVIDERS = new Set(["codex", "claude_code"]);
+// Where each provider's payload keeps what the envelope needs. questionTools
+// guards a matcher broader than the hook's own. accepts drops events that are not
+// one of ours: Antigravity fires PreInvocation before every model call and Stop
+// before its turn is fully idle. stopKey is a per-turn key where one exists.
+// Antigravity's hooks live in its configuration and run for sessions Minions
+// didn't start, so a missing launch ID is expected there and not a diagnostic.
+const PROVIDERS = {
+  codex: {
+    sessionId: (p) => p.session_id,
+    toolName: (p) => p.tool_name,
+    questionTools: /^request_user_input(_async)?$/,
+    stopKey: (p) => p.turn_id,
+    accepts: () => true,
+    quietWithoutLaunch: false,
+  },
+  claude_code: {
+    sessionId: (p) => p.session_id,
+    toolName: (p) => p.tool_name,
+    questionTools: /^AskUserQuestion$/,
+    stopKey: (p) => p.prompt_id,
+    accepts: () => true,
+    quietWithoutLaunch: false,
+  },
+  antigravity: {
+    sessionId: (p) => p.conversationId,
+    toolName: (p) => p.toolCall?.name,
+    questionTools: /^ask_question$/,
+    // executionNum repeats across turns, so a finished turn has no stable key.
+    stopKey: () => null,
+    accepts: (p, kind) =>
+      kind === "prompt_submitted"
+        ? p.invocationNum === 0
+        : kind === "response_finished"
+          ? p.fullyIdle === true
+          : true,
+    quietWithoutLaunch: true,
+  },
+};
 
 // Whatever happens, the agent continues as if no hook ran.
 const done = () => process.exit(0);
@@ -37,6 +71,7 @@ process.on("uncaughtException", done);
 process.stdout.on("error", done);
 
 const [spool, provider, event] = process.argv.slice(2);
+const spec = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : null;
 
 // Records one error code, without any payload, at most every few seconds.
 function diagnose(code) {
@@ -126,6 +161,7 @@ function fields(input) {
   }
   return {
     session_id: scalar(input.text, "session_id"),
+    conversationId: scalar(input.text, "conversationId"),
     tool_name: scalar(input.text, "tool_name"),
     turn_id: scalar(input.text, "turn_id"),
     prompt_id: scalar(input.text, "prompt_id"),
@@ -139,21 +175,22 @@ const safe = (value, pattern) =>
 // turn or Claude prompt. Approvals carry no tool-call ID, so they get none.
 function eventKey(payload, kind) {
   if (kind !== "response_finished") return null;
-  return provider === "codex"
-    ? safe(payload.turn_id, SAFE_ID)
-    : safe(payload.prompt_id, SAFE_ID);
+  return safe(spec.stopKey(payload), SAFE_ID);
 }
 
 async function main() {
   const kind = KINDS[event];
-  if (!spool || !PROVIDERS.has(provider) || !kind) return diagnose("bad_hook_arguments");
+  if (!spool || !spec || !kind) return diagnose("bad_hook_arguments");
   const input = await readInput();
   const launchId = process.env.MINIONS_LAUNCH_ID;
-  if (!launchId || !UUID.test(launchId)) return diagnose("missing_launch");
+  if (!launchId) return spec.quietWithoutLaunch ? undefined : diagnose("missing_launch");
+  if (!UUID.test(launchId)) return diagnose("missing_launch");
   const payload = fields(input);
-  const sessionId = safe(payload.session_id, SAFE_ID);
+  const sessionId = safe(spec.sessionId(payload), SAFE_ID);
   if (!sessionId) return diagnose(input.truncated ? "oversize_input" : "invalid_payload");
-  if (kind === "question_asked" && !QUESTION_TOOLS.test(payload.tool_name ?? "")) return;
+  if (kind === "question_asked" && !spec.questionTools.test(spec.toolName(payload) ?? ""))
+    return;
+  if (!spec.accepts(payload, kind)) return;
   try {
     if (!privateDirectory(spool)) return diagnose("spool_unsafe");
     if (fs.readdirSync(spool).length >= MAX_SPOOL_FILES) return diagnose("spool_full");
@@ -170,7 +207,8 @@ async function main() {
     provider_session_id: sessionId,
     provider_event_key: eventKey(payload, kind),
     occurred_at: new Date().toISOString(),
-    tool_label: kind === "approval_requested" ? safe(payload.tool_name, SAFE_LABEL) : null,
+    tool_label:
+      kind === "approval_requested" ? safe(spec.toolName(payload), SAFE_LABEL) : null,
   };
   try {
     writeAtomically(spool, `${eventId}.json`, JSON.stringify(envelope));

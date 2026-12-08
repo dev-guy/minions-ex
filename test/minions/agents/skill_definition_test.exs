@@ -27,8 +27,7 @@ defmodule Minions.Agents.SkillDefinitionTest do
              })
 
     assert [%{kind: :boolean}, %{kind: :integer, show_if: "on"}] = skill.fields
-    assert "demo" in SkillDefinition.profile_names()
-    assert "claude_demo" in SkillDefinition.profile_names()
+    assert SkillDefinition.key?("demo")
   end
 
   test "saves choice fields that read options from the checkout, and release defaults" do
@@ -77,8 +76,9 @@ defmodule Minions.Agents.SkillDefinitionTest do
           %{fields: [field(%{kind: :select, options_from: :elsewhere})]},
           %{sample_prompts: ["plain text"]},
           %{sample_prompts: [~s({"ops":[]})]},
-          %{key: "claude_demo"},
-          %{key: "codex"}
+          %{key: "plain"},
+          %{key: "review_check"},
+          %{harnesses: ["no-such-harness"]}
         ] do
       assert {:error, %Ash.Error.Invalid{}} = create(attrs), inspect(attrs)
     end

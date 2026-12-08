@@ -105,7 +105,10 @@ defmodule Minions.Agents.SkillSources do
   defp gh(args) do
     runner = Application.get_env(:minions, :skill_sources_command, &Command.run/3)
 
-    case runner.("gh", ["api", "--hostname", "github.com" | args], timeout: 15_000) do
+    case runner.("gh", ["api", "--hostname", "github.com" | args],
+           timeout: 15_000,
+           stderr: :on_failure
+         ) do
       {output, 0} ->
         {:ok, Jason.decode!(output)}
 

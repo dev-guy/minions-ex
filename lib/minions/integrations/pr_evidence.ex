@@ -97,7 +97,11 @@ defmodule Minions.Integrations.PrEvidence do
   defp json(args, env) do
     runner = Application.get_env(:minions, :pr_evidence_command, &Command.run/3)
 
-    case runner.("gh", ["api", "--hostname", "github.com" | args], timeout: 120_000, env: env) do
+    case runner.("gh", ["api", "--hostname", "github.com" | args],
+           timeout: 120_000,
+           env: env,
+           stderr: :on_failure
+         ) do
       {output, 0} ->
         Jason.decode!(output)
 

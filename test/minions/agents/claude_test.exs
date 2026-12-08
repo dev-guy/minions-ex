@@ -45,10 +45,10 @@ defmodule Minions.Agents.ClaudeTest do
     """)
 
     File.chmod!(binary, 0o700)
-    Application.put_env(:minions, :agent_claude_executable, binary)
+    Application.put_env(:minions, :agent_executables, %{"claude" => binary})
 
     on_exit(fn ->
-      Application.delete_env(:minions, :agent_claude_executable)
+      Application.delete_env(:minions, :agent_executables)
       File.rm_rf!(root)
     end)
 
@@ -56,14 +56,15 @@ defmodule Minions.Agents.ClaudeTest do
   end
 
   test "Claude starts in the checkout with its prompt and run settings", ctx do
-    assert {:ok, details} = Actions.run("claude_details", %{}, ctx.owner)
+    assert {:ok, details} = Actions.run("harness_details", %{"harness" => "claude"}, ctx.owner)
     assert details.profile == %{model: "claude-opus-5-5", effort: "medium"}
     refute details.fullscreen
 
     assert {:ok, run} =
              Actions.run(
-               "start_claude",
+               "start_harness",
                %{
+                 "harness" => "claude",
                  "directory_id" => ctx.directory.id,
                  "model" => "sonnet",
                  "effort" => "max",
@@ -76,7 +77,7 @@ defmodule Minions.Agents.ClaudeTest do
     session = Store.get(Session, run.session_id)
     on_exit(fn -> Runtime.stop(session.tmux_name) end)
 
-    assert run.skill == "claude"
+    assert run.skill == "plain"
     assert run.status == "running"
 
     prompt =
@@ -97,8 +98,8 @@ defmodule Minions.Agents.ClaudeTest do
   test "in fullscreen mode Claude owns the screen, and the choice is remembered", ctx do
     assert {:ok, run} =
              Actions.run(
-               "start_claude",
-               %{"directory_id" => ctx.directory.id, "fullscreen" => true},
+               "start_harness",
+               %{"harness" => "claude", "directory_id" => ctx.directory.id, "fullscreen" => true},
                ctx.owner
              )
 
@@ -111,10 +112,13 @@ defmodule Minions.Agents.ClaudeTest do
     assert Store.get(ActionRun, run.id).fullscreen
 
     owner = Ash.get!(Minions.Accounts.User, ctx.owner.id, authorize?: false)
-    assert owner.claude_fullscreen
-    refute owner.codex_fullscreen
-    assert {:ok, %{fullscreen: true}} = Actions.run("claude_details", %{}, owner)
-    assert {:ok, %{fullscreen: false}} = Actions.run("codex_details", %{}, owner)
+    assert owner.fullscreen_harnesses == ["claude"]
+
+    assert {:ok, %{fullscreen: true}} =
+             Actions.run("harness_details", %{"harness" => "claude"}, owner)
+
+    assert {:ok, %{fullscreen: false}} =
+             Actions.run("harness_details", %{"harness" => "codex"}, owner)
   end
 
   test "with notifications on, Claude gets Minions-owned hooks and a launch ID", ctx do
@@ -123,7 +127,11 @@ defmodule Minions.Agents.ClaudeTest do
     on_exit(fn -> Application.delete_env(:minions, :agent_notifications) end)
 
     assert {:ok, run} =
-             Actions.run("start_claude", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run(
+               "start_harness",
+               %{"harness" => "claude", "directory_id" => ctx.directory.id},
+               ctx.owner
+             )
 
     session = Store.get(Session, run.session_id)
     on_exit(fn -> Runtime.stop(session.tmux_name) end)
@@ -136,7 +144,11 @@ defmodule Minions.Agents.ClaudeTest do
 
   test "with notifications off, Claude starts without hooks or a launch ID", ctx do
     assert {:ok, run} =
-             Actions.run("start_claude", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run(
+               "start_harness",
+               %{"harness" => "claude", "directory_id" => ctx.directory.id},
+               ctx.owner
+             )
 
     session = Store.get(Session, run.session_id)
     on_exit(fn -> Runtime.stop(session.tmux_name) end)
@@ -149,8 +161,8 @@ defmodule Minions.Agents.ClaudeTest do
   test "Claude rejects efforts its CLI does not support", ctx do
     assert {:error, %{code: "invalid_effort"}} =
              Actions.run(
-               "start_claude",
-               %{"directory_id" => ctx.directory.id, "effort" => "ultra"},
+               "start_harness",
+               %{"harness" => "claude", "directory_id" => ctx.directory.id, "effort" => "ultra"},
                ctx.owner
              )
   end
@@ -169,22 +181,24 @@ defmodule Minions.Agents.ClaudeTest do
     Store.create(Reservation, %{work_item_id: item.id, directory_id: ctx.directory.id})
 
     # Codex settings for the same action must not leak into the Claude run.
-    Store.create(Minions.Workflow.AgentSettings, %{
-      name: "implement",
-      model: "codex-model",
-      effort: "ultra"
-    })
+    Minions.Agents.Profiles.save!(
+      Minions.Agents.Harnesses.get!("codex"),
+      "implement",
+      "codex-model",
+      "ultra"
+    )
 
-    Store.create(Minions.Workflow.AgentSettings, %{
-      name: "claude_implement",
-      model: "sonnet",
-      effort: "high"
-    })
+    Minions.Agents.Profiles.save!(
+      Minions.Agents.Harnesses.get!("claude"),
+      "implement",
+      "sonnet",
+      "high"
+    )
 
     assert {:ok, details} =
              Actions.run(
                "skill_details",
-               %{"key" => "implement", "work_item_id" => item.id, "agent" => "claude"},
+               %{"key" => "implement", "work_item_id" => item.id, "harness" => "claude"},
                ctx.owner
              )
 
@@ -193,7 +207,7 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:ok, run} =
              Actions.run(
                "start_skill",
-               %{"key" => "implement", "work_item_id" => item.id, "agent" => "claude"},
+               %{"key" => "implement", "work_item_id" => item.id, "harness" => "claude"},
                ctx.owner
              )
 
@@ -202,9 +216,9 @@ defmodule Minions.Agents.ClaudeTest do
 
     assert %{skill: "my-skills:implement", agent: "claude", status: "running"} = run
 
-    # The launched model is offered next time, under Claude's vendor.
+    # The launched model is offered next time, under Claude.
     model = Store.find(Minions.Workflow.Model, name: "sonnet")
-    assert Store.get(Minions.Workflow.ModelVendor, model.vendor_id).name == "Anthropic"
+    assert model.harness_id == Minions.Agents.Harnesses.get!("claude").id
     # The prompt is only the slash command, so the skill's arguments hold nothing else.
     assert [
              "--model",
@@ -224,10 +238,10 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:error, %{code: "retry_unsupported"}} =
              Actions.run("retry", %{"session_id" => session.id}, ctx.owner)
 
-    assert {:error, %{code: "invalid_agent"}} =
+    assert {:error, %{code: "unknown_harness"}} =
              Actions.run(
                "start_skill",
-               %{"key" => "implement", "work_item_id" => item.id, "agent" => "gemini"},
+               %{"key" => "implement", "work_item_id" => item.id, "harness" => "gemini"},
                ctx.owner
              )
   end

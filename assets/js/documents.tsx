@@ -65,14 +65,74 @@ const FORMATS = [
   "blockquote",
   "code-block",
   "link",
+  "image",
 ];
 const TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
   ["bold", "italic", "underline", "strike"],
   [{ list: "ordered" }, { list: "bullet" }, { list: "check" }],
-  ["blockquote", "code-block", "link"],
+  ["blockquote", "code-block", "link", "image"],
   ["clean"],
 ];
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const IMAGE_PATH = "/documents/images/";
+
+// Keeps a pasted image only if it's already one of ours, as a path, and calls
+// `dropped` for each other one. An image from elsewhere would be a link to
+// another site or a large embedded copy.
+function keepOwnImages(delta: Delta, dropped: () => void) {
+  const kept = new Delta();
+  for (const op of delta.ops) {
+    const src = (op.insert as { image?: unknown } | undefined)?.image;
+    if (src === undefined) {
+      kept.push(op);
+      continue;
+    }
+    const url =
+      typeof src === "string" ? new URL(src, window.location.href) : null;
+    if (
+      url?.origin === window.location.origin &&
+      url.pathname.startsWith(IMAGE_PATH)
+    )
+      kept.insert({ image: url.pathname }, op.attributes);
+    else dropped();
+  }
+  return kept;
+}
+
+const leftOutNotice = (count: number) =>
+  `${count} ${count === 1 ? "image" : "images"} from another site ${
+    count === 1 ? "was" : "were"
+  } left out; add ${count === 1 ? "it" : "them"} with the image button.`;
+
+// Deletes an image for good, from every version of its document.
+async function deleteDocumentImage(url: string) {
+  const response = await fetch(url, { method: "DELETE", headers: headers() });
+  if (!response.ok && response.status !== 404) {
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string;
+    };
+    throw new Error(result.error || "Could not delete the image");
+  }
+}
+
+// Uploads an image into a document and returns the URL to link to.
+async function uploadDocumentImage(documentId: string, file: File) {
+  const body = new FormData();
+  body.append("image", file);
+  const response = await fetch(`/documents/${documentId}/images`, {
+    method: "POST",
+    headers: headers(),
+    body,
+  });
+  const result = (await response.json().catch(() => ({}))) as {
+    url?: string;
+    error?: string;
+  };
+  if (!response.ok || !result.url)
+    throw new Error(result.error || "Could not upload the image");
+  return result.url;
+}
 const SUMMARY_FIELDS = [
   "id",
   "title",
@@ -898,6 +958,13 @@ function DocumentEditor({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  // Edits clear `notice`; this one stays up a while on its own.
+  const [imageNotice, setImageNotice] = useState("");
+  useEffect(() => {
+    if (!imageNotice) return;
+    const timer = window.setTimeout(() => setImageNotice(""), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [imageNotice]);
   // The title typed before the rename was confirmed; once confirmed, stays so.
   const [pendingTitle, setPendingTitle] = useState<string | null>(null);
   const [renameConfirmed, setRenameConfirmed] = useState(false);
@@ -919,6 +986,10 @@ function DocumentEditor({
   const maxWaitTimer = useRef<number | undefined>(undefined);
   const conflicted = useRef(false);
   const failed = useRef(false);
+  // After Save version, the next save starts a new version; the button stays
+  // off until there's something new to keep.
+  const versionClosed = useRef(false);
+  const [checkpointed, setCheckpointed] = useState(false);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
 
@@ -929,7 +1000,7 @@ function DocumentEditor({
   };
 
   // `newVersion` skips updating the current version in place.
-  const persist = (keepalive = false, newVersion = false) => {
+  const persist = (keepalive = false, newVersion = versionClosed.current) => {
     clearTimers();
     queue.current = queue.current.then(async () => {
       const sending = draftRef.current;
@@ -969,6 +1040,7 @@ function DocumentEditor({
           : await createRevision(documentId, sending, current, keepalive);
         serverOffset.current = Date.now() - Date.parse(saved.updatedAt);
         target.current = toTarget(saved);
+        if (!inPlace) versionClosed.current = false;
         savedRef.current = sending;
         onSavedRef.current(saved, !inPlace);
         setStatus(sameDraft(draftRef.current, sending) ? "saved" : "pending");
@@ -989,6 +1061,7 @@ function DocumentEditor({
     setDraft(next);
     setNotice("");
     if (sameDraft(next, savedRef.current)) return;
+    setCheckpointed(false);
     setStatus("pending");
     window.clearTimeout(debounceTimer.current);
     debounceTimer.current = window.setTimeout(persist, AUTOSAVE_DELAY);
@@ -1013,13 +1086,13 @@ function DocumentEditor({
 
   const save = async () => {
     setNotice("");
-    if (sameDraft(draftRef.current, savedRef.current)) {
-      setNotice("No changes to save");
-      return;
-    }
     setBusy(true);
-    await persist(false, true);
-    if (!failed.current) setNotice("Saved as a new version");
+    await persist(false, false);
+    if (!failed.current) {
+      versionClosed.current = true;
+      setCheckpointed(true);
+      setNotice("Version saved; your next edits start a new one");
+    }
     setBusy(false);
   };
 
@@ -1134,6 +1207,10 @@ function DocumentEditor({
       <RichText
         id="document-editor"
         initial={initial.content}
+        uploadImage={(file) => uploadDocumentImage(documentId, file)}
+        deleteImage={deleteDocumentImage}
+        onImageError={setError}
+        onImageNotice={setImageNotice}
         readOnly={status === "conflict"}
         label={TYPE_LABELS[type]}
         placeholder={`Write the ${type}…`}
@@ -1146,15 +1223,14 @@ function DocumentEditor({
         }}
       />
       <div className="actions document-save-bar">
-        <button
-          id="document-save"
-          type="submit"
-          aria-busy={busy}
-          disabled={busy || status === "conflict"}
-          title={`Keep a copy of this ${type} in the history`}
-        >
-          Save
-        </button>
+        <IconButton
+          id="document-delete"
+          icon="hero-trash"
+          danger
+          label={`Delete this ${type}`}
+          disabled={deleting || confirmingDelete}
+          onClick={() => setConfirmingDelete(true)}
+        />
         <button
           id="document-copy"
           type="button"
@@ -1165,14 +1241,6 @@ function DocumentEditor({
         >
           Create a Copy
         </button>
-        <IconButton
-          id="document-delete"
-          icon="hero-trash"
-          danger
-          label={`Delete this ${type}`}
-          disabled={deleting || confirmingDelete}
-          onClick={() => setConfirmingDelete(true)}
-        />
         <span id="document-save-status" className="muted" role="status">
           {status === "saving"
             ? "Saving…"
@@ -1182,6 +1250,15 @@ function DocumentEditor({
                 ? "All changes saved"
                 : "Changes save automatically"}
         </span>
+        <button
+          id="document-save"
+          type="submit"
+          aria-busy={busy}
+          disabled={busy || status === "conflict" || checkpointed}
+          title={`Keep this ${type} as it is now in History; your next edits start a new version`}
+        >
+          Save version
+        </button>
       </div>
       {error && (
         <p role="alert">
@@ -1199,6 +1276,11 @@ function DocumentEditor({
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {imageNotice && (
+        <p id="document-image-notice" role="status">
+          {imageNotice}
+        </p>
+      )}
       {confirmingDelete && (
         <DeleteDocumentDialog
           title={savedRef.current.title}
@@ -1279,6 +1361,10 @@ function RichText({
   placeholder,
   onChange,
   onReady,
+  uploadImage,
+  deleteImage,
+  onImageError,
+  onImageNotice,
 }: {
   id: string;
   initial: Record<string, any>;
@@ -1287,12 +1373,22 @@ function RichText({
   placeholder?: string;
   onChange?: (content: Record<string, any>) => void;
   onReady?: (content: Record<string, any>) => void;
+  uploadImage?: (file: File) => Promise<string>;
+  deleteImage?: (url: string) => Promise<void>;
+  onImageError?: (message: string) => void;
+  onImageNotice?: (message: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Quill | null>(null);
   const editable = !!onChange;
   const changeHandler = useRef(onChange);
   changeHandler.current = onChange;
+  const imageHandlers = useRef({ uploadImage, onImageError, onImageNotice });
+  imageHandlers.current = { uploadImage, onImageError, onImageNotice };
+  // The image clicked in the editor, and the one waiting for confirmation.
+  const [chosenImage, setChosenImage] = useState<ChosenImage | null>(null);
+  const [deletingImage, setDeletingImage] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
   const [ticketIds, setTicketIds] = useState<string[]>([]);
   const titles = useQuery({
     queryKey: ["ticket-titles", ticketIds],
@@ -1347,9 +1443,41 @@ function RichText({
     if (!element) return;
     const container = document.createElement("div");
     element.append(container);
+    // Chosen, pasted and dropped images are uploaded, then linked in place.
+    const insertImages = async (
+      range: { index: number; length: number },
+      files: File[],
+    ) => {
+      const { uploadImage, onImageError } = imageHandlers.current;
+      const quill = editor.current;
+      if (!uploadImage || !quill?.isEnabled()) return;
+      let index = range.index;
+      let replace = range.length;
+      for (const file of files) {
+        try {
+          const url = await uploadImage(file);
+          quill.updateContents(
+            new Delta().retain(index).delete(replace).insert({ image: url }),
+            "user",
+          );
+          replace = 0;
+          index += 1;
+          quill.setSelection(index, "silent");
+        } catch (failure) {
+          onImageError?.(
+            failure instanceof Error
+              ? failure.message
+              : "Could not upload the image",
+          );
+        }
+      }
+    };
     const quill = new Quill(container, {
       theme: "snow",
-      modules: { toolbar: editable ? TOOLBAR : false },
+      modules: {
+        toolbar: editable ? TOOLBAR : false,
+        uploader: { mimetypes: IMAGE_TYPES, handler: insertImages },
+      },
       formats: FORMATS,
       readOnly: !editable,
       placeholder: editable ? placeholder : undefined,
@@ -1361,6 +1489,17 @@ function RichText({
     quill.root.setAttribute("aria-label", label);
     if (!editable) quill.root.setAttribute("aria-readonly", "true");
     quill.clipboard.addMatcher(Node.TEXT_NODE, linkPastedUrls);
+    // One notice per paste, however many images it left out.
+    let leftOut = 0;
+    quill.clipboard.addMatcher("IMG", (_node, delta) =>
+      keepOwnImages(delta, () => {
+        if (leftOut++ === 0)
+          window.setTimeout(() => {
+            imageHandlers.current.onImageNotice?.(leftOutNotice(leftOut));
+            leftOut = 0;
+          });
+      }),
+    );
     quill.setContents(initial as Parameters<Quill["setContents"]>[0], "silent");
     linkTickets(quill);
     // Asks for the titles of any new ticket IDs and PRs and labels the links.
@@ -1419,7 +1558,28 @@ function RichText({
       if (anchor && !anchor.contains(event.relatedTarget as Node | null))
         setTooltip(null);
     };
-    const clearTooltip = () => setTooltip(null);
+    const clearTooltip = () => {
+      setTooltip(null);
+      setChosenImage(null);
+    };
+    // Clicking an image offers to delete it for good.
+    const chooseImage = (event: MouseEvent) => {
+      const image = event.target;
+      if (
+        !(image instanceof HTMLImageElement) ||
+        !quill.isEnabled() ||
+        !image.getAttribute("src")?.startsWith(IMAGE_PATH)
+      )
+        return;
+      const { left, bottom } = image.getBoundingClientRect();
+      setChosenImage({ src: image.getAttribute("src")!, left, top: bottom });
+    };
+    // A deleted image shows its alt text in place of a broken picture.
+    const markMissing = (event: Event) => {
+      if (!(event.target instanceof HTMLImageElement)) return;
+      event.target.alt = "Image deleted";
+      event.target.classList.add("document-image-missing");
+    };
     // Fills the window down to the Save bar, so the editor's bottom shows
     // without scrolling the page; the CSS keeps at least five lines.
     const fit = () => {
@@ -1451,6 +1611,8 @@ function RichText({
     fit();
     quill.root.addEventListener("mouseover", showTooltip);
     quill.root.addEventListener("mouseout", hideTooltip);
+    if (editable) quill.root.addEventListener("click", chooseImage);
+    quill.root.addEventListener("error", markMissing, true);
     quill.on("text-change", clearTooltip);
     window.addEventListener("scroll", clearTooltip, true);
     return () => {
@@ -1459,6 +1621,8 @@ function RichText({
       window.removeEventListener("resize", fit);
       quill.root.removeEventListener("mouseover", showTooltip);
       quill.root.removeEventListener("mouseout", hideTooltip);
+      quill.root.removeEventListener("click", chooseImage);
+      quill.root.removeEventListener("error", markMissing, true);
       quill.off("text-change", clearTooltip);
       window.removeEventListener("scroll", clearTooltip, true);
       setTooltip(null);
@@ -1474,6 +1638,48 @@ function RichText({
   useEffect(() => {
     if (editable) editor.current?.enable(!readOnly);
   }, [editable, readOnly]);
+
+  // A click anywhere but the image or its button puts the button away.
+  useEffect(() => {
+    if (!chosenImage) return;
+    const away = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.("#document-image-actions, .ql-editor img"))
+        setChosenImage(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [chosenImage]);
+
+  const confirmDeleteImage = async () => {
+    const quill = editor.current;
+    if (!deletingImage || !deleteImage || !quill) return;
+    setImageBusy(true);
+    try {
+      await deleteImage(deletingImage);
+      // Last first, so earlier positions stay put.
+      const positions: number[] = [];
+      let index = 0;
+      for (const op of quill.getContents().ops) {
+        const length = typeof op.insert === "string" ? op.insert.length : 1;
+        if ((op.insert as { image?: unknown })?.image === deletingImage)
+          positions.push(index);
+        index += length;
+      }
+      for (const position of positions.reverse())
+        quill.deleteText(position, 1, "user");
+      setDeletingImage(null);
+    } catch (failure) {
+      setDeletingImage(null);
+      imageHandlers.current.onImageError?.(
+        failure instanceof Error
+          ? failure.message
+          : "Could not delete the image",
+      );
+    } finally {
+      setImageBusy(false);
+    }
+  };
 
   return (
     <>
@@ -1492,6 +1698,95 @@ function RichText({
           </div>,
           document.body,
         )}
+      {chosenImage &&
+        deleteImage &&
+        createPortal(
+          <div
+            id="document-image-actions"
+            className="document-image-actions"
+            style={{ left: chosenImage.left, top: chosenImage.top }}
+          >
+            <button
+              id="document-image-delete"
+              type="button"
+              className="danger small"
+              onClick={() => {
+                setDeletingImage(chosenImage.src);
+                setChosenImage(null);
+              }}
+            >
+              Delete image permanently
+            </button>
+          </div>,
+          // Inside the app shell, where its button styles apply.
+          host.current?.closest(".app-shell") ?? document.body,
+        )}
+      {deletingImage && (
+        <DeleteImageDialog
+          deleting={imageBusy}
+          onConfirm={() => void confirmDeleteImage()}
+          onClose={() => setDeletingImage(null)}
+        />
+      )}
     </>
+  );
+}
+
+type ChosenImage = { src: string; left: number; top: number };
+
+function DeleteImageDialog({
+  deleting,
+  onConfirm,
+  onClose,
+}: {
+  deleting: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      id="document-image-delete-dialog"
+      aria-labelledby="document-image-delete-title"
+      aria-describedby="document-image-delete-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!deleting) onClose();
+      }}
+    >
+      <h2 id="document-image-delete-title">Delete this image permanently?</h2>
+      <p id="document-image-delete-description">
+        It&rsquo;s removed from this document and from every earlier version,
+        which show &ldquo;Image deleted&rdquo; in its place. This can&rsquo;t be
+        undone.
+      </p>
+      <div className="dialog-footer">
+        <button
+          id="document-image-delete-cancel"
+          type="button"
+          className="secondary"
+          disabled={deleting}
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          id="document-image-delete-confirm"
+          type="button"
+          className="danger"
+          aria-busy={deleting}
+          disabled={deleting}
+          onClick={onConfirm}
+        >
+          {deleting ? "Deleting…" : "Delete image"}
+        </button>
+      </div>
+    </dialog>
   );
 }

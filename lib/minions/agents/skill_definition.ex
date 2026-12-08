@@ -1,8 +1,9 @@
 defmodule Minions.Agents.SkillDefinition do
   @moduledoc """
   A skill action users launch from a workspace: the skill command, its form fields,
-  the template that turns field values into the skill's arguments, and what the
-  workspace must have before it starts. Its key also names its model profile.
+  the template that turns field values into the skill's arguments, what the
+  workspace must have before it starts, and the harnesses it runs on. Its key also
+  names its settings profile on each harness.
   """
   use Ash.Resource,
     otp_app: :minions,
@@ -20,6 +21,7 @@ defmodule Minions.Agents.SkillDefinition do
     :requires,
     :branch_not,
     :sample_prompts,
+    :harnesses,
     :position,
     :enabled
   ]
@@ -108,6 +110,14 @@ defmodule Minions.Agents.SkillDefinition do
       default: [],
       constraints: [max_length: 50, items: [max_length: 50_000]]
 
+    # Keys of the harnesses this skill runs on; empty means every harness that runs
+    # skills. Minions sends the command; each CLI finds the skill in its own folders.
+    attribute :harnesses, {:array, :string},
+      public?: true,
+      allow_nil?: false,
+      default: [],
+      constraints: [max_length: 40, items: [match: ~r/^[a-z][a-z0-9_-]{0,39}$/]]
+
     attribute :position, :integer, public?: true, allow_nil?: false, default: 0
     attribute :enabled, :boolean, public?: true, allow_nil?: false, default: true
     create_timestamp :inserted_at
@@ -125,8 +135,6 @@ defmodule Minions.Agents.SkillDefinition do
 
   def by_key!(_), do: Minions.Workflow.Store.fail("unknown_skill", "Choose a skill.")
 
-  @doc "Model profile names of every skill, for Codex and for Claude."
-  def profile_names do
-    for %{key: key} <- Ash.read!(__MODULE__), name <- [key, "claude_" <> key], do: name
-  end
+  @doc "Whether a key names a skill, and so a settings profile."
+  def key?(key), do: not is_nil(Minions.Workflow.Store.find(__MODULE__, key: key))
 end

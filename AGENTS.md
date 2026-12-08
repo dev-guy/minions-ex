@@ -46,6 +46,13 @@ custom classes must fully style the input
 - Ensure **clean typography, spacing, and layout balance** for a refined, premium look
 - Focus on **delightful details** like hover effects, loading states, and smooth page transitions
 
+#### Button order in dialogs and form footers
+
+- Footer buttons are **right-aligned** (`.dialog-footer` uses `justify-content: flex-end`)
+- The primary or confirming action (Save, Delete, Stop…) is the **rightmost** button; **Cancel comes just before it**
+- Secondary actions that aren't part of the Cancel/confirm pair (e.g. "Clear notes") and footer info text go on the **left**: put them first and give them `margin-right: auto`
+- Destructive actions (delete, clear, stop) **ask for confirmation** in a modal `<dialog>` that follows the same order: Cancel, then the `danger` button on the right
+
 
 <!-- usage-rules-start -->
 <!-- usage_rules-start -->

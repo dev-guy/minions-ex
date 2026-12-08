@@ -481,7 +481,13 @@ defmodule Minions.Integrations.Linear do
                   "identifier" => ticket.identifier,
                   "title" => ticket.title,
                   "url" => ticket.url,
-                  "state" => %{"name" => ticket.linear_status}
+                  "state" => %{"name" => ticket.linear_status},
+                  "parent" =>
+                    ticket.parent_identifier &&
+                      %{
+                        "identifier" => ticket.parent_identifier,
+                        "title" => ticket.parent_title
+                      }
                 }
               end),
             "pageInfo" => %{
@@ -531,11 +537,11 @@ defmodule Minions.Integrations.Linear do
 
     {query, variables, result_key} =
       if term == "" do
-        {"query($after: String, $filter: IssueFilter) { issues(first: 25, after: $after, filter: $filter) { nodes { id identifier title url assignee { name displayName } cycle { name number } state { name } } pageInfo { hasNextPage endCursor } } }",
+        {"query($after: String, $filter: IssueFilter) { issues(first: 25, after: $after, filter: $filter) { nodes { id identifier title url assignee { name displayName } cycle { name number } state { name } parent { identifier title url } } pageInfo { hasNextPage endCursor } } }",
          %{after: after_cursor, filter: issue_filter}, "issues"}
       else
         query =
-          "query($term: String!, $after: String, $filter: IssueFilter) { searchIssues(term: $term, first: 25, after: $after, filter: $filter) { nodes { id identifier title url assignee { name displayName } cycle { name number } state { name } } pageInfo { hasNextPage endCursor } } }"
+          "query($term: String!, $after: String, $filter: IssueFilter) { searchIssues(term: $term, first: 25, after: $after, filter: $filter) { nodes { id identifier title url assignee { name displayName } cycle { name number } state { name } parent { identifier title url } } pageInfo { hasNextPage endCursor } } }"
 
         variables = %{term: term, after: after_cursor}
         filter = issue_filter || build_issue_filter(team_prefix, %{})
@@ -639,7 +645,7 @@ defmodule Minions.Integrations.Linear do
     {auth_type, credential} = credentials(user)
 
     query =
-      "query($id: String!) { issue(id: $id) { id identifier title description url createdAt assignee { name displayName } cycle { name number } state { name type } } }"
+      "query($id: String!) { issue(id: $id) { id identifier title description url createdAt assignee { name displayName } cycle { name number } state { name type } parent { identifier title } } }"
 
     case graphql(credential, auth_type, query, %{id: issue_id}) do
       {:ok, %{status: 200, body: %{"data" => %{"issue" => %{"id" => _} = issue}} = body}}
@@ -686,6 +692,8 @@ defmodule Minions.Integrations.Linear do
       assignee: get_in(issue, ["assignee", "displayName"]) || get_in(issue, ["assignee", "name"]),
       linear_created_at: issue["createdAt"],
       cycle: cycle_label(issue["cycle"]),
+      parent_identifier: get_in(issue, ["parent", "identifier"]),
+      parent_title: get_in(issue, ["parent", "title"]),
       synced_at: now()
     })
   end

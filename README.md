@@ -16,8 +16,9 @@ it, its architecture, and security recommendations.**
 ## Run locally
 
 You need Elixir with Erlang/OTP, Node.js, PostgreSQL 16+, Git, the GitHub CLI,
-tmux, and Codex CLI or Claude Code. `mix setup` also compiles a terminal helper,
-which needs `make`, a C++17 compiler and a `SHELL` environment variable.
+tmux, and at least one of Claude Code, Codex CLI or the Antigravity CLI
+(`agy`). `mix setup` also compiles a terminal helper, which needs `make`, a
+C++17 compiler and a `SHELL` environment variable.
 
 1. Create a PostgreSQL login that owns the `minions_dev` and `minions_test`
    databases and must authenticate with a password (`scram-sha-256` in
@@ -54,8 +55,8 @@ a new installation has none.
 | `PORT` | Server port (default `4000`) |
 | `SECRET_KEY_BASE` | Generated in `.local/secret_key_base` on first start; signs browser sessions |
 | `TOKEN_SIGNING_SECRET` | Generated in `.local/token_signing_secret`; signs sign-in tokens |
-| `MINIONS_AGENT_NOTIFICATIONS` | Turns the [agent inbox](docs/user-guide.md#agent-inbox) on (`true`) or off (`false`) for sessions started afterwards; on by default with `mix phx.server`, off in production builds |
-| `MINIONS_AGENT_NOTIFICATIONS_DIR` | Moves the agent inbox's private spool and hook helper; keep it outside every repository |
+| `MINIONS_AGENT_NOTIFICATIONS` | Set to `false` to turn the [inbox](docs/user-guide.md#inbox) off for sessions started afterwards; any other value, or none, leaves it on |
+| `MINIONS_AGENT_NOTIFICATIONS_DIR` | Moves the inbox's private spool and hook helper; keep it outside every repository |
 | `MINIONS_VAULT_KEY` | Base64 32-byte key, generated in `.local/vault.key`; encrypts saved Linear credentials |
 
 Keep `.local/` private (Git ignores it) and back up `vault.key` separately from

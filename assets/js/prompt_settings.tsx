@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Quill from "quill";
 import { headers, rpc, unwrap } from "./api";
+import { useHarnesses } from "./harnesses";
+import { harnessList } from "./harness_label";
 
 export function PromptSettings() {
   const cache = useQueryClient();
@@ -53,6 +55,7 @@ function PrAssessmentEditor({
   defaultPrompt: string;
   onSaved: (prompt: string) => void;
 }) {
+  const agents = harnessList(useHarnesses().data) || "the agent";
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Quill | null>(null);
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -96,6 +99,14 @@ function PrAssessmentEditor({
     editor.current?.enable(!saving);
   }, [saving]);
 
+  // Set apart from the editor, so the list can change without recreating it.
+  useEffect(() => {
+    editor.current?.root.setAttribute(
+      "data-placeholder",
+      `Instructions to send to ${agents} on every session…`,
+    );
+  }, [agents, initialPrompt]);
+
   const length = prompt.trim().length;
   const invalid = length === 0 || length > 10_000;
   return (
@@ -104,9 +115,9 @@ function PrAssessmentEditor({
       <p id="pr-assessment-help" className="muted">
         How the PR health check's agent judges review feedback: what counts as
         accounted for, uncertain or outstanding, how to write the report, and
-        who counts as a reviewer. The application supplies the PR evidence, the output
-        format, and the read-only safety rules, so they don't belong here.
-        Saving applies to checks started afterward.
+        who counts as a reviewer. The application supplies the PR evidence, the
+        output format, and the read-only safety rules, so they don't belong
+        here. Saving applies to checks started afterward.
       </p>
       <form
         id="pr-assessment-form"
@@ -194,6 +205,7 @@ function PromptEditor({
   initialPrompt: string;
   onSaved: (prompt: string) => void;
 }) {
+  const agents = harnessList(useHarnesses().data) || "the agent";
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Quill | null>(null);
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -210,14 +222,13 @@ function PromptEditor({
       theme: "snow",
       modules: { toolbar: false },
       formats: [],
-      placeholder: "Instructions to send to Codex and Claude on every session…",
     });
     editor.current = quill;
     quill.root.setAttribute("role", "textbox");
     quill.root.setAttribute("aria-multiline", "true");
-    quill.root.setAttribute("aria-labelledby", "codex-prompt-label");
-    quill.root.setAttribute("aria-describedby", "codex-prompt-help");
-    quill.root.id = "codex-prompt-editor";
+    quill.root.setAttribute("aria-labelledby", "session-prompt-label");
+    quill.root.setAttribute("aria-describedby", "session-prompt-help");
+    quill.root.id = "session-prompt-editor";
     quill.setText(initialPrompt);
     const changed = () => {
       setPrompt(quill.getText().slice(0, -1));
@@ -236,18 +247,26 @@ function PromptEditor({
     editor.current?.enable(!saving);
   }, [saving]);
 
+  // Set apart from the editor, so the list can change without recreating it.
+  useEffect(() => {
+    editor.current?.root.setAttribute(
+      "data-placeholder",
+      `Instructions to send to ${agents} on every session…`,
+    );
+  }, [agents, initialPrompt]);
+
   const invalid = Array.from(prompt.trim()).length > 10_000;
   return (
     <section className="panel prompt-settings">
-      <h2 id="codex-prompt-label">Session prompt</h2>
-      <p id="codex-prompt-help" className="muted">
-        Shared instructions for every Codex and Claude session, launch, and
-        retry, except the PR health check. The agent receives these first, then
-        any action instructions. Saving applies to future runs; active
-        conversations keep their current instructions.
+      <h2 id="session-prompt-label">Session prompt</h2>
+      <p id="session-prompt-help" className="muted">
+        Shared instructions for every {agents} session, launch, and retry,
+        except the PR health check. The agent receives these first, then any
+        action instructions. Saving applies to future runs; active conversations
+        keep their current instructions.
       </p>
       <form
-        id="codex-prompt-form"
+        id="session-prompt-form"
         onSubmit={async (event) => {
           event.preventDefault();
           if (invalid || saving) return;

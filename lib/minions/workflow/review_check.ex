@@ -9,22 +9,13 @@ defmodule Minions.Workflow.ReviewCheck do
   alias Minions.Integrations.{GitHubIdentity, ReviewCheckWorker}
 
   @active_seconds 1200
-  @defaults %{
-    "codex" => %{model: "gpt-5.6-sol", effort: "medium"},
-    "claude" => %{model: "claude-opus-5-5", effort: "medium"}
-  }
 
-  @doc "The agent that runs PR health checks: codex (the default) or claude."
-  def agent do
-    case find(Minions.Workflow.AgentSettings, name: "review_check") do
-      %{harness: "claude"} -> "claude"
-      _ -> "codex"
-    end
-  end
-
-  # Each agent keeps its own model and effort.
-  def profile("claude"), do: "claude_review_check"
-  def profile("codex"), do: "review_check"
+  @doc """
+  The harness key that runs pull request assessments, from Settings. Fails
+  `unknown_harness` if that harness no longer exists.
+  """
+  def agent,
+    do: Minions.Agents.Harnesses.get!(Minions.Workflow.ReviewCheckSettings.current().harness).key
 
   @doc "The report for a PR URL, created on first use."
   def report!(url) do
@@ -58,23 +49,22 @@ defmodule Minions.Workflow.ReviewCheck do
         })
 
         agent = agent()
-        settings = find(Minions.Workflow.AgentSettings, name: profile(agent))
-        defaults = @defaults[agent]
+        harness = Minions.Agents.Harnesses.get!(agent)
 
-        options =
-          Minions.Agents.LaunchOptions.resolve(
-            %{
-              model: if(settings, do: settings.model, else: defaults.model),
-              effort: if(settings, do: settings.effort, else: defaults.effort)
-            },
-            params
-          )
+        # Each harness keeps its own model and effort for assessments.
+        defaults = Minions.Agents.Profiles.resolve(harness, "review_check")
 
-        # Claude's CLI has no "ultra" effort.
-        if agent == "claude" and options.effort == "ultra",
-          do: fail("invalid_effort", "Choose a reasoning effort Claude supports.")
+        # Antigravity has no default model.
+        if is_nil(defaults.model) and not Map.has_key?(params, "model"),
+          do:
+            fail(
+              "invalid_model",
+              "Choose a model for #{harness.label}'s Pull Request Assessment in Settings → Models."
+            )
 
-        Minions.Agents.Harness.remember_model!(options.model, agent)
+        options = Minions.Agents.LaunchOptions.resolve(harness, defaults, params)
+
+        Minions.Workflow.Model.remember!(harness, options.model)
 
         %{
           subject: kind,
@@ -145,7 +135,7 @@ defmodule Minions.Workflow.ReviewCheck do
 
     if report && report.review_check_token == token do
       result =
-        Minions.Integrations.CodexReviewCheck.run(url,
+        Minions.Integrations.ReviewCheckRun.run(url,
           model: args["model"],
           effort: args["effort"],
           # Jobs queued with a skill, before the assessment prompt, use the current prompt.
@@ -153,7 +143,8 @@ defmodule Minions.Workflow.ReviewCheck do
           yolo: Map.get(args, "yolo", false),
           additional_prompt: Map.get(args, "additional_prompt", ""),
           env: GitHubIdentity.env(subject),
-          # Jobs queued before the agent became configurable ran on Codex.
+          # Jobs queued before the agent became configurable ran on Codex. Remove
+          # this default once no such job can still be in the queue.
           agent: Map.get(args, "agent", "codex")
         )
 

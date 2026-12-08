@@ -28,8 +28,16 @@ defmodule Minions.Agents.NotificationsTest do
 
     codex = launch(owner, directory, "codex")
     claude = launch(owner, directory, "claude")
+    antigravity = launch(owner, directory, "antigravity")
 
-    %{root: root, owner: owner, other: other, codex: codex, claude: claude}
+    %{
+      root: root,
+      owner: owner,
+      other: other,
+      codex: codex,
+      claude: claude,
+      antigravity: antigravity
+    }
   end
 
   defp launch(owner, directory, agent) do
@@ -43,7 +51,7 @@ defmodule Minions.Agents.NotificationsTest do
 
     Store.create(ActionRun, %{
       session_id: session.id,
-      skill: agent,
+      skill: "plain",
       agent: agent,
       status: "running",
       model: "test",
@@ -197,12 +205,17 @@ defmodule Minions.Agents.NotificationsTest do
       assert open_kinds(ctx.owner) == [{"response_finished", 3}]
     end
 
-    test "a new approval reopens the turn but keeps parallel approvals", ctx do
+    test "each session keeps only its newest open item", ctx do
       {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 1, "turn-1"))
       {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(2)}))
       {:ok, :inserted} = Notifications.ingest(envelope(ctx.codex, %{"occurred_at" => at(3)}))
 
-      assert open_kinds(ctx.owner) == [{"approval_requested", 2}, {"approval_requested", 3}]
+      {:ok, :inserted} =
+        Notifications.ingest(
+          envelope(ctx.claude, %{"provider" => "claude_code", "occurred_at" => at(4)})
+        )
+
+      assert open_kinds(ctx.owner) == [{"approval_requested", 3}, {"approval_requested", 4}]
     end
 
     test "an operator's close is not overwritten", ctx do
@@ -436,6 +449,50 @@ defmodule Minions.Agents.NotificationsTest do
       assert [%{close_reason: "superseded", closed_at: %DateTime{}}] = rows()
     end
 
+    test "Antigravity stages questions, idle stops and first invocations only", ctx do
+      env = [{"MINIONS_LAUNCH_ID", ctx.antigravity.launch_id}]
+      run = &run_hook(ctx, "antigravity", &1, &2, env)
+
+      assert {"", 0} = run.("question", "antigravity_pre_tool_use_question.json")
+      assert {"", 0} = run.("question", "antigravity_pre_tool_use_command.json")
+      assert {"", 0} = run.("stop", "antigravity_stop_not_idle.json")
+      assert {"", 0} = run.("prompt_submit", "antigravity_pre_invocation_later.json")
+      assert {"", 0} = run.("stop", "antigravity_stop.json")
+
+      for file <- File.ls!(Notifications.spool_dir()),
+          do: refute(File.read!(Path.join(Notifications.spool_dir(), file)) =~ "FIXTURE_SECRET")
+
+      assert [
+               %{
+                 "kind" => "question_asked",
+                 "provider" => "antigravity",
+                 "provider_session_id" => "agy-conversation-1",
+                 "tool_label" => nil
+               },
+               %{"kind" => "response_finished", "provider_event_key" => nil}
+             ] = Enum.sort_by(staged(), & &1["kind"])
+
+      assert %{inserted: 2} = Notifications.drain()
+      assert Enum.all?(rows(), &(&1.harness == "antigravity"))
+
+      # The next prompt closes the finished turn and the question.
+      assert {"", 0} = run.("prompt_submit", "antigravity_pre_invocation_first.json")
+      assert [%{"kind" => "prompt_submitted"}] = staged()
+      assert %{inserted: 0} = Notifications.drain()
+      assert Enum.all?(rows(), &(&1.close_reason == "superseded"))
+    end
+
+    test "Antigravity hooks outside a Minions launch stage nothing and record nothing",
+         ctx do
+      for env <- [[], [{"MINIONS_LAUNCH_ID", ""}]] do
+        assert {"", 0} =
+                 run_hook(ctx, "antigravity", "stop", "antigravity_stop.json", env)
+      end
+
+      assert staged() == []
+      refute File.exists?(Notifications.diagnostics_file())
+    end
+
     test "Claude Code events stage only allowlisted metadata", ctx do
       env = [{"MINIONS_LAUNCH_ID", ctx.claude.launch_id}]
 
@@ -607,20 +664,20 @@ defmodule Minions.Agents.NotificationsTest do
       Map.put(ctx, :row, row)
     end
 
-    test "seeing an item does not close it; closing dismisses it", ctx do
+    test "reading an item keeps it in needs attention; closing moves it to history", ctx do
       seen = Ash.update!(ctx.row, %{}, action: :mark_seen, actor: ctx.owner)
       assert seen.seen_at
       refute seen.closed_at
 
       assert [_] = Ash.read!(Notification, action: :needs_attention, actor: ctx.owner)
+      assert [] = Ash.read!(Notification, action: :history, actor: ctx.owner)
 
       closed = Ash.update!(seen, %{}, action: :close, actor: ctx.owner)
       assert closed.close_reason == "dismissed"
       assert closed.seen_at == seen.seen_at
 
       assert [] = Ash.read!(Notification, action: :needs_attention, actor: ctx.owner)
-
-      assert [%{id: id}] = Ash.read!(Notification, action: :dismissed, actor: ctx.owner)
+      assert [%{id: id}] = Ash.read!(Notification, action: :history, actor: ctx.owner)
       assert id == closed.id
 
       again = Ash.update!(closed, %{}, action: :close, actor: ctx.owner)
@@ -636,10 +693,25 @@ defmodule Minions.Agents.NotificationsTest do
       assert {:error, _} = Ash.create(Notification, %{}, action: :ingest, actor: ctx.owner)
 
       Ash.update!(ctx.row, %{}, action: :close, actor: ctx.owner)
-      assert [] = Ash.read!(Notification, action: :dismissed, actor: ctx.other)
+      assert [] = Ash.read!(Notification, action: :history, actor: ctx.other)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.update(ctx.row, %{}, action: :mark_unread, actor: ctx.other)
     end
 
-    test "dismissed lists most recent first, pages, and skips items the agent moved past",
+    test "an open item can be marked unread; a closed one cannot", ctx do
+      seen = Ash.update!(ctx.row, %{}, action: :mark_seen, actor: ctx.owner)
+      unread = Ash.update!(seen, %{}, action: :mark_unread, actor: ctx.owner)
+      refute unread.seen_at
+      refute unread.closed_at
+
+      closed = Ash.update!(unread, %{}, action: :close, actor: ctx.owner)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Ash.update(closed, %{}, action: :mark_unread, actor: ctx.owner)
+    end
+
+    test "history lists most recent first, pages, and includes items the agent moved past",
          ctx do
       Ash.update!(ctx.row, %{}, action: :close, actor: ctx.owner)
 
@@ -656,27 +728,28 @@ defmodule Minions.Agents.NotificationsTest do
 
       {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 5, "turn-1"))
       {:ok, :inserted} = Notifications.ingest(stop(ctx.codex, 6, "turn-2"))
-      assert Enum.any?(rows(), &(&1.close_reason == "superseded"))
+      superseded = Enum.find(rows(), &(&1.close_reason == "superseded"))
 
       page =
         Ash.read!(Notification,
-          action: :dismissed,
+          action: :history,
           actor: ctx.owner,
           page: [limit: 2, offset: 0, count: true]
         )
 
-      assert page.count == 3
+      assert page.count == 4
       assert page.more?
-      assert Enum.map(page.results, & &1.id) == Enum.reverse(Enum.map(later, & &1.id))
+      [older, newer] = Enum.map(later, & &1.id)
+      assert Enum.map(page.results, & &1.id) == [superseded.id, newer]
 
       next =
         Ash.read!(Notification,
-          action: :dismissed,
+          action: :history,
           actor: ctx.owner,
           page: [limit: 2, offset: 2]
         )
 
-      assert Enum.map(next.results, & &1.id) == [ctx.row.id]
+      assert Enum.map(next.results, & &1.id) == [older, ctx.row.id]
     end
 
     test "needs attention is oldest first with a stable tie-break", ctx do

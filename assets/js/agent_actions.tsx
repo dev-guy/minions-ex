@@ -6,6 +6,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceContextHeader } from "./workspace_context";
 import {
+  harnessKeyOf,
   missingFields,
   skillKeyOf,
   useSkillDefinitions,
@@ -30,14 +31,18 @@ type TicketLabel = Pick<Dashboard["tickets"][number], "identifier" | "url"> & {
 import { AdditionalInstructions } from "./additional_instructions";
 import { SamplePrompts } from "./sample_prompts";
 import { WorkspaceTerminals } from "./workspace_terminals";
-import { ModelPicker, modelsKey, type Harness } from "./models";
-
-type Agent = Harness;
-const agentNames: Record<Agent, string> = { codex: "Codex", claude: "Claude" };
+import { ModelPicker } from "./models";
+import {
+  harnessesKey,
+  harnessLabel,
+  useHarnesses,
+  type Harness,
+} from "./harnesses";
 
 type LaunchDetails = {
-  profile: { model: string; effort: string };
-  // The user's last fullscreen choice for this agent.
+  // A harness with no default model has none until the user picks one.
+  profile: { model: string | null; effort: string };
+  // The user's last fullscreen choice for this harness.
   fullscreen: boolean;
   // Plain agents: the shared prompt they start with.
   prompt?: string;
@@ -60,7 +65,8 @@ export type Run = {
   color?: string | null;
   status: string;
   skill: string;
-  agent: Agent;
+  // The harness key.
+  agent: string;
   model: string;
   effort: string;
   yolo: boolean;
@@ -86,10 +92,8 @@ async function action<T>(
     | "skill_details"
     | "preview_skill"
     | "start_skill"
-    | "codex_details"
-    | "start_codex"
-    | "claude_details"
-    | "start_claude"
+    | "harness_details"
+    | "start_harness"
     | "list"
     | "retry"
     | "attach"
@@ -122,6 +126,7 @@ export function AgentActions({
 }) {
   const runs = useRuns();
   const skills = useSkillDefinitions();
+  const harnesses = useHarnesses();
   const [launch, setLaunch] = useState<{
     kind: ActionKind;
     sequence: number;
@@ -182,20 +187,22 @@ export function AgentActions({
         }}
       >
         <option value="">New session…</option>
-        {sessionTypes({ skills: skills.data }).map((type) => (
-          <option
-            key={type.id}
-            value={type.id}
-            title={type.disabledReason}
-            disabled={
-              type.id === "shell"
-                ? disabled
-                : !!type.disabledReason || agentUnavailable
-            }
-          >
-            {type.label}
-          </option>
-        ))}
+        {sessionTypes({ harnesses: harnesses.data, skills: skills.data }).map(
+          (type) => (
+            <option
+              key={type.id}
+              value={type.id}
+              title={type.disabledReason}
+              disabled={
+                type.id === "shell"
+                  ? disabled
+                  : !!type.disabledReason || agentUnavailable
+              }
+            >
+              {type.label}
+            </option>
+          ),
+        )}
       </select>
     </>
   );
@@ -216,12 +223,15 @@ type AgentDialogProps = {
 export function AgentSessionActions({ sessionId }: { sessionId: string }) {
   const cache = useQueryClient();
   const runs = useRuns();
+  const harnesses = useHarnesses();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const run = runs.data?.runs.find((r) => r.session_id === sessionId);
   if (!run || run.closed) return null;
-  // Claude sessions can't be restarted in place; start a new one instead.
-  if (run.agent === "claude") return null;
+  // Only some harnesses can restart in place; for others, start a new session.
+  const harness = harnesses.data?.find((h) => h.key === run.agent);
+  if (!harness?.capabilities.retry) return null;
+  const label = harness.label;
   const preparing = ["starting", "resetting"].includes(run.status);
   async function retry() {
     if (!run) return;
@@ -237,7 +247,7 @@ export function AgentSessionActions({ sessionId }: { sessionId: string }) {
       setError(
         e instanceof Error && e.message
           ? e.message
-          : "Could not complete the Codex action. Try again.",
+          : `Could not complete the ${label} action. Try again.`,
       );
     } finally {
       setBusy(false);
@@ -263,7 +273,7 @@ export function AgentSessionActions({ sessionId }: { sessionId: string }) {
       >
         {preparing
           ? "Preparing action…"
-          : run.skill === "codex"
+          : run.skill === "plain"
             ? "Restart conversation"
             : `Retry ${run.inputs.label ?? "action"}`}
       </button>
@@ -280,7 +290,33 @@ function useDebounced<T>(value: T, ms: number) {
   return debounced;
 }
 
-// Launch form for the plain agents and for skills, which run on either agent.
+// The harnesses a skill can run on: enabled, able to run skills, and on its
+// "Runs on" list when it has one.
+const skillHarnesses = (
+  harnesses: Harness[] | undefined,
+  allowed: string[] = [],
+) =>
+  (harnesses ?? []).filter(
+    (h) =>
+      h.enabled &&
+      h.capabilities.skills &&
+      (allowed.length === 0 || allowed.includes(h.key)),
+  );
+
+const lastSkillHarnessKey = (skillKey: string) =>
+  `minions.skill-harness.${skillKey}`;
+
+function storedSkillHarness(skillKey: string | null): string | null {
+  if (!skillKey) return null;
+  try {
+    return localStorage.getItem(lastSkillHarnessKey(skillKey));
+  } catch {
+    return null;
+  }
+}
+
+// Launch form for a plain harness session and for skills, which run on any harness
+// that can run skills.
 export function AgentDialog({
   workItemId,
   ticket,
@@ -296,13 +332,18 @@ export function AgentDialog({
   const definition = skillKey
     ? skills.data?.find((skill) => skill.key === skillKey)
     : undefined;
-  const [chosenAgent, setChosenAgent] = useState<Agent>("codex");
-  const agent: Agent = skillKey
-    ? chosenAgent
-    : kind === "claude"
-      ? "claude"
-      : "codex";
-  const agentName = agentNames[agent];
+  const harnesses = useHarnesses();
+  const choices = skillHarnesses(harnesses.data, definition?.harnesses);
+  // The last harness used for this skill, else the first by position.
+  const [chosenAgent, setChosenAgent] = useState<string | null>(() =>
+    storedSkillHarness(skillKey),
+  );
+  const agent: string =
+    harnessKeyOf(kind) ??
+    (choices.find((h) => h.key === chosenAgent) ?? choices[0])?.key ??
+    "";
+  const harness = harnesses.data?.find((h) => h.key === agent);
+  const agentName = harnessLabel(harnesses.data, agent);
   const title = skillKey ? (definition?.label ?? "Skill") : agentName;
   // Plain agents start in the directory itself, not on its reserved work item.
   const target =
@@ -312,10 +353,12 @@ export function AgentDialog({
   const details = useQuery({
     queryKey: ["agent-launch", kind, agent, workItemId, directory.id],
     queryFn: () =>
-      action<LaunchDetails>(
-        skillKey ? "skill_details" : (`${agent}_details` as "codex_details"),
-        { ...target, key: skillKey, agent },
-      ),
+      action<LaunchDetails>(skillKey ? "skill_details" : "harness_details", {
+        ...target,
+        key: skillKey,
+        harness: agent,
+      }),
+    enabled: !!agent,
   });
   const [edited, setEdited] = useState<SkillValues>({});
   const values: SkillValues = { ...(details.data?.defaults ?? {}), ...edited };
@@ -339,7 +382,7 @@ export function AgentDialog({
       action<{ invocation: string }>("preview_skill", {
         ...target,
         key: skillKey,
-        agent,
+        harness: agent,
         values: previewValues,
       }),
     enabled: !!skillKey && !!details.data,
@@ -378,6 +421,9 @@ export function AgentDialog({
   const loadError =
     (skillKey && skills.isSuccess && !definition
       ? "This skill no longer exists. Close this panel and choose another."
+      : "") ||
+    (skillKey && definition && harnesses.isSuccess && choices.length === 0
+      ? "No enabled harness runs this skill. Check its Runs on list in Settings → Skills."
       : "") ||
     (details.isError
       ? details.error.message ||
@@ -422,19 +468,21 @@ export function AgentDialog({
       previous?.focus();
     };
   }, []);
-  const ready = !!details.data && (!skillKey || !!definition);
+  const ready = !!details.data && !!harness && (!skillKey || !!definition);
+  // A harness that can't run inline always runs fullscreen.
+  const inline = harness?.capabilities.inline ?? true;
   async function start(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
       const result = await action<Run>(
-        skillKey ? "start_skill" : (`start_${agent}` as "start_codex"),
+        skillKey ? "start_skill" : "start_harness",
         {
           ...target,
           key: skillKey,
           values,
-          agent,
+          harness: agent,
           model: (model ?? details.data?.profile.model)?.trim(),
           effort: effort ?? details.data?.profile.effort,
           yolo,
@@ -446,7 +494,13 @@ export function AgentDialog({
       // The next launch prefills the fullscreen choice just saved.
       void cache.invalidateQueries({ queryKey: ["agent-launch"] });
       // A newly entered model joins the list.
-      void cache.invalidateQueries({ queryKey: modelsKey });
+      void cache.invalidateQueries({ queryKey: harnessesKey });
+      if (skillKey)
+        try {
+          localStorage.setItem(lastSkillHarnessKey(skillKey), agent);
+        } catch {
+          /* The dialog then opens on the first harness next time. */
+        }
       onStarted(result);
     } catch (e) {
       setError(
@@ -458,7 +512,7 @@ export function AgentDialog({
       setBusy(false);
     }
   }
-  const formId = `${skillKey ?? kind}-form-${workItemId || directory.id}`;
+  const formId = `${skillKey ?? kind.replace(":", "-")}-form-${workItemId || directory.id}`;
   return createPortal(
     <div className="app-shell agent-overlay">
       <div
@@ -527,35 +581,40 @@ export function AgentDialog({
               ) : (
                 <code>
                   {preview.data?.invocation ??
-                    `${agent === "claude" ? "/" : "$"}${definition.skill}`}
+                    `${harness?.skillPrefix ?? ""}${definition.skill}`}
                 </code>
               )}
             </div>
           )}
           <fieldset className="agent-run-settings" disabled={busy || !ready}>
             <legend>Run settings</legend>
-            {skillKey && (
+            {skillKey && choices.length === 1 && (
+              <p id={`agent-harness-${formId}`}>
+                Runs on <strong>{choices[0].label}</strong>
+              </p>
+            )}
+            {skillKey && choices.length > 1 && (
               <div
                 className="agent-review-mode agent-choice"
                 role="radiogroup"
-                aria-label="Agent"
+                aria-label="Harness"
               >
-                {(["codex", "claude"] as const).map((value) => (
-                  <label key={value}>
+                {choices.map((choice) => (
+                  <label key={choice.key}>
                     <input
                       type="radio"
-                      id={`agent-${value}-${formId}`}
+                      id={`agent-${choice.key}-${formId}`}
                       name={`agent-${formId}`}
-                      checked={agent === value}
+                      checked={agent === choice.key}
                       onChange={() => {
-                        setChosenAgent(value);
-                        // Each agent has its own configured model and effort.
+                        setChosenAgent(choice.key);
+                        // Each harness has its own configured model and effort.
                         setModel(null);
                         setEffort(null);
                         setFullscreen(null);
                       }}
                     />{" "}
-                    {agentNames[value]}
+                    {choice.label}
                   </label>
                 ))}
               </div>
@@ -566,7 +625,7 @@ export function AgentDialog({
                 // A harness switch resets "Other…" along with the model.
                 key={agent}
                 id={`agent-model-${formId}`}
-                harness={agent}
+                harnessKey={agent}
                 value={(model ?? details.data?.profile.model) || ""}
                 onChange={setModel}
               />
@@ -575,17 +634,10 @@ export function AgentDialog({
               Reasoning effort
               <select
                 aria-label="Reasoning effort"
-                value={(effort ?? details.data?.profile.effort) || "medium"}
+                value={(effort ?? details.data?.profile.effort) || ""}
                 onChange={(event) => setEffort(event.target.value)}
               >
-                {[
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh",
-                  "max",
-                  ...(agent === "claude" ? [] : ["ultra"]),
-                ].map((value) => (
+                {(harness?.efforts ?? []).map((value) => (
                   <option key={value}>{value}</option>
                 ))}
               </select>
@@ -602,22 +654,26 @@ export function AgentDialog({
               YOLO disables approval prompts and sandbox restrictions for this
               run. These choices do not change Settings.
             </small>
-            <label
-              className="agent-yolo-toggle"
-              title={`Fullscreen: ${agentName} takes over the whole terminal and handles the mouse itself, so you can click its menus and question options. Its conversation stays out of the terminal's scrollback, so you scroll inside ${agentName} instead.\n\nOff (inline): ${agentName}'s output flows into the terminal's scrollback, so the history menu and text selection work, but clicks don't reach its menus.`}
-            >
-              <input
-                type="checkbox"
-                id={`agent-fullscreen-${formId}`}
-                checked={fullscreen ?? details.data?.fullscreen ?? false}
-                onChange={(event) => setFullscreen(event.target.checked)}
-              />{" "}
-              Fullscreen mode (Saved)
-            </label>
-            <small>
-              Clickable question options; scroll inside {agentName} instead of
-              the terminal&apos;s history.
-            </small>
+            {inline && (
+              <>
+                <label
+                  className="agent-yolo-toggle"
+                  title={`Fullscreen: ${agentName} takes over the whole terminal and handles the mouse itself, so you can click its menus and question options. Its conversation stays out of the terminal's scrollback, so you scroll inside ${agentName} instead.\n\nOff (inline): ${agentName}'s output flows into the terminal's scrollback, so the history menu and text selection work, but clicks don't reach its menus.`}
+                >
+                  <input
+                    type="checkbox"
+                    id={`agent-fullscreen-${formId}`}
+                    checked={fullscreen ?? details.data?.fullscreen ?? false}
+                    onChange={(event) => setFullscreen(event.target.checked)}
+                  />{" "}
+                  Fullscreen mode (Saved)
+                </label>
+                <small>
+                  Clickable question options; scroll inside {agentName} instead
+                  of the terminal&apos;s history.
+                </small>
+              </>
+            )}
           </fieldset>
           {details.isPending && <p role="status">Loading run settings…</p>}
           <SamplePrompts
