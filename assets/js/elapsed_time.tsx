@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDistanceStrict } from "date-fns";
+import { formatDateTime } from "./dates";
 
 export function ElapsedTime({ since }: { since: number }) {
   const [now, setNow] = useState(() => Date.now());
@@ -16,7 +17,7 @@ export function ElapsedTime({ since }: { since: number }) {
   });
 
   return (
-    <span role="timer" aria-live="off" title={new Date(since).toLocaleString()}>
+    <span role="timer" aria-live="off" title={formatDateTime(since)}>
       {elapsed}
     </span>
   );

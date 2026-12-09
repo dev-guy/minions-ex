@@ -3,6 +3,7 @@ import { useHarnesses } from "./harnesses";
 import { IconButton } from "./icon_button";
 import { useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
+import { format } from "date-fns";
 import {
   skillsKey,
   useSkillDefinitions,
@@ -222,7 +223,8 @@ function download(json: string) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = `minions-skills-${new Date().toISOString().slice(0, 10)}.json`;
+  // Today in this browser's time zone, as a sortable file name.
+  link.download = `minions-skills-${format(new Date(), "yyyy-MM-dd")}.json`;
   link.click();
   URL.revokeObjectURL(url);
 }

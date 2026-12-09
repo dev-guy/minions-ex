@@ -10,7 +10,8 @@ defmodule Minions.RefreshSettingsTest do
              git_idle_seconds: 60,
              github_minutes: 5,
              ticket_minutes: 15,
-             directory_scan_minutes: 60
+             directory_scan_minutes: 60,
+             harness_usage_minutes: 120
            }
 
     values = %{
@@ -18,7 +19,8 @@ defmodule Minions.RefreshSettingsTest do
       git_idle_seconds: 90,
       github_minutes: 3,
       ticket_minutes: 15,
-      directory_scan_minutes: 10
+      directory_scan_minutes: 10,
+      harness_usage_minutes: 30
     }
 
     assert {:ok, ^values} = RefreshSettings.save(values)
@@ -44,7 +46,9 @@ defmodule Minions.RefreshSettingsTest do
           github_minutes: 0,
           github_minutes: 1441,
           directory_scan_minutes: -1,
-          directory_scan_minutes: 1.5
+          directory_scan_minutes: 1.5,
+          harness_usage_minutes: 4,
+          harness_usage_minutes: 1441
         ] do
       assert {:error, _} = RefreshSettings.save(Map.put(saved, field, invalid))
       assert RefreshSettings.current() == saved
@@ -97,9 +101,9 @@ defmodule Minions.RefreshSettingsTest do
   test "scheduler enqueues initial jobs once and respects each saved interval" do
     now = DateTime.utc_now()
     assert :ok = RefreshScheduler.enqueue_due(now)
-    assert Repo.aggregate(Oban.Job, :count) == 3
+    assert Repo.aggregate(Oban.Job, :count) == 4
     assert :ok = RefreshScheduler.enqueue_due(now)
-    assert Repo.aggregate(Oban.Job, :count) == 3
+    assert Repo.aggregate(Oban.Job, :count) == 4
 
     from(job in Oban.Job)
     |> Repo.update_all(set: [state: "completed", inserted_at: DateTime.add(now, -120)])
@@ -134,7 +138,22 @@ defmodule Minions.RefreshSettingsTest do
 
     Minions.Activity.touch()
     assert :ok = RefreshScheduler.perform(%Oban.Job{})
-    assert Repo.aggregate(Oban.Job, :count) == 3
+    assert Repo.aggregate(Oban.Job, :count) == 4
+  end
+
+  test "harness usage is checked every two hours by default, in its own queue" do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    assert :ok = RefreshScheduler.enqueue_due(now)
+    usage = from(job in Oban.Job, where: job.args == ^%{"kind" => "harness_usage"})
+    assert [%{queue: "harness_usage"}] = Repo.all(usage)
+
+    from(job in Oban.Job)
+    |> Repo.update_all(set: [state: "completed", inserted_at: now])
+
+    assert :ok = RefreshScheduler.enqueue_due(DateTime.add(now, 2 * 3600 - 1))
+    assert Repo.aggregate(usage, :count) == 1
+    assert :ok = RefreshScheduler.enqueue_due(DateTime.add(now, 2 * 3600))
+    assert Repo.aggregate(usage, :count) == 2
   end
 
   test "one pending sync per kind, however long ago it was queued" do

@@ -220,6 +220,7 @@ defmodule Minions.Workflow.Commands do
       argument :github_minutes, :integer, allow_nil?: false
       argument :directory_scan_minutes, :integer, allow_nil?: false
       argument :ticket_minutes, :integer, allow_nil?: false, default: 15
+      argument :harness_usage_minutes, :integer, allow_nil?: false, default: 120
 
       run fn input, _ -> Minions.Workflow.RefreshSettings.save(input.arguments) end
     end
@@ -365,6 +366,18 @@ defmodule Minions.Workflow.Commands do
 
       run fn input, context ->
         Minions.Workflow.Actions.run(:refresh_directory, input.arguments, context.actor)
+      end
+    end
+
+    action :refresh_work_item_pull_request, :map do
+      argument :work_item_id, :uuid, allow_nil?: false
+
+      run fn input, context ->
+        Minions.Workflow.Actions.run(
+          :refresh_work_item_pull_request,
+          input.arguments,
+          context.actor
+        )
       end
     end
 

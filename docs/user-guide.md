@@ -78,6 +78,9 @@ its place in the **New session** menu, and sets the program minions runs
 for it, in case yours isn't on the `PATH` under its usual name. Saving
 there checks again whether the program is installed.
 
+Each harness's row also shows how much of your plan is left in the current
+cycle; see [Harness usage](#harness-usage).
+
 Antigravity is the newest harness. Its questions and finished turns reach the inbox once you
 connect it; see [Inbox](#inbox). It always runs
 fullscreen, and it has no default model: pick one the first time you start
@@ -114,7 +117,8 @@ PRs are welcome.
   didn't start, and lets you stop stale ones.
 - **Documents** holds shared rich-text notes.
 - **Settings** connects Linear, GitHub, the terminal and tmux, turns harnesses
-  on and off, and defines the skills, models and prompts your agents use.
+  on and off, shows how much of each harness's plan is left, and defines the
+  skills, models and prompts your agents use.
 
 ### A quick tour
 
@@ -324,6 +328,36 @@ Each skill has:
 
 ![Settings → Skills: each skill's label, command and number of launch-form fields](images/settings-skills.webp)
 
+## Harness usage
+
+Each harness's row in **Settings → Harnesses** has a **Usage** box: how much
+of your plan is left in the current cycle and when it resets, such as a
+weekly limit, credits, or a session's share. Every CLI reports this in its
+own words and layout, so minions shows what the CLI showed rather than
+turning it into numbers.
+
+To check, minions starts the harness's CLI in a short-lived tmux session in
+the minions directory, waits for its screen to settle, and types its usage
+command. It keeps what the command added to the screen, then closes the
+session. A check takes about ten seconds per harness and uses no tokens.
+
+- **The usage command** is set on each row. It is `/usage`, except Codex,
+  whose `/usage` is a menu and which shows its limits under `/status`. If a
+  CLI moves its limits to another command, change it there.
+- **Checks run every two hours** for each enabled, installed harness, while
+  someone is using minions. Change the interval under **Harness usage
+  (minutes)** in **Settings → Refresh**; it can be 5 minutes to a day. Each
+  check starts every enabled harness, which is why the interval is longer than
+  the others.
+- **Check now** on a row reads that harness's usage right away, even when it
+  is turned off.
+- Under the box, minions shows when it last checked. **If a check fails**, the
+  last usage stays in the box and the reason shows below it, often with what
+  the CLI's screen showed, such as a sign-in or "trust this folder" prompt.
+  Answer that prompt by running the CLI yourself in the minions directory.
+- Usage is per installation, not per user: everyone sees the plan of the
+  account the harness CLIs are signed in to on this machine.
+
 ## How minions uses tmux
 
 Every agent session and browser terminal in minions is a
@@ -499,7 +533,9 @@ this installation (see [Known issues and caveats](#known-issues-and-caveats)).
 - **New note** or **New plan** starts a document. Filter the list by type or
   title, and sort it by when documents were created.
 - The editor supports headings, bold, italic, underline, strikethrough,
-  numbered, bulleted and check lists, quotes, code blocks, links and images.
+  numbered, bulleted and check lists, quotes, code blocks, links, images and
+  horizontal lines. Type `---` at the start of a plain line to draw a
+  horizontal line; in a list, heading, quote or code block the dashes stay.
 - **Images**: paste or drag one in, or choose the image button in the toolbar.
   PNG, JPEG, GIF and WebP up to 5 MB are stored in the database with the
   document, so they stay in its earlier versions and in copies, and only
@@ -872,7 +908,8 @@ background jobs, and periodic refreshes. A crash in one process is restarted by
 its supervisor without taking down the rest.
 
 - **Oban** runs background work from queues stored in Postgres, one job at a time
-  per queue: GitHub sync, directory scans, ticket refreshes, and pull request assessments.
+  per queue: GitHub sync, directory scans, ticket refreshes, harness usage
+  checks, and pull request assessments.
   Failed jobs retry with backoff.
 - **erlexec** starts `tmux attach` for each browser terminal and streams it over a
   WebSocket.

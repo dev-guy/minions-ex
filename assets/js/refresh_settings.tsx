@@ -8,6 +8,7 @@ type RefreshPreferences = {
   github_minutes: number;
   ticket_minutes: number;
   directory_scan_minutes: number;
+  harness_usage_minutes: number;
 };
 
 export function useRefreshSettings() {
@@ -40,10 +41,13 @@ export function RefreshSettings() {
       <p className="muted">
         Saved intervals apply to everyone using this application. Git state
         refreshes while Workspace or Directories is visible; polling pauses when
-        the browser tab is in the background. GitHub checks, tracked ticket refreshes, and full directory
-        scans continue in the background and use the saved schedule within a
-        minute. Tracked tickets refresh their title, description, status, assignee,
-        and cycle until their Linear state is completed or canceled.
+        the browser tab is in the background. GitHub checks, tracked ticket
+        refreshes, and full directory scans continue in the background and use
+        the saved schedule within a minute. Tracked tickets refresh their title,
+        description, status, assignee, and cycle until their Linear state is
+        completed or canceled. Harness usage checks start each enabled harness
+        briefly to read its usage command, such as <code>/usage</code>, and show
+        the result in Settings → Harnesses.
       </p>
       {settings.isPending ? (
         <p role="status">Loading refresh settings…</p>
@@ -81,6 +85,9 @@ export function RefreshSettings() {
                     directoryScanMinutes: Number(
                       values.get("directory_scan_minutes"),
                     ),
+                    harnessUsageMinutes: Number(
+                      values.get("harness_usage_minutes"),
+                    ),
                   },
                 }),
               );
@@ -107,13 +114,19 @@ export function RefreshSettings() {
               ],
               ["git_idle_seconds", "Git state while idle (seconds)", 10, 3600],
               ["github_minutes", "GitHub checks (minutes)", 1, 1440],
-              ["ticket_minutes", "Incomplete tracked tickets (minutes)", 1, 1440],
+              [
+                "ticket_minutes",
+                "Incomplete tracked tickets (minutes)",
+                1,
+                1440,
+              ],
               [
                 "directory_scan_minutes",
                 "Full directory scans (minutes)",
                 1,
                 1440,
               ],
+              ["harness_usage_minutes", "Harness usage (minutes)", 5, 1440],
             ] as const
           ).map(([name, label, min, max]) => (
             <label key={name} htmlFor={`refresh-${name}`}>

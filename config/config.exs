@@ -194,7 +194,14 @@ config :phoenix, :filter_parameters, [
 config :minions, Oban,
   repo: Minions.Repo,
   # :sync only drains legacy jobs, forwarding them to the dedicated queues.
-  queues: [ticket_sync: 1, github_sync: 1, directory_scans: 1, sync: 1, review_checks: 1],
+  queues: [
+    ticket_sync: 1,
+    github_sync: 1,
+    directory_scans: 1,
+    harness_usage: 1,
+    sync: 1,
+    review_checks: 1
+  ],
   plugins: [
     {Oban.Plugins.Pruner, max_age: 86_400},
     # Rescues jobs left executing by a node that stopped mid-run.

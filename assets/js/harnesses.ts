@@ -26,6 +26,8 @@ export type Harness = {
   efforts: string[];
   skillPrefix: string;
   color: string;
+  // Typed into the CLI to show its plan's limits, such as /usage.
+  usageCommand: string;
   installed: boolean;
   capabilities: HarnessCapabilities;
   models: { id: string; name: string }[];
@@ -50,6 +52,7 @@ export async function listHarnesses(): Promise<Harness[]> {
         "efforts",
         "skillPrefix",
         "color",
+        "usageCommand",
         "installed",
         {
           capabilities: ["inline", "retry", "skills", "prAssessment", "inbox"],
@@ -67,6 +70,40 @@ export function useHarnesses() {
     queryFn: listHarnesses,
     staleTime: Infinity,
   });
+}
+
+// The last usage each harness showed. Checks run in the background, so this
+// refetches on its own, unlike the harness rows.
+export type HarnessUsage = {
+  id: string;
+  usage: string | null;
+  usageCheckedAt: string | null;
+  usageError: string | null;
+};
+const USAGE_FIELDS = ["id", "usage", "usageCheckedAt", "usageError"] as const;
+export const harnessUsageKey = ["harness-usage"];
+
+export function useHarnessUsage() {
+  return useQuery({
+    queryKey: harnessUsageKey,
+    queryFn: async () =>
+      (await unwrap(
+        rpc.listHarnesses({ headers: headers(), fields: [...USAGE_FIELDS] }),
+      )) as HarnessUsage[],
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: "always",
+  });
+}
+
+export async function checkHarnessUsage(id: string) {
+  return (await unwrap(
+    rpc.checkHarnessUsage({
+      headers: headers(),
+      identity: id,
+      fields: [...USAGE_FIELDS],
+    }),
+  )) as HarnessUsage;
 }
 
 export function useHarnessLabel() {

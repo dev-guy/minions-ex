@@ -7,6 +7,8 @@ import { IconLabeled } from "./link_icons";
 
 export type WorkspaceContext = {
   directory?: {
+    // Enables the branch's refresh button.
+    id?: string;
     title?: string | null;
     path: string;
     branch?: string | null;
@@ -56,6 +58,7 @@ export function WorkspaceContextHeader({
             <BranchName
               branch={directory.branch}
               repositoryId={directory.repositoryId}
+              directoryId={directory.id}
             />
           </IconLabeled>
         )}

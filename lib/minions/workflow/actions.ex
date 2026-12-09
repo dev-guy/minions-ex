@@ -268,6 +268,13 @@ defmodule Minions.Workflow.Actions do
     end)
   end
 
+  def run(:refresh_work_item_pull_request, %{work_item_id: id}) do
+    safely(fn ->
+      Minions.Integrations.GitHub.refresh_work_item(get(WorkItem, id))
+      %{}
+    end)
+  end
+
   def run(:reconcile_branch, args),
     do: safely(fn -> Minions.LocalGit.Prepare.reconcile(args.work_item_id) end)
 

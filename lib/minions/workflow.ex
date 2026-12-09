@@ -13,6 +13,7 @@ defmodule Minions.Workflow do
     resource Minions.Agents.Harness do
       rpc_action :list_harnesses, :list
       rpc_action :configure_harness, :configure
+      rpc_action :check_harness_usage, :check_usage
     end
 
     resource Minions.Agents.SkillDefinition do
@@ -102,6 +103,7 @@ defmodule Minions.Workflow do
       rpc_action :list_reminders, :list
       rpc_action :create_reminder, :create
       rpc_action :snooze_reminder, :snooze
+      rpc_action :edit_reminder, :edit
       rpc_action :dismiss_reminder, :dismiss
     end
 
@@ -138,6 +140,7 @@ defmodule Minions.Workflow do
       rpc_action :rescan, :rescan
       rpc_action :refresh_git_state, :refresh_git_state
       rpc_action :refresh_directory, :refresh_directory
+      rpc_action :refresh_work_item_pull_request, :refresh_work_item_pull_request
       rpc_action :remove_directory, :remove_directory
       rpc_action :restore_directory, :restore_directory
       rpc_action :browse_workspace_directory, :browse_workspace_directory

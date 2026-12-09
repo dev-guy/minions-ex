@@ -3189,7 +3189,7 @@ html:has(.agent-overlay) {
 }
 .documents {
   display: grid;
-  gap: 16px;
+  gap: 24px;
   width: 100%;
   max-width: 1400px;
   margin-inline: auto;
@@ -3221,18 +3221,28 @@ html:has(.agent-overlay) {
 .document-picker > [role="alert"] {
   margin: 0 16px 16px;
 }
+/* The page keeps the height that fills the window below the top bar once
+   scrolled down; until then the editor and History are shorter, so the Save
+   bar stays in view (sized in documents.tsx). */
 .document-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 20px;
   align-items: start;
+  height: var(--document-page-height, auto);
 }
 .document-main {
+  position: relative;
   display: grid;
+  align-content: start;
   gap: 16px;
-  padding: 24px;
+  padding: 16px 24px 24px;
   /* hidden would make the panel a scroll container and stop the save bar sticking. */
   overflow: clip;
+}
+/* Little space under Save version. */
+.document-main:has(> div:not([hidden]) > .document-form) {
+  padding-bottom: 0;
 }
 /* Save stays on screen however tall the editor is. */
 .document-save-bar {
@@ -3242,10 +3252,57 @@ html:has(.agent-overlay) {
   margin: 0 -24px;
   padding: 12px 24px;
   background: #fff;
-  border-top: 1px solid #e3edf8;
+}
+/* Save status sits just left of Save version; the other actions stay left. */
+#document-copy {
+  margin-right: auto;
 }
 #document-save-status {
-  margin-right: auto;
+  font-style: italic;
+}
+/* Top right of the document; the title row leaves room for it. */
+.document-full-page-toggle {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  z-index: 3;
+}
+.document-form > .document-title-row,
+.document-main .document-header {
+  padding-right: 40px;
+}
+/* Full page: the editor and history fill the window, each scrolling alone. */
+.document-page.document-page-full {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  height: auto;
+  gap: 16px;
+  padding: 16px;
+  background: #fffdf2;
+  animation: document-full-page-in 160ms ease;
+}
+@keyframes document-full-page-in {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+.document-page-full .document-main {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.document-page-full .document-history {
+  height: auto;
+  min-height: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .document-page.document-page-full {
+    animation: none;
+  }
 }
 .document-main h2 {
   margin: 0;
@@ -3323,7 +3380,7 @@ html:has(.agent-overlay) {
   field-sizing: content;
   min-width: 2ch;
   max-width: 640px;
-  margin-left: -10px;
+  margin-left: 0;
   padding: 4px 10px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -3344,12 +3401,6 @@ html:has(.agent-overlay) {
   border-color: #5b7cfa;
   background: #fff;
   box-shadow: 0 0 0 3px rgb(91 124 250 / 0.2);
-}
-.document-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -4px 0 4px;
 }
 .document-editor-host .ql-toolbar.ql-snow {
   border: 1px solid #c4d9f1;
@@ -3374,7 +3425,15 @@ html:has(.agent-overlay) {
   height: max(calc(5 * 1.65em + 40px), var(--document-editor-fit, 60vh));
   overflow-y: auto;
   padding: 20px;
+  /* Keeping the cursor in view leaves this much room under the line. */
+  scroll-padding-block: 20px;
   line-height: 1.65;
+}
+.document-editor-host .ql-editor hr {
+  height: 0;
+  margin: 14px 0;
+  border: 0;
+  border-top: 2px solid #c4d9f1;
 }
 .document-editor-host .ql-editor img {
   max-width: 100%;
@@ -3393,7 +3452,7 @@ html:has(.agent-overlay) {
 }
 .document-image-actions {
   position: fixed;
-  z-index: 50;
+  z-index: 950;
   margin-top: 6px;
   padding: 6px;
   background: #fff;
@@ -3408,7 +3467,7 @@ html:has(.agent-overlay) {
 }
 .document-link-tooltip {
   position: fixed;
-  z-index: 50;
+  z-index: 950;
   width: max-content;
   max-width: 320px;
   padding: 4px 8px;
@@ -3453,9 +3512,9 @@ html:has(.agent-overlay) {
   color: #047857;
 }
 .document-history {
-  position: sticky;
-  top: 16px;
-  max-height: calc(100vh - 140px);
+  /* Its list doesn't size it; it scrolls within the editor panel's height. */
+  contain: size;
+  height: var(--document-panel-height, auto);
   display: flex;
   flex-direction: column;
 }
@@ -3606,10 +3665,19 @@ html:has(.agent-overlay) {
 @media (max-width: 900px) {
   .document-page {
     grid-template-columns: minmax(0, 1fr);
+    height: auto;
   }
   .document-history {
-    position: static;
+    contain: none;
+    height: auto;
     max-height: 420px;
+  }
+  .document-page.document-page-full {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 35dvh);
+  }
+  .document-page-full .document-history {
+    max-height: none;
   }
 }
 .settings-tabs {
@@ -3619,12 +3687,17 @@ html:has(.agent-overlay) {
   padding-bottom: 16px;
   border-bottom: 1px solid #c4d9f1;
 }
-.settings-page > .settings-tabs {
+/* Settings' and Tickets' tabs stick under the app header, like Directories'
+   tab bar, with no line under them. */
+.settings-page > .settings-tabs,
+.settings-tabs.tickets-tab-bar {
   position: sticky;
   top: var(--topbar-height, 70px);
   z-index: 5;
   margin-top: -12px;
   padding-top: 12px;
+  padding-bottom: 12px;
+  border-bottom: 0;
   background: #fffdf2;
 }
 .settings-panel {
@@ -3641,8 +3714,29 @@ html:has(.agent-overlay) {
   gap: 12px;
   margin-bottom: 24px;
   padding-block: 12px;
-  border-bottom: 1px solid #c4d9f1;
   background: #fffdf2;
+}
+/* A panel scrolled up under a sticky tab bar gets its rounded top back just
+   below the bar, at the panel's position and width (set in index.tsx): page
+   background behind the corners, then the panel's white top and border. */
+.sticky-tab-bar[data-capped]::before,
+.sticky-tab-bar[data-capped]::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: var(--panel-cap-left, 0);
+  width: var(--panel-cap-width, 100%);
+  height: 10px;
+  pointer-events: none;
+}
+.sticky-tab-bar[data-capped]::before {
+  background: #fffdf2;
+}
+.sticky-tab-bar[data-capped]::after {
+  border: 1px solid #c4d9f1;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: #fff;
 }
 .directories-button-bar .settings-tabs {
   margin: 0;
@@ -3892,15 +3986,6 @@ html:has(.agent-overlay) {
   justify-content: flex-start;
   gap: 12px;
 }
-.workspace-filters-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.workspace-filters-disclosure {
-  color: #4b6789;
-  font-weight: 400;
-}
 .workspace-filter-count {
   min-width: 20px;
   padding: 1px 5px;
@@ -3919,9 +4004,6 @@ html:has(.agent-overlay) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-.workspace-filter-fields[hidden] {
-  display: none;
 }
 .workspace-filter-field,
 .workspace-filter-choice {
@@ -4085,6 +4167,18 @@ html:has(.agent-overlay) {
 }
 #development-table .workspace-directory-entry:target > td {
   background: #d9eaff;
+}
+/* The row a directory link scrolled to stays highlighted until focus moves on,
+   in Directories as in Workspace. */
+.workspace-directory-entry:focus {
+  outline: none;
+}
+.workspace-directory-entry:focus > td {
+  background: #d9eaff;
+}
+.workspace-card.workspace-directory-entry:focus {
+  border-color: #245fa5;
+  box-shadow: 0 0 0 2px #245fa540;
 }
 
 .agent-footer > .agent-launch-error {
@@ -4901,6 +4995,10 @@ input[id^="rename-terminal-name-"]::selection {
   display: block;
   height: 0;
 }
+/* Out of the Documents grid, so its panels have one gap between them. */
+.documents > .jump-to-filters-anchor {
+  position: absolute;
+}
 .app-shell .jump-to-filters {
   position: fixed;
   z-index: 5;
@@ -5022,9 +5120,31 @@ input[id^="rename-terminal-name-"]::selection {
   background: #eaf3ff;
   border-color: #8fb6e4;
 }
-.app-shell .table-icon-button-danger:hover:not(:disabled) {
+.app-shell .table-icon-button[aria-busy="true"] .hero-arrow-path {
+  animation: icon-spin 0.9s linear infinite;
+}
+@keyframes icon-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .table-icon-button[aria-busy="true"] .hero-arrow-path {
+    animation: none;
+  }
+}
+/* Trash cans: no box, just the icon, tinted red on hover. */
+.app-shell .table-icon-button-danger,
+.app-shell
+  .table-icon-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: transparent;
+}
+.app-shell .table-icon-button-danger {
+  background: transparent;
+}
+.app-shell
+  .table-icon-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
   background: #fdecea;
-  border-color: #f1b4ad;
   color: #b42318;
 }
 .app-shell .table-icon-button:disabled,
@@ -5162,7 +5282,8 @@ input[id^="rename-terminal-name-"]::selection {
 }
 /* A Git branch: a monospace chip, linked to the branch on GitHub when the
    repository is known. Long names are cut; the tooltip has it all. */
-.branch-name-actions {
+.branch-name-actions,
+.pull-request-link-actions {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -5544,6 +5665,20 @@ dialog .reminder-mode button[aria-pressed="true"] {
 }
 .app-shell .reminder-table td.reminder-actions-cell {
   width: 1%;
+}
+.reminder-actions {
+  display: flex;
+  gap: 6px;
+}
+.reminder-row {
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.app-shell .reminder-row:hover td {
+  background: #f3f8fd;
+}
+.app-shell .reminder-row-editing td {
+  background: #e8f1fb;
 }
 /* A floating, draggable window: no backdrop, the page behind stays usable. */
 dialog.reminders-dialog {
@@ -6657,6 +6792,9 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   gap: 10px;
   width: min(440px, calc(100vw - 40px));
 }
+.agent-inbox-card-openable {
+  cursor: pointer;
+}
 .agent-inbox-toast {
   display: flex;
   align-items: center;
@@ -6897,6 +7035,45 @@ button.agent-inbox-toast-inbox:hover {
   display: inline-block;
   width: auto;
   margin: 0;
+}
+/* A harness's last usage read, in its CLI's own layout. */
+.harness-usage {
+  display: grid;
+  gap: 6px;
+}
+.harness-usage-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.harness-usage-heading label {
+  font-weight: 600;
+}
+.harness-usage-heading button {
+  margin-left: auto;
+}
+.harness-usage-text {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #c4d9f1;
+  border-radius: 8px;
+  background: #f8fbfe;
+  color: #203751;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.harness-usage-text:focus-visible {
+  outline: 2px solid #5b7cfa;
+  outline-offset: 2px;
+}
+.harness-usage .error {
+  margin: 0;
+  white-space: pre-wrap;
 }
 .harness-inbox {
   display: flex;

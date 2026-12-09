@@ -15,6 +15,7 @@ defmodule Minions.Integrations.SyncWorker do
       case Map.get(args, :kind) || Map.get(args, "kind") do
         "directories" -> :directory_scans
         "tracked_tickets" -> :ticket_sync
+        "harness_usage" -> :harness_usage
         _ -> :github_sync
       end
 
@@ -40,6 +41,7 @@ defmodule Minions.Integrations.SyncWorker do
       "tracked_tickets" -> Minions.Integrations.TicketRefresh.sync()
       "github" -> Minions.Workflow.Actions.run(:sync_github, %{})
       "directories" -> Minions.Workflow.Actions.run(:rescan, %{})
+      "harness_usage" -> Minions.Agents.HarnessUsage.refresh_all()
     end
     |> finish()
   end

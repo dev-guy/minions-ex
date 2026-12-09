@@ -44,7 +44,8 @@ defmodule Minions.Agents.Harness do
         :position,
         :default_model,
         :default_effort,
-        :color
+        :color,
+        :usage_command
       ]
 
       validate fn changeset, _context ->
@@ -63,6 +64,31 @@ defmodule Minions.Agents.Harness do
       end
 
       # Readers see the change once it commits.
+      change after_transaction(fn _changeset, result, _context ->
+               Harnesses.invalidate()
+               result
+             end)
+    end
+
+    # Runs the harness to read its usage. The CLI takes up to a minute, so it runs
+    # before the transaction; a failure keeps the last usage read and saves why.
+    update :check_usage do
+      require_atomic? false
+      accept []
+
+      change before_transaction(fn changeset, _context ->
+               values =
+                 case Minions.Agents.HarnessUsage.read(changeset.data) do
+                   {:ok, text} -> %{usage: text, usage_error: nil}
+                   {:error, message} -> %{usage_error: message}
+                 end
+
+               Ash.Changeset.force_change_attributes(
+                 changeset,
+                 Map.put(values, :usage_checked_at, DateTime.utc_now())
+               )
+             end)
+
       change after_transaction(fn _changeset, result, _context ->
                Harnesses.invalidate()
                result
@@ -122,6 +148,23 @@ defmodule Minions.Agents.Harness do
 
     # A chip palette token; the CSS holds the colors.
     attribute :color, :string, public?: true, allow_nil?: false
+
+    # What is typed into the CLI to show its plan's limits, such as /usage.
+    attribute :usage_command, :string,
+      public?: true,
+      allow_nil?: false,
+      default: "/usage",
+      constraints: [trim?: true, match: ~r"^/\S.{0,79}$"]
+
+    # The last usage read, as the CLI showed it: each reports credits, limits and
+    # resets its own way.
+    attribute :usage, :string,
+      public?: true,
+      constraints: [trim?: false, allow_empty?: true, max_length: 20_000]
+
+    attribute :usage_checked_at, :utc_datetime_usec, public?: true
+    # Why the last check failed, or nil when it read the usage.
+    attribute :usage_error, :string, public?: true, constraints: [max_length: 20_000]
 
     create_timestamp :inserted_at
     update_timestamp :updated_at

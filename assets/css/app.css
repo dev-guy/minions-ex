@@ -109,11 +109,6 @@
 
 @import "./dashboard.css";
 
-.minions-auth-banner a {
-  color: inherit;
-  text-decoration: none;
-}
-
 
 /* Account administration uses the dashboard's light palette in either system theme. */
 .user-management .label {

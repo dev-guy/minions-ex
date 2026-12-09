@@ -49,6 +49,26 @@ defmodule Minions.Agents.Runtime do
     end)
   end
 
+  @doc """
+  Starts a short-lived, ungated session running `argv`, for a check such as reading
+  a harness's usage. Its pane stays after the command exits, so the screen shows why.
+  """
+  def start_probe(name, cwd, argv) do
+    window_options = ["set-window-option", "-t", name, "remain-on-exit", "on", ";"]
+
+    new_session(name, cwd, argv, window_options, 0, [], fn ->
+      fail("probe_start_failed", "tmux could not start #{List.first(argv)}.")
+    end)
+  end
+
+  @doc "Types `text` into a session as is, with no key names interpreted."
+  def type_text(name, text),
+    do: Command.run(executable!("tmux"), ["-L", socket(), "send-keys", "-t", name, "-l", text])
+
+  @doc "Presses a named key, such as Enter or Escape, in a session."
+  def press_key(name, key),
+    do: Command.run(executable!("tmux"), ["-L", socket(), "send-keys", "-t", name, key])
+
   # Agents redraw in place, so a resize after their first frame leaves stale copies
   # in tmux history. The agent waits until Terminal has applied the browser's size,
   # or until the timeout if no browser takes control.

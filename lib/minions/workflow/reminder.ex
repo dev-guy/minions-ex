@@ -42,6 +42,10 @@ defmodule Minions.Workflow.Reminder do
       accept [:due_at]
     end
 
+    update :edit do
+      accept [:message, :due_at]
+    end
+
     destroy :dismiss do
       primary? true
     end

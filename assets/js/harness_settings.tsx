@@ -1,13 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { formatDateTime } from "./dates";
 import { headers, rpc, unwrap } from "./api";
-import { harnessesKey, useHarnesses, type Harness } from "./harnesses";
+import {
+  checkHarnessUsage,
+  harnessesKey,
+  harnessUsageKey,
+  useHarnesses,
+  useHarnessUsage,
+  type Harness,
+  type HarnessUsage,
+} from "./harnesses";
 
 // The chip palette; the CSS holds each token's colors.
 const colors = ["amber", "blue", "teal", "violet", "rose", "slate"] as const;
 
 type Changes = Partial<
-  Pick<Harness, "label" | "executable" | "enabled" | "position" | "color">
+  Pick<
+    Harness,
+    "label" | "executable" | "enabled" | "position" | "color" | "usageCommand"
+  >
 >;
 
 async function configure(harness: Harness, input: Changes) {
@@ -25,6 +37,7 @@ async function configure(harness: Harness, input: Changes) {
 // it in the New session menu, and point it at its program.
 export function HarnessSettings() {
   const harnesses = useHarnesses();
+  const usage = useHarnessUsage();
   const cache = useQueryClient();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,8 +83,9 @@ export function HarnessSettings() {
       )}
       {list.map((harness, index) => (
         <HarnessRow
-          key={`${harness.id}-${harness.label}-${harness.executable}-${harness.enabled}-${harness.color}`}
+          key={`${harness.id}-${harness.label}-${harness.executable}-${harness.enabled}-${harness.color}-${harness.usageCommand}`}
           harness={harness}
+          usage={usage.data?.find((row) => row.id === harness.id)}
           first={index === 0}
           last={index === list.length - 1}
           busy={busy}
@@ -85,6 +99,7 @@ export function HarnessSettings() {
 
 function HarnessRow({
   harness,
+  usage,
   first,
   last,
   busy,
@@ -92,6 +107,7 @@ function HarnessRow({
   onSaved,
 }: {
   harness: Harness;
+  usage: HarnessUsage | undefined;
   first: boolean;
   last: boolean;
   busy: boolean;
@@ -102,6 +118,7 @@ function HarnessRow({
   const [executable, setExecutable] = useState(harness.executable);
   const [enabled, setEnabled] = useState(harness.enabled);
   const [color, setColor] = useState(harness.color);
+  const [usageCommand, setUsageCommand] = useState(harness.usageCommand);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const id = `harness-${harness.key}`;
@@ -109,7 +126,8 @@ function HarnessRow({
     label.trim() !== harness.label ||
     executable.trim() !== harness.executable ||
     enabled !== harness.enabled ||
-    color !== harness.color;
+    color !== harness.color ||
+    usageCommand.trim() !== harness.usageCommand;
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -121,6 +139,7 @@ function HarnessRow({
         executable: executable.trim(),
         enabled,
         color,
+        usageCommand: usageCommand.trim(),
       });
       await onSaved();
     } catch (e) {
@@ -210,6 +229,18 @@ function HarnessRow({
             ))}
           </select>
         </label>
+        <label>
+          Usage command
+          <input
+            id={`${id}-usage-command`}
+            required
+            maxLength={80}
+            pattern="/\S.*"
+            title="A command starting with /, such as /usage"
+            value={usageCommand}
+            onChange={(e) => setUsageCommand(e.target.value)}
+          />
+        </label>
         <label className="agent-yolo-toggle">
           <input
             id={`${id}-enabled`}
@@ -220,6 +251,7 @@ function HarnessRow({
           Enabled
         </label>
       </fieldset>
+      <UsagePanel id={id} harness={harness} usage={usage} />
       {harness.adapter === "antigravity" && (
         <AntigravityInbox
           connected={harness.capabilities.inbox}
@@ -251,12 +283,94 @@ function HarnessRow({
         <button
           id={`${id}-save`}
           type="submit"
-          disabled={saving || !dirty || !label.trim() || !executable.trim()}
+          disabled={
+            saving ||
+            !dirty ||
+            !label.trim() ||
+            !executable.trim() ||
+            !usageCommand.trim()
+          }
         >
           {saving ? "Saving…" : "Save"}
         </button>
       </div>
     </form>
+  );
+}
+
+// What the harness's usage command last showed: its credits or limits in the
+// current cycle and when they reset, in the CLI's own words.
+function UsagePanel({
+  id,
+  harness,
+  usage,
+}: {
+  id: string;
+  harness: Harness;
+  usage: HarnessUsage | undefined;
+}) {
+  const cache = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const text = usage?.usage ?? "";
+
+  const check = async () => {
+    setChecking(true);
+    setError("");
+    try {
+      const checked = await checkHarnessUsage(harness.id);
+      cache.setQueryData<HarnessUsage[]>(harnessUsageKey, (rows) =>
+        rows?.map((row) => (row.id === checked.id ? checked : row)),
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not check usage");
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="harness-usage" id={`${id}-usage-panel`}>
+      <div className="harness-usage-heading">
+        <label htmlFor={`${id}-usage`}>Usage</label>
+        <span className="muted" id={`${id}-usage-checked`}>
+          {checking
+            ? `Running ${harness.usageCommand}…`
+            : usage?.usageCheckedAt
+              ? `Checked ${formatDateTime(usage.usageCheckedAt)}`
+              : "Not checked yet"}
+        </span>
+        <button
+          type="button"
+          id={`${id}-usage-check`}
+          className="secondary small"
+          aria-busy={checking}
+          disabled={checking || !harness.installed}
+          title={`Start ${harness.label} and run ${harness.usageCommand}`}
+          onClick={() => void check()}
+        >
+          {checking ? "Checking…" : "Check now"}
+        </button>
+      </div>
+      <textarea
+        id={`${id}-usage`}
+        className="harness-usage-text"
+        readOnly
+        rows={Math.min(Math.max(text.split("\n").length, 3), 16)}
+        value={text}
+        placeholder={
+          harness.enabled
+            ? `Filled in by running ${harness.usageCommand} on the Refresh settings' schedule.`
+            : `Checked on a schedule while ${harness.label} is enabled.`
+        }
+      />
+      {(error || usage?.usageError) && (
+        <p className="error" role="alert" id={`${id}-usage-error`}>
+          {error ||
+            `The last check failed${text ? "; this is the usage before it" : ""}: ${usage?.usageError}`}
+        </p>
+      )}
+    </div>
   );
 }
 

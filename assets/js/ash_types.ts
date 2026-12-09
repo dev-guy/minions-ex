@@ -9,7 +9,7 @@ export type UtcDateTimeUsec = string;
 // Harness Schema
 export type HarnessResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "installed" | "key" | "label" | "position" | "skillPrefix";
+  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "installed" | "key" | "label" | "position" | "skillPrefix" | "usage" | "usageCheckedAt" | "usageCommand" | "usageError";
   adapter: string;
   color: string;
   defaultEffort: string;
@@ -23,6 +23,10 @@ export type HarnessResourceSchema = {
   label: string;
   position: number;
   skillPrefix: string;
+  usage: string | null;
+  usageCheckedAt: UtcDateTimeUsec | null;
+  usageCommand: string;
+  usageError: string | null;
   capabilities: {inline: boolean, retry: boolean, skills: boolean, prAssessment: boolean, inbox: boolean, __type: "TypedMap", __primitiveFields: "inline" | "retry" | "skills" | "prAssessment" | "inbox"};
   models: { __type: "Relationship"; __array: true; __resource: ModelResourceSchema; __pagination: "mixed"; __filterInput: ModelFilterInput; __sortField: ModelSortField; };
 };
@@ -31,7 +35,7 @@ export type HarnessResourceSchema = {
 
 export type HarnessAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "key" | "label" | "position" | "skillPrefix";
+  __primitiveFields: "adapter" | "color" | "defaultEffort" | "defaultModel" | "efforts" | "enabled" | "executable" | "id" | "key" | "label" | "position" | "skillPrefix" | "usage" | "usageCheckedAt" | "usageCommand" | "usageError";
   adapter: string;
   color: string;
   defaultEffort: string;
@@ -44,6 +48,10 @@ export type HarnessAttributesOnlySchema = {
   label: string;
   position: number;
   skillPrefix: string;
+  usage: string | null;
+  usageCheckedAt: UtcDateTimeUsec | null;
+  usageCommand: string;
+  usageError: string | null;
 };
 
 
@@ -967,6 +975,58 @@ export type HarnessFilterInput = {
   };
 
   skillPrefix?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  usage?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  usageCheckedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  usageCommand?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  usageError?: {
+    isNil?: boolean;
     eq?: string;
     notEq?: string;
     in?: Array<string>;
@@ -3596,7 +3656,7 @@ export type WorkingDirectoryFilterInput = {
 };
 
 
-export const harnessFilterFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "models"] as const;
+export const harnessFilterFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "usage", "usageCheckedAt", "usageCommand", "usageError", "models"] as const;
 export type HarnessFilterField = (typeof harnessFilterFields)[number];
 
 export const agentNotificationFilterFields = ["closeReason", "closedAt", "eventId", "harness", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;
@@ -3664,7 +3724,7 @@ export const workingDirectoryFilterFields = ["available", "branch", "comment", "
 export type WorkingDirectoryFilterField = (typeof workingDirectoryFilterFields)[number];
 
 
-export const harnessSortFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix"] as const;
+export const harnessSortFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "usage", "usageCheckedAt", "usageCommand", "usageError"] as const;
 export type HarnessSortField = (typeof harnessSortFields)[number];
 
 export const agentNotificationSortFields = ["closeReason", "closedAt", "eventId", "harness", "id", "kind", "occurredAt", "provider", "receivedAt", "seenAt", "sessionId", "toolLabel"] as const;

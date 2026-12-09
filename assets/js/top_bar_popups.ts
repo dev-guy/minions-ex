@@ -11,6 +11,17 @@ export function announceTopBarPopup(name: TopBarPopup) {
   window.dispatchEvent(new CustomEvent(OPENED, { detail: name }));
 }
 
+// Calls `onOpen` whenever any top bar popup opens.
+export function useTopBarPopupOpened(onOpen: () => void) {
+  const onOpenRef = useRef(onOpen);
+  onOpenRef.current = onOpen;
+  useEffect(() => {
+    const listener = () => onOpenRef.current();
+    window.addEventListener(OPENED, listener);
+    return () => window.removeEventListener(OPENED, listener);
+  }, []);
+}
+
 // Announces when `name` opens, and calls `close` when another popup opens or a
 // pointer goes down outside every element matching `inside` (the popup and the
 // button that toggles it).

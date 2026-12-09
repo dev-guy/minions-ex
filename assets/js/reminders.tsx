@@ -8,6 +8,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { format, formatDistanceStrict, isToday } from "date-fns";
+import { formatTime, formatWeekdayTime } from "./dates";
 import { headers, rpc, unwrap } from "./api";
 
 type Reminder = { id: string; message: string; dueAt: string };
@@ -26,10 +27,8 @@ const MAX_TIMEOUT = 2 ** 31 - 1;
 const fromNow = (amount: number, unit: Unit) =>
   new Date(Date.now() + amount * UNIT_MS[unit]);
 const localInput = (date: Date) => format(date, "yyyy-MM-dd'T'HH:mm");
-const when = (value: string) => {
-  const date = new Date(value);
-  return format(date, isToday(date) ? "p" : "EEE, MMM d · p");
-};
+const when = (value: string) =>
+  isToday(new Date(value)) ? formatTime(value) : formatWeekdayTime(value);
 const sortByDue = (reminders: Reminder[]) =>
   [...reminders].sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt));
 
@@ -65,6 +64,27 @@ function useNowUntilDue(reminders: Reminder[] | undefined) {
     return () => clearTimeout(timer);
   }, [next]);
   return now;
+}
+
+const SOON_MS = 10 * 60_000;
+
+// How many reminders come due in the next ten minutes. Re-counts when a
+// reminder enters that window and when one comes due.
+function useDueSoonCount(reminders: Reminder[] | undefined) {
+  const [now, setNow] = useState(Date.now);
+  const dues = reminders?.map((reminder) => Date.parse(reminder.dueAt)) ?? [];
+  const next = Math.min(
+    ...dues.flatMap((due) => [due - SOON_MS, due]).filter((at) => at > now),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(Math.max(next - Date.now(), 0), MAX_TIMEOUT),
+    );
+    return () => clearTimeout(timer);
+  }, [next]);
+  return dues.filter((due) => due > now && due <= now + SOON_MS).length;
 }
 
 function DurationInput({
@@ -262,9 +282,10 @@ export function RemindersButton() {
     "#reminders-dialog, #open-reminders",
   );
   const count = reminders.data?.length ?? 0;
+  const soon = useDueSoonCount(reminders.data);
   const next = reminders.data?.[0];
   const hint = next
-    ? `Reminders: ${count} set, next ${when(next.dueAt)}`
+    ? `Reminders: ${count} set, ${soon} due in the next 10 minutes, next ${when(next.dueAt)}`
     : "Reminders: add a reminder";
   return (
     <>
@@ -279,9 +300,9 @@ export function RemindersButton() {
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <BellIcon />
-        {count > 0 && (
+        {soon > 0 && (
           <span className="reminders-count" aria-hidden="true">
-            {count}
+            {soon}
           </span>
         )}
       </button>
@@ -317,6 +338,22 @@ function RemindersDialog({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const atInput = useRef<HTMLInputElement>(null);
+  const messageInput = useRef<HTMLTextAreaElement>(null);
+  // The reminder the form is editing; null when it adds a new one.
+  const [editing, setEditing] = useState<string | null>(null);
+  const startEdit = (reminder: Reminder) => {
+    setError("");
+    setEditing(reminder.id);
+    setMessage(reminder.message);
+    setMode("at");
+    setAt(localInput(new Date(reminder.dueAt)));
+    messageInput.current?.focus();
+  };
+  const stopEdit = () => {
+    setError("");
+    setEditing(null);
+    setMessage("");
+  };
   // Opens the browser's calendar; browsers without showPicker just focus.
   const openAtPicker = () => {
     const input = atInput.current;
@@ -409,10 +446,32 @@ function RemindersDialog({
     onError: (e) => setError(e.message || "Could not add the reminder"),
     onSettled: settled,
   });
+  const edit = useMutation({
+    mutationFn: (input: { id: string; message: string; dueAt: string }) =>
+      unwrap(
+        rpc.editReminder({
+          headers: headers(),
+          identity: input.id,
+          input: { message: input.message, dueAt: input.dueAt },
+          fields: [...FIELDS],
+        }),
+      ),
+    onSuccess: (edited) => {
+      patch(cache, (r) => r.map((x) => (x.id === edited.id ? edited : x)));
+      setEditing(null);
+      setMessage("");
+    },
+    onError: (e) => setError(e.message || "Could not save the reminder"),
+    onSettled: settled,
+  });
+  const saving = create.isPending || edit.isPending;
   const remove = useMutation({
     mutationFn: (id: string) =>
       unwrap(rpc.dismissReminder({ headers: headers(), identity: id })),
-    onSuccess: (_, id) => patch(cache, (r) => r.filter((x) => x.id !== id)),
+    onSuccess: (_, id) => {
+      patch(cache, (r) => r.filter((x) => x.id !== id));
+      if (editing === id) stopEdit();
+    },
     onError: (e) => setError(e.message || "Could not delete the reminder"),
     onSettled: settled,
   });
@@ -462,12 +521,15 @@ function RemindersDialog({
           if (due.getTime() <= Date.now())
             return setError("Choose a time in the future");
           setError("");
-          create.mutate({ message: message.trim(), dueAt: due.toISOString() });
+          const input = { message: message.trim(), dueAt: due.toISOString() };
+          if (editing) edit.mutate({ id: editing, ...input });
+          else create.mutate(input);
         }}
       >
         <label>
           Message
           <textarea
+            ref={messageInput}
             id="reminder-message"
             required
             maxLength={1000}
@@ -541,12 +603,24 @@ function RemindersDialog({
           </p>
         )}
         <div className="dialog-footer">
-          <button
-            id="create-reminder"
-            disabled={create.isPending}
-            aria-busy={create.isPending}
-          >
-            {create.isPending ? "Adding…" : "Add reminder"}
+          {editing && (
+            <button
+              id="cancel-reminder-edit"
+              type="button"
+              className="secondary"
+              onClick={stopEdit}
+            >
+              Cancel
+            </button>
+          )}
+          <button id="create-reminder" disabled={saving} aria-busy={saving}>
+            {editing
+              ? edit.isPending
+                ? "Saving…"
+                : "Save reminder"
+              : create.isPending
+                ? "Adding…"
+                : "Add reminder"}
           </button>
         </div>
       </form>
@@ -576,20 +650,45 @@ function RemindersDialog({
                 </tr>
               )}
               {reminders.map((reminder) => (
-                <tr key={reminder.id} id={`reminder-${reminder.id}`}>
+                <tr
+                  key={reminder.id}
+                  id={`reminder-${reminder.id}`}
+                  className={[
+                    "reminder-row",
+                    editing === reminder.id && "reminder-row-editing",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  title="Edit reminder"
+                  onClick={(event) => {
+                    if ((event.target as Element).closest("button")) return;
+                    if (window.getSelection()?.toString()) return;
+                    startEdit(reminder);
+                  }}
+                >
                   <td className="reminder-actions-cell">
-                    <IconButton
-                      id={`delete-reminder-${reminder.id}`}
-                      icon="hero-trash"
-                      danger
-                      label={`Delete reminder: ${reminder.message}`}
-                      tooltip="Delete reminder"
-                      disabled={remove.isPending}
-                      onClick={() => {
-                        setError("");
-                        remove.mutate(reminder.id);
-                      }}
-                    />
+                    <div className="reminder-actions">
+                      <IconButton
+                        id={`edit-reminder-${reminder.id}`}
+                        icon="hero-pencil-square"
+                        plain
+                        label={`Edit reminder: ${reminder.message}`}
+                        tooltip="Edit reminder"
+                        onClick={() => startEdit(reminder)}
+                      />
+                      <IconButton
+                        id={`delete-reminder-${reminder.id}`}
+                        icon="hero-trash"
+                        danger
+                        label={`Delete reminder: ${reminder.message}`}
+                        tooltip="Delete reminder"
+                        disabled={remove.isPending}
+                        onClick={() => {
+                          setError("");
+                          remove.mutate(reminder.id);
+                        }}
+                      />
+                    </div>
                   </td>
                   <td className="reminder-list-message">{reminder.message}</td>
                   <td className="reminder-when-cell">

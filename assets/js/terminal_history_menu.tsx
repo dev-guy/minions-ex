@@ -9,6 +9,7 @@ import React, {
 import type { Dashboard } from "./api";
 import { CommentPeek, commentLine } from "./rich_comment";
 import { BranchName } from "./branch_name";
+import { formatDateTime } from "./dates";
 import { DirectoryPath, directoryRowLink } from "./directory_path";
 import { PullRequestLink } from "./pull_request_link";
 import { TicketLink } from "./ticket_link";
@@ -451,6 +452,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                       <BranchName
                         branch={dir.branch}
                         repositoryId={dir.repositoryId}
+                        directoryId={dir.id}
                       />
                     </IconLabeled>
                   )}
@@ -506,16 +508,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                           <time
                             dateTime={new Date(entry.visitedAt).toISOString()}
                           >
-                            Last visited{" "}
-                            {new Date(entry.visitedAt).toLocaleString(
-                              undefined,
-                              {
-                                month: "short",
-                                day: "numeric",
-                                hour: "numeric",
-                                minute: "2-digit",
-                              },
-                            )}
+                            Last visited {formatDateTime(entry.visitedAt)}
                           </time>
                         ) : (
                           <small className="muted">Not visited yet</small>

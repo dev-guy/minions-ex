@@ -16,11 +16,12 @@ export function scrollToWorkspaceDirectory(hash: string) {
         ?.getBoundingClientRect().height || 0;
     const headerHeight =
       scroller.querySelector("thead")?.getBoundingClientRect().height || 0;
-    // The Directories view's tab bar sticks under the app header too.
+    // The view's tab bar, as in Directories and Tickets, sticks under the app
+    // header too.
     const tabBarHeight =
       row
         .closest(".app-shell")
-        ?.querySelector(".directories-button-bar")
+        ?.querySelector(".sticky-tab-bar")
         ?.getBoundingClientRect().height || 0;
     const navigationHeight =
       scroller

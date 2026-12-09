@@ -15,6 +15,7 @@ import { useTerminalPreview } from "./terminal_preview";
 import { DirectoryPath } from "./directory_path";
 import { DirectoryCommentCell } from "./rich_comment";
 import { ElapsedTime } from "./elapsed_time";
+import { formatDateTime } from "./dates";
 import { WorkspaceChoiceFilter, WorkspaceSearchFilter } from "./choice_filter";
 import { TicketLink, type TicketLinkTicket } from "./ticket_link";
 import { PullRequestLink } from "./pull_request_link";
@@ -109,7 +110,7 @@ function LastUsed({ at }: { at: string | null | undefined }) {
   if (!at) return <span className="muted">—</span>;
   return (
     <div className="stack-tight">
-      <time dateTime={at}>{new Date(at).toLocaleString()}</time>
+      <time dateTime={at}>{formatDateTime(at)}</time>
       <small className="muted">
         <ElapsedTime since={Date.parse(at)} />
       </small>
@@ -811,6 +812,7 @@ export function TmuxSessions() {
                                     <BranchName
                                       branch={dir.branch}
                                       repositoryId={dir.repositoryId}
+                                      directoryId={dir.id}
                                     />
                                   </IconLabeled>
                                 ),
