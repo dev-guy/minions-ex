@@ -17,10 +17,11 @@ export type WorkspaceContext = {
   ticket?: TicketLinkTicket;
   prUrl?: string | null;
   showPath?: boolean;
+  // False leaves out the branch and PR refresh buttons.
+  refreshable?: boolean;
   // Makes the directory name a link, e.g. to its Workspace row.
   directoryLink?: React.ComponentProps<typeof DirectoryPath>["link"];
   leading?: React.ReactNode;
-  afterPr?: React.ReactNode;
   trailing?: React.ReactNode;
 };
 
@@ -29,9 +30,9 @@ export function WorkspaceContextHeader({
   ticket,
   prUrl,
   showPath = true,
+  refreshable = true,
   directoryLink,
   leading,
-  afterPr,
   trailing,
 }: WorkspaceContext) {
   const prNumber = prUrl?.match(/\/pull\/(\d+)(?:[/?#]|$)/)?.[1];
@@ -58,13 +59,13 @@ export function WorkspaceContextHeader({
             <BranchName
               branch={directory.branch}
               repositoryId={directory.repositoryId}
-              directoryId={directory.id}
+              directoryId={refreshable ? directory.id : undefined}
             />
           </IconLabeled>
         )}
         <span className="workspace-context-pr">
           {prUrl ? (
-            <PullRequestLink href={prUrl} icon>
+            <PullRequestLink href={prUrl} icon refreshable={refreshable}>
               {prNumber ? `#${prNumber}` : "PR"}
             </PullRequestLink>
           ) : (
@@ -72,7 +73,6 @@ export function WorkspaceContextHeader({
               <span className="muted">No PR</span>
             </IconLabeled>
           )}
-          {afterPr}
         </span>
         {trailing}
       </div>

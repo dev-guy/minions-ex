@@ -1,3 +1,4 @@
+import { directoryRowPath } from "./routes";
 import React, { useState } from "react";
 import { IconButton } from "./icon_button";
 import { LinkIcon } from "./link_icons";
@@ -63,7 +64,7 @@ export function openDirectoryRow(
 
 // A DirectoryPath link to the directory's Directories row.
 export const directoryRowLink = (directoryId: string, name: string) => ({
-  href: `#directories-directory-${directoryId}`,
+  href: directoryRowPath(directoryId),
   label: `View ${name} in Directories`,
   hint: DIRECTORIES_ROW_HINT,
   onClick: (event: React.MouseEvent<HTMLAnchorElement>) =>

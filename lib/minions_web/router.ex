@@ -66,6 +66,13 @@ defmodule MinionsWeb.Router do
     get "/ash-typescript", PageController, :index
     post "/integrations/linear/connect", LinearController, :connect
     get "/integrations/linear/callback", LinearController, :callback
+
+    # The single-page app's own paths. Each page, tab and linked row is a path;
+    # the app reads it. Listed after the routes above, which keep priority.
+    for page <- ~w(documents workspace tickets directories pull-requests sessions settings guide) do
+      get "/#{page}", PageController, :index
+      get "/#{page}/*path", PageController, :index
+    end
   end
 
   scope "/", MinionsWeb do

@@ -47,9 +47,9 @@ export function SessionSettings({
     >
       <h2 id="session-settings-title">Sign-in</h2>
       <p className="muted">
-        How long a browser can sit idle before the application signs it out. A signed-in
-        browser can type into this machine's terminals, so shorter is safer.
-        Each user can choose their own limit in their profile, up to the
+        How long a browser can sit idle before the application signs it out. A
+        signed-in browser can type into this machine's terminals, so shorter is
+        safer. Each user can choose their own limit in their profile, up to the
         maximum.
       </p>
       {!admin && (

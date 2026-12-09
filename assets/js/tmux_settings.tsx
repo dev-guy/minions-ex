@@ -36,9 +36,9 @@ export function TmuxSettings() {
     >
       <h2 id="tmux-settings-title">tmux</h2>
       <p className="muted">
-        Saved options apply to everyone using this application. Open
-        terminals pick them up the next time they attach; the scrollback limit
-        applies to sessions started after saving.
+        Saved options apply to everyone using this application. Open terminals
+        pick them up the next time they attach; the scrollback limit applies to
+        sessions started after saving.
       </p>
       {settings.isPending ? (
         <p role="status">Loading tmux settings…</p>

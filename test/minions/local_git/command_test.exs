@@ -44,4 +44,16 @@ defmodule Minions.LocalGit.CommandTest do
 
     assert Path.wildcard(Path.join(System.tmp_dir!(), "minions-stderr-*")) -- before == []
   end
+
+  test "argument-only commands receive EOF on stdin" do
+    assert {"stdin-closed", 0} =
+             Command.run("sh", ["-c", "cat; printf 'stdin-closed'"], timeout: 2_000)
+  end
+
+  test "JSON stdout can be captured independently of progress on stderr" do
+    assert {"json", 0} =
+             Command.run("sh", ["-c", "printf progress >&2; printf json"],
+               stderr_to_stdout: false
+             )
+  end
 end

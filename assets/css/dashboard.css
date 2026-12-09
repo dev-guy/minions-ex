@@ -494,7 +494,9 @@ a:hover {
   gap: 2px;
   padding: 12px 8px;
 }
-.sidebar nav button {
+.sidebar nav button,
+.sidebar nav a.nav-link {
+  text-decoration: none;
   background: none;
   color: #264f80;
   display: flex;
@@ -509,7 +511,8 @@ a:hover {
   min-height: 38px;
   flex-shrink: 0;
 }
-.sidebar nav button > span[aria-hidden] {
+.sidebar nav button > span[aria-hidden],
+.sidebar nav a.nav-link > span[aria-hidden] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -517,7 +520,8 @@ a:hover {
   flex-shrink: 0;
   font-size: 16px;
 }
-.sidebar nav button > span[aria-hidden] > .link-icon {
+.sidebar nav button > span[aria-hidden] > .link-icon,
+.sidebar nav a.nav-link > span[aria-hidden] > .link-icon {
   width: 16px;
   height: 16px;
   color: inherit;
@@ -794,11 +798,13 @@ a:hover {
   line-height: 1.3;
   transition: background 0.15s;
 }
-.sidebar nav button[aria-current] {
+.sidebar nav button[aria-current],
+.sidebar nav a.nav-link[aria-current] {
   background: #b9d5f5;
   color: #234d7a;
 }
-.sidebar nav button:hover {
+.sidebar nav button:hover,
+.sidebar nav a.nav-link:hover {
   background: #c9e0fa;
 }
 .nav-count {
@@ -1657,7 +1663,8 @@ dialog .dialog-radios input {
   .app-shell .sidebar-nav-sessions > details.terminal-history {
     left: 8px;
   }
-  .sidebar nav button {
+  .sidebar nav button,
+  .sidebar nav a.nav-link {
     padding: 8px;
     font-size: 12px;
   }
@@ -4170,8 +4177,12 @@ html:has(.agent-overlay) {
 }
 /* The row a directory link scrolled to stays highlighted until focus moves on,
    in Directories as in Workspace. */
-.workspace-directory-entry:focus {
+.workspace-directory-entry:focus,
+.linked-row:focus {
   outline: none;
+}
+.linked-row:focus > td {
+  background: #d9eaff;
 }
 .workspace-directory-entry:focus > td {
   background: #d9eaff;
@@ -5157,6 +5168,7 @@ input[id^="rename-terminal-name-"]::selection {
 .app-shell .branch-name[data-tooltip]::after,
 .app-shell .external-link[data-tooltip]::after,
 .app-shell .table-icon-button[data-tooltip]::after,
+.app-shell .agent-inbox-state[data-tooltip]::after,
 .app-shell .terminal-history-peek[data-tooltip]::after,
 .app-shell .new-session-control > button[data-tooltip]::after {
   content: attr(data-tooltip);
@@ -5186,6 +5198,8 @@ input[id^="rename-terminal-name-"]::selection {
 .app-shell .external-link[data-tooltip]:focus-visible::after,
 .app-shell .table-icon-button[data-tooltip]:hover::after,
 .app-shell .table-icon-button[data-tooltip]:focus-visible::after,
+.app-shell .agent-inbox-state[data-tooltip]:hover::after,
+.app-shell .agent-inbox-state[data-tooltip]:focus-visible::after,
 .app-shell .terminal-history-peek[data-tooltip]:hover::after,
 .app-shell .terminal-history-peek[data-tooltip]:focus-visible::after,
 .app-shell .terminal-history:not([open]) > summary[data-tooltip]:hover::after,
@@ -6679,16 +6693,6 @@ dialog.agent-inbox-dialog {
 .agent-inbox-item-approval {
   border-left: 4px solid #d9483b;
 }
-.agent-inbox-item-unseen .agent-inbox-item-title strong::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: #245fa5;
-  vertical-align: middle;
-}
 .agent-inbox-item-main {
   min-width: 0;
 }
@@ -6734,8 +6738,59 @@ dialog.agent-inbox-dialog p.agent-inbox-item-meta {
   color: #6b7f96;
   font-size: 12px;
 }
-.agent-inbox-state {
+/* Read state as a chip: Unread stands out in amber, Read is quiet green, and
+   history states recede in grey. The chips are buttons, so these selectors
+   outrank the app's general button styles. */
+.agent-inbox-state,
+.app-shell button.agent-inbox-state,
+dialog button.agent-inbox-state {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 0;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid #d6e0ec;
+  border-radius: 999px;
+  background: #f1f4f8;
+  box-shadow: none;
+  color: #5b6f86;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.app-shell button.agent-inbox-state-read,
+dialog button.agent-inbox-state-read {
+  border-color: #b9dcc4;
+  background: #e8f5ec;
+  color: #2f6b3f;
+}
+.app-shell button.agent-inbox-state-unread,
+dialog button.agent-inbox-state-unread {
+  border-color: #f0c97a;
+  background: #fdf1d8;
+  color: #8a5a00;
+}
+.app-shell button.agent-inbox-state,
+dialog button.agent-inbox-state {
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.app-shell button.agent-inbox-state-read:hover:not(:disabled),
+dialog button.agent-inbox-state-read:hover:not(:disabled) {
+  border-color: #8cc49d;
+  background: #d6eddd;
+  box-shadow: 0 1px 3px #193d2b1a;
+}
+.app-shell button.agent-inbox-state-unread:hover:not(:disabled),
+dialog button.agent-inbox-state-unread:hover:not(:disabled) {
+  border-color: #e3ad45;
+  background: #fbe5b6;
+  box-shadow: 0 1px 3px #8a5a001a;
 }
 .agent-inbox-actions {
   display: flex;

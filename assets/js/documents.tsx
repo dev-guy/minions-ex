@@ -1,3 +1,10 @@
+import {
+  documentPath,
+  navigate,
+  parseDocumentPath,
+  useLocationPath,
+  type DocumentLocation,
+} from "./routes";
 import React, { useEffect, useRef, useState } from "react";
 import { IconButton } from "./icon_button";
 import { createPortal } from "react-dom";
@@ -433,6 +440,23 @@ export function DocumentsView() {
   useEffect(() => {
     if (activeId) setSelectedId((id) => id ?? activeId);
   }, [activeId]);
+  // The path names the open document. A link, Back or Forward to another
+  // document opens it as a click would, asking first about unsaved edits.
+  const here = useLocationPath();
+  const linkedId = parseDocumentPath(here.path)?.documentId;
+  useEffect(() => {
+    if (linkedId && linkedId !== selectedId)
+      void openDocument({ id: linkedId });
+  }, [here]);
+  // Opening a document records it in the path; a document that is gone, or
+  // the first one shown, replaces the path instead of adding to history.
+  useEffect(() => {
+    if (!activeId || !documents.isSuccess || linkedId === activeId) return;
+    const linkedExists = rows.some((row) => row.id === linkedId);
+    navigate(documentPath({ documentId: activeId }), {
+      replace: !linkedId || !linkedExists,
+    });
+  }, [activeId, documents.isSuccess]);
   // The document this tab is deleting, whose news is expected.
   const deletingId = useRef<string | null>(null);
   const refreshList = () =>
@@ -639,7 +663,14 @@ export function DocumentsView() {
               setUnsavedChoice(null);
               void openDocument(choice, true);
             }}
-            onClose={() => setUnsavedChoice(null)}
+            onClose={() => {
+              setUnsavedChoice(null);
+              // Staying keeps this document, so the path names it again.
+              if (activeId)
+                navigate(documentPath({ documentId: activeId }), {
+                  replace: true,
+                });
+            }}
           />
         )}
         {documents.isError && (
@@ -687,7 +718,25 @@ function DocumentWorkspace({
   onDelete: () => Promise<void>;
 }) {
   const cache = useQueryClient();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The version shown and full page come from the document's path.
+  const here = useLocationPath();
+  const linked = parseDocumentPath(here.path);
+  const own = linked?.documentId === documentId;
+  const selectedId = own ? (linked.versionId ?? null) : null;
+  const fullPage = own && !!linked.full;
+  const go = (change: DocumentLocation, replace = false) =>
+    navigate(
+      documentPath({
+        documentId,
+        full: fullPage,
+        versionId: selectedId ?? undefined,
+        ...change,
+      }),
+      { replace },
+    );
+  const setSelectedId = (versionId: string | null, replace = false) =>
+    go({ versionId: versionId ?? undefined }, replace);
+  const setFullPage = (full: boolean) => go({ full });
   // Remounting the editor loads the current revision again.
   const [editSession, setEditSession] = useState(0);
   const [restoring, setRestoring] = useState(false);
@@ -695,7 +744,6 @@ function DocumentWorkspace({
   const [reloadError, setReloadError] = useState("");
   const [error, setError] = useState("");
   // The editor and history fill the window, above the rest of the app.
-  const [fullPage, setFullPage] = useState(false);
   useEffect(() => {
     if (!fullPage) return;
     const overflow = document.body.style.overflow;
@@ -714,7 +762,7 @@ function DocumentWorkspace({
       document.body.style.overflow = overflow;
       window.removeEventListener("keydown", leave);
     };
-  }, [fullPage]);
+  }, [fullPage, selectedId]);
 
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState<HistoryFilter>(() => ({
@@ -877,7 +925,7 @@ function DocumentWorkspace({
         { queryKey: pageKey },
         { throwOnError: true },
       );
-      setSelectedId(null);
+      setSelectedId(null, true);
       setEditSession((session) => session + 1);
     } catch (failure) {
       setReloadError(message(failure, `Could not reload the ${type}`));
@@ -903,7 +951,7 @@ function DocumentWorkspace({
           await createRevision(documentId, draft, toTarget(current)),
           true,
         );
-      setSelectedId(null);
+      setSelectedId(null, true);
       setEditSession((session) => session + 1);
     } catch (failure) {
       setError(message(failure, "Could not restore this version"));

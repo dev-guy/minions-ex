@@ -13,8 +13,17 @@ defmodule MinionsWeb.RequireUser do
         |> send_resp(401, "{\"error\":\"Sign in to continue\"}")
         |> halt()
       else
-        conn |> Phoenix.Controller.redirect(to: "/sign-in") |> halt()
+        conn
+        |> remember_page()
+        |> Phoenix.Controller.redirect(to: "/sign-in")
+        |> halt()
       end
     end
   end
+
+  # Signing in returns to the page that was asked for.
+  defp remember_page(%{method: "GET"} = conn),
+    do: put_session(conn, :return_to, Phoenix.Controller.current_path(conn, %{}))
+
+  defp remember_page(conn), do: conn
 end

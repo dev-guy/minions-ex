@@ -1,8 +1,9 @@
-import React from "react";
+import React, { createContext, useContext, useEffect } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSlug from "rehype-slug";
 import guide from "../../docs/user-guide.md";
+import { navigate, useLocationPath } from "./routes";
 
 // GitHub's "> [!WARNING]" alerts become a titled callout.
 const alertTitles: Record<string, string> = {
@@ -17,26 +18,43 @@ const source = guide.replace(
   (_, kind: string) => `> **${alertTitles[kind]}**\n>\n`,
 );
 
-// In-page links scroll to their heading instead of changing the URL hash,
-// which the dashboard uses for its own navigation.
+// Whether this copy of the guide is the /guide page, whose sections have paths.
+const SectionPaths = createContext(false);
+
+const scrollToSection = (id: string, behavior: ScrollBehavior = "smooth") =>
+  document.getElementById(id)?.scrollIntoView({ behavior, block: "start" });
+
+// Links to a heading point at its /guide/<section> path. On the guide page a
+// click follows it; elsewhere, as in Settings, it just scrolls to the heading.
 function GuideLink({
   href = "",
   children,
 }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-  if (href.startsWith("#"))
+  const sectionPaths = useContext(SectionPaths);
+  if (href.startsWith("#")) {
+    const id = decodeURIComponent(href.slice(1));
+    const path = `/guide/${encodeURIComponent(id)}`;
     return (
       <a
-        href={href}
+        href={path}
         onClick={(event) => {
+          if (
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
           event.preventDefault();
-          document
-            .getElementById(decodeURIComponent(href.slice(1)))
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          if (sectionPaths) navigate(path);
+          else scrollToSection(id);
         }}
       >
         {children}
       </a>
     );
+  }
   // Links to other repository files only work on GitHub, not in the app.
   if (!/^(https?:|mailto:)/.test(href))
     return <span title={`See ${href} in the repository`}>{children}</span>;
@@ -78,16 +96,35 @@ const components: Components = {
   ),
 };
 
-export default function UserGuide() {
+// With `sectionPaths`, the guide is the /guide page: /guide/<section> scrolls
+// to that heading, on load and after a link, Back or Forward.
+export default function UserGuide({
+  sectionPaths = false,
+}: {
+  sectionPaths?: boolean;
+}) {
+  const here = useLocationPath();
+  const section = sectionPaths
+    ? here.path.match(/^\/guide\/([^/]+)/)?.[1]
+    : undefined;
+  useEffect(() => {
+    if (!section) return;
+    const frame = requestAnimationFrame(() =>
+      scrollToSection(decodeURIComponent(section), "instant"),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [here, section]);
   return (
-    <article id="user-guide" className="panel user-guide">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSlug]}
-        components={components}
-      >
-        {source}
-      </Markdown>
-    </article>
+    <SectionPaths.Provider value={sectionPaths}>
+      <article id="user-guide" className="panel user-guide">
+        <Markdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeSlug]}
+          components={components}
+        >
+          {source}
+        </Markdown>
+      </article>
+    </SectionPaths.Provider>
   );
 }

@@ -2,5 +2,6 @@
   id="app"
   data-commit-hash={Application.get_env(:minions, :commit_hash)}
   data-commit-time={Application.get_env(:minions, :commit_time)}
+  data-linear={Phoenix.Flash.get(@flash, :linear)}
 >
 </div>

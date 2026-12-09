@@ -6,7 +6,6 @@ import { harnessLabel, useHarnesses } from "./harnesses";
 import { useWorkspaceSessions, sessionKey } from "./workspace_session_switcher";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SessionTabs } from "./session_tabs";
 import { lastVisitedSession } from "./terminal_history";
 import {
@@ -21,7 +20,7 @@ import {
   TerminalSettings,
   type TerminalPreferences,
 } from "./terminal_settings";
-import { headers, rpc, unwrap, type Dashboard } from "./api";
+import { type Dashboard } from "./api";
 import { EmbeddedTerminal } from "./embedded_terminal";
 import { WorkItemStatusSelect } from "./work_item_status";
 import { registerSessionPanel, showingSession } from "./session_panel";
@@ -116,20 +115,6 @@ export function WorkspaceTerminals({
     }
   };
   const openShell = useOpenShell(directory.id);
-  const cache = useQueryClient();
-  // Re-detects the branch's PR on GitHub, e.g. after one was opened mid-session.
-  const refreshPr = useMutation({
-    mutationFn: () =>
-      unwrap(
-        rpc.refreshDirectory({
-          headers: headers(),
-          input: { directoryId: directory.id },
-        }),
-      ),
-    onMutate: () => setError(""),
-    onError: (error) => setError(error.message),
-    onSettled: () => cache.invalidateQueries({ queryKey: ["dashboard"] }),
-  });
   const startSession = async (type: SessionType["id"]) => {
     if (type !== "shell") {
       setLaunchKind(type);
@@ -347,20 +332,6 @@ export function WorkspaceTerminals({
                       )}
                       ticket={agent ? agent.ticket || ticket : ticket}
                       prUrl={directory.prUrl || agent?.prUrl}
-                      afterPr={
-                        <IconButton
-                          id={`refresh-pr-${directory.id}`}
-                          icon="hero-arrow-path"
-                          label={
-                            refreshPr.isPending
-                              ? "Refreshing PR link…"
-                              : "Refresh PR link"
-                          }
-                          disabled={refreshPr.isPending}
-                          busy={refreshPr.isPending}
-                          onClick={() => refreshPr.mutate()}
-                        />
-                      }
                       trailing={
                         tmuxInfo && (
                           <span className="terminal-title-icons">

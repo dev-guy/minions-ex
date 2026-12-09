@@ -4,7 +4,10 @@ export const maxInputBytes = 16_384;
 
 const encoder = new TextEncoder();
 
-export function chunkTerminalInput(data: string, limit = maxInputBytes): string[] {
+export function chunkTerminalInput(
+  data: string,
+  limit = maxInputBytes,
+): string[] {
   if (encoder.encode(data).length <= limit) return [data];
   const chunks: string[] = [];
   let chunk = "";
