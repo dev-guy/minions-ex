@@ -56,15 +56,16 @@ defmodule Minions.Agents.Notification do
     end
 
     # Everything not in Needs attention: dismissed, superseded, or a finished
-    # turn whose terminal closed. Most recent first. Rows closed as "handled"
-    # before Dismiss was the only close count as dismissed.
+    # turn whose terminal closed. Newest first by when the event happened.
+    # Rows closed as "handled" before Dismiss was the only close count as
+    # dismissed.
     read :history do
       filter expr(
                not (is_nil(closed_at) and
                       (kind == "approval_requested" or is_nil(session.closed_at)))
              )
 
-      prepare build(sort: [history_at: :desc, id: :desc])
+      prepare build(sort: [occurred_at: :desc, id: :desc])
 
       pagination offset?: true,
                  countable: true,
@@ -195,12 +196,6 @@ defmodule Minions.Agents.Notification do
     belongs_to :owner, Minions.Accounts.User,
       domain: Minions.Accounts,
       allow_nil?: false
-  end
-
-  calculations do
-    calculate :history_at,
-              :utc_datetime_usec,
-              expr(fragment("coalesce(?, ?)", closed_at, occurred_at))
   end
 
   identities do

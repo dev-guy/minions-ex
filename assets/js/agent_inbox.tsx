@@ -625,12 +625,12 @@ function cardClick(open: (() => void) | undefined) {
   };
 }
 
-// Unread items first, then read ones, each oldest first by when it happened.
+// Unread items first, then read ones, each newest first by when it happened.
 function byUnreadThenTime(items: InboxItem[]) {
   return [...items].sort(
     (a, b) =>
       Number(!!a.seenAt) - Number(!!b.seenAt) ||
-      Date.parse(a.occurredAt) - Date.parse(b.occurredAt),
+      Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
   );
 }
 
