@@ -10,6 +10,43 @@
 > another address, and don't put it behind a proxy or tunnel that reaches the
 > Internet.
 
+## Contents
+
+- [Use case](#use-case)
+- [Integrations](#integrations)
+- [Overview](#overview)
+  - [A quick tour](#a-quick-tour)
+- [Requirements](#requirements)
+- [Getting started](#getting-started)
+- [Linear](#linear)
+- [Skills](#skills)
+- [Harness usage](#harness-usage)
+- [How minions uses tmux](#how-minions-uses-tmux)
+- [GitHub identities](#github-identities)
+- [Pull Request Assessments](#pull-request-assessments)
+- [Documents](#documents)
+  - [Links](#links)
+- [Idle sign-out](#idle-sign-out)
+- [Browse directory sessions](#browse-directory-sessions)
+- [Inbox](#inbox)
+  - [Turning it on](#turning-it-on)
+  - [Approving the hooks](#approving-the-hooks)
+  - [What it covers](#what-it-covers)
+  - [Turning it off](#turning-it-off)
+  - [How events travel](#how-events-travel)
+- [Typical workflow](#typical-workflow)
+- [Usage tips](#usage-tips)
+- [Architecture](#architecture)
+  - [PostgreSQL](#postgresql)
+  - [The BEAM](#the-beam)
+  - [Elixir](#elixir)
+  - [Phoenix](#phoenix)
+  - [Ash Framework](#ash-framework)
+  - [React](#react)
+- [Security recommendations](#security-recommendations)
+- [Known issues and caveats](#known-issues-and-caveats)
+- [More detail](#more-detail)
+
 ## Use case
 
 minions is a local web server-based React
@@ -599,12 +636,38 @@ administrators can change them:
 | Default idle timeout | 30 minutes | Applies to anyone who hasn't chosen their own |
 | Maximum idle timeout | 2 hours | The longest limit anyone can choose |
 
-Each user can pick their own limit, up to the maximum, under the account menu →
-**Edit profile** → **Sign out after inactivity**, or choose **Use default**. The
+Each user can pick their own limit, up to the maximum, in **Settings → Sign-in →
+Sign me out after inactivity** or under the account menu → **Edit profile** →
+**Sign out after inactivity**, or choose **Use default**. The
 choice is saved to your account, so it follows you to other browsers. Choosing
 longer than the default shows a warning: an unattended browser stays signed in,
 with access to this machine's terminals, for that long. If an administrator
 lowers the maximum, longer choices are shortened to it.
+
+## Browse directory sessions
+
+In a directory's Actions column, in Workspace or Directories, **Browse** sits
+beside the numbered **Sessions** button (it reads **Browse sessions** when no
+session is open). Sessions opens the last terminal you used there; Browse lists
+all of the directory's sessions, even if it has no reserved ticket.
+
+The browser shows ten entries at a time, newest recorded activity first.
+Choose **Open terminal** for a running shell or harness, or **Resume
+conversation** to reopen the recorded Codex, Claude or Antigravity conversation
+after its terminal ends. Resume runs in the original directory without resending
+a prompt or changing branches. Before it starts, it asks for the
+model, reasoning effort and YOLO mode, already set to what the conversation was
+using. A session that ran in YOLO mode is marked in red, and so is the prompt
+while YOLO is selected. If the original branch has changed, switch back before
+resuming. A conversation whose ID Minions never observed cannot be resumed here.
+Antigravity reports its conversation ID only once its inbox hooks are connected
+in Settings.
+
+Explicitly stopped harness sessions are hidden by default; select **Show
+explicitly closed sessions** to see them. Sessions interrupted by a reboot are
+shown by default. Sessions that were cleaned up automatically before this
+feature existed were recorded as stopped, so they are hidden too: select the
+checkbox to find an older conversation. Closed shells are not resumable.
 
 ## Inbox
 
@@ -835,6 +898,11 @@ agent down; the inbox reports it.
   launch form, **Add** copies a sample prompt into Additional instructions.
 - **Launch choices stick.** A skill's additional instructions and each agent's
   fullscreen choice are saved for the next launch; they are labelled "(Saved)".
+- **YOLO mode never sticks.** The **YOLO mode** checkbox on the launch form is
+  not saved: it starts off every time you start a harness, because running
+  without approval prompts or a sandbox is too dangerous to do by accident.
+  Resuming a conversation shows what its last run used, in red when YOLO was on,
+  and asks before it starts.
 - **Closing the panel doesn't stop the agent.** Sessions keep running in tmux.
   Reopen the checkout to reattach. Use **Stop session** to end one. See
   [How minions uses tmux](#how-minions-uses-tmux) for fullscreen mode, scrollback

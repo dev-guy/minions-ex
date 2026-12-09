@@ -127,6 +127,29 @@ defmodule Minions.Agents.LaunchCharacterizationTest do
     end
   end
 
+  test "resume selects an exact conversation without replaying a prompt", ctx do
+    id = Ash.UUID.generate()
+    inputs = %{"resume_conversation_id" => id, "additional_prompt" => "do not replay"}
+
+    codex = Runtime.agent_argv(run("codex", %{inputs: inputs}), "/checkout", ["-c", "hooks"])
+    assert [exe, "resume" | _] = codex
+    assert exe == ctx.exe["codex"]
+    assert Enum.take(codex, -3) == ["-C", "/checkout", id]
+    assert "--last" not in codex
+    refute String.contains?(Enum.join(codex, " "), "do not replay")
+
+    claude = Runtime.agent_argv(run("claude", %{inputs: inputs}), "/checkout", [])
+    assert Enum.take(claude, -2) == ["--resume", id]
+    assert "--continue" not in claude
+    refute String.contains?(Enum.join(claude, " "), "do not replay")
+
+    agy = Runtime.agent_argv(run("antigravity", %{inputs: inputs}), "/checkout", [])
+    assert Enum.take(agy, -2) == ["--conversation", id]
+    assert "--continue" not in agy
+    assert "-i" not in agy
+    refute String.contains?(Enum.join(agy, " "), "do not replay")
+  end
+
   describe "invocation" do
     test "a plain run sends only its instructions" do
       assert Runtime.invocation(run("codex")) == ""

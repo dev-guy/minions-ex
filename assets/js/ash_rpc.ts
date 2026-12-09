@@ -5177,6 +5177,72 @@ export async function validateUpdateDirectoryComment(
 }
 
 
+export type UpdateIdleTimeoutInput = {
+  idleTimeoutMinutes?: number | null;
+};
+
+export type InferUpdateIdleTimeoutResult = Record<string, any>;
+
+export type UpdateIdleTimeoutResult = | { success: true; data: InferUpdateIdleTimeoutResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Commands
+ *
+ * @ashActionType :action
+ */
+export async function updateIdleTimeout(
+  config: {
+  tenant?: string;
+  input?: UpdateIdleTimeoutInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<UpdateIdleTimeoutResult> {
+  const payload = {
+    action: "update_idle_timeout",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<UpdateIdleTimeoutResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Commands
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateUpdateIdleTimeout(
+  config: {
+  tenant?: string;
+  input?: UpdateIdleTimeoutInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "update_idle_timeout",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type UpdatePrAssessmentPromptInput = {
   prompt: string;
 };

@@ -118,6 +118,7 @@ defmodule Minions.Workflow do
       rpc_action :reconcile_branch, :reconcile_branch
       rpc_action :user_session, :user_session
       rpc_action :update_user_profile, :update_user_profile
+      rpc_action :update_idle_timeout, :update_idle_timeout
       rpc_action :update_terminal_settings, :update_terminal_settings
       rpc_action :prompt_settings, :prompt_settings
       rpc_action :update_prompt_settings, :update_prompt_settings

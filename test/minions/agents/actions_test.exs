@@ -97,6 +97,126 @@ defmodule Minions.Agents.ActionsTest do
     assert {:ok, %{runs: [], occupied_directories: []}} = Actions.run("list", %{}, ctx.other)
   end
 
+  test "directory browser paginates newest first and hides manually stopped sessions", ctx do
+    directory_id = ctx.reservation.directory_id
+
+    for n <- 1..12 do
+      session =
+        Store.create(Session, %{
+          owner_id: ctx.owner.id,
+          directory_id: directory_id,
+          tmux_name: "agent-#{Ash.UUID.generate()}"
+        })
+        |> Store.update(%{name: "Session #{n}", closed_at: Store.now()})
+
+      Store.create(ActionRun, %{
+        session_id: session.id,
+        skill: "plain",
+        agent: "codex",
+        status: if(n == 12, do: "stopped", else: "interrupted"),
+        model: "test",
+        effort: "medium",
+        inputs: %{"branch" => "TEST-44"}
+      })
+    end
+
+    params = %{"directory_id" => directory_id}
+
+    assert {:ok, %{rows: rows, has_more: true}} =
+             Actions.run("directory_conversations", params, ctx.owner)
+
+    assert Enum.map(rows, & &1.name) == Enum.map(11..2//-1, &"Session #{&1}")
+    assert Enum.all?(rows, &(&1.status == "interrupted" and is_nil(&1.ticket)))
+
+    assert {:ok, %{rows: [%{name: "Session 1"}, %{session_id: original}], has_more: false}} =
+             Actions.run("directory_conversations", Map.put(params, "offset", 10), ctx.owner)
+
+    assert original == ctx.session.id
+
+    assert {:ok, %{rows: [%{name: "Session 12", status: "stopped"} | _]}} =
+             Actions.run(
+               "directory_conversations",
+               Map.put(params, "include_stopped", true),
+               ctx.owner
+             )
+
+    assert {:ok, %{rows: [], has_more: false}} =
+             Actions.run("directory_conversations", params, ctx.other)
+
+    assert {:error, %{code: "forbidden"}} =
+             Actions.run("resume_conversation", %{"session_id" => original}, ctx.other)
+  end
+
+  test "directory browser groups repeated launches, not distinct conversations", ctx do
+    previous = Application.get_env(:minions, :agent_executables)
+    Application.put_env(:minions, :agent_executables, %{"codex" => "/bin/sh"})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:minions, :agent_executables, previous),
+        else: Application.delete_env(:minions, :agent_executables)
+    end)
+
+    conversation = Ash.UUID.generate()
+
+    create_observed = fn id ->
+      session =
+        Store.create(Session, %{
+          owner_id: ctx.owner.id,
+          directory_id: ctx.session.directory_id,
+          tmux_name: "agent-#{Ash.UUID.generate()}",
+          launch_id: Ash.UUID.generate()
+        })
+
+      Store.create(ActionRun, %{
+        session_id: session.id,
+        skill: "plain",
+        agent: "codex",
+        status: "interrupted",
+        model: "test",
+        effort: "medium",
+        inputs: %{"branch" => "TEST-44"}
+      })
+
+      assert {:ok, :inserted} =
+               Minions.Agents.Notifications.ingest(%{
+                 "schema_version" => 1,
+                 "event_id" => Ash.UUID.generate(),
+                 "provider" => "codex",
+                 "kind" => "response_finished",
+                 "launch_id" => session.launch_id,
+                 "provider_session_id" => id,
+                 "provider_event_key" => nil,
+                 "occurred_at" => DateTime.to_iso8601(Store.now()),
+                 "tool_label" => nil
+               })
+
+      session.id
+    end
+
+    older = create_observed.(conversation)
+    different = create_observed.(Ash.UUID.generate())
+    newer = create_observed.(conversation)
+
+    assert {:ok, %{rows: rows}} =
+             Actions.run(
+               "directory_conversations",
+               %{"directory_id" => ctx.session.directory_id},
+               ctx.owner
+             )
+
+    assert [
+             %{session_id: ^newer, conversation_action: "resume"},
+             %{session_id: ^different, conversation_action: "resume"} | _
+           ] = rows
+
+    refute Enum.any?(rows, &(&1.session_id == older))
+    refute Enum.any?(rows, &Map.has_key?(&1, :provider_session_id))
+
+    assert {:error, %{code: "stale_conversation"}} =
+             Actions.run("resume_conversation", %{"session_id" => older}, ctx.owner)
+  end
+
   test "workspace snapshot combines runs and open shells without exposing other owners", ctx do
     directory_id = ctx.reservation.directory_id
 
@@ -201,7 +321,8 @@ defmodule Minions.Agents.ActionsTest do
     assert {:ok, %{closed: 2}} = Actions.run("close_stale_sessions", %{}, ctx.other)
     assert_received :session_closed
     assert Store.get(Session, ctx.session.id).closed_at
-    assert Store.get(ActionRun, ctx.run.id).status == "stopped"
+    # Cleanup keeps how the run ended; only a manual stop records "stopped".
+    assert Store.get(ActionRun, ctx.run.id).status == "exited"
     assert Store.get(ShellSession, stale.id).closed_at
     refute Store.get(ShellSession, live.id).closed_at
     refute Store.get(ShellSession, recent.id).closed_at
@@ -965,6 +1086,43 @@ defmodule Minions.Agents.ActionsTest do
 
       assert {:error, %{code: "session_closed"}} =
                Actions.run("attach", %{"session_id" => independent_session.id}, ctx.owner)
+
+      # Resume starts from the conversation's own settings; the operator's choices win.
+      if target.id == plain_directory.id do
+        conversation = Ash.UUID.generate()
+        stopped = Store.get(ActionRun, independent.id)
+        launches = length(records(root, "launches.log"))
+
+        Store.update(stopped, %{
+          model: "original-model",
+          effort: "high",
+          inputs: Map.put(stopped.inputs, "resume_conversation_id", conversation)
+        })
+
+        assert {:ok, resumed} =
+                 Actions.run(
+                   "resume_conversation",
+                   %{"session_id" => independent_session.id, "effort" => "low", "yolo" => true},
+                   ctx.owner
+                 )
+
+        resumed_session = Store.get(Session, resumed.session_id)
+        on_exit(fn -> Runtime.stop(resumed_session.tmux_name) end)
+        assert resumed.session_id != independent_session.id
+        assert %{model: "original-model", effort: "low", yolo: true} = resumed
+        assert resumed.inputs["resume_conversation_id"] == conversation
+        await_launch(root, launches, System.monotonic_time(:millisecond) + 5_000)
+        argv = last_launch(root).argv
+        assert ["resume" | _] = argv
+        assert List.last(argv) == conversation
+
+        assert "--dangerously-bypass-approvals-and-sandbox" in argv
+
+        assert ["--model", "original-model", "-c", ~s(model_reasoning_effort="low")] ==
+                 argv |> Enum.drop_while(&(&1 != "--model")) |> Enum.take(4)
+
+        assert {:ok, _} = Actions.run("stop", %{"session_id" => resumed.session_id}, ctx.owner)
+      end
     end
 
     # Skill actions also run on an unreserved checkout, without a ticket.
@@ -1081,6 +1239,20 @@ defmodule Minions.Agents.ActionsTest do
 
   # Preparation ends once Enter is sent; the fake records the line after reading it.
   # There is no message to await from that OS process, so poll its log briefly.
+  defp await_launch(root, launched, deadline) do
+    cond do
+      length(records(root, "launches.log")) > launched ->
+        :ok
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("The fake Codex was not launched again")
+
+      true ->
+        Process.sleep(20)
+        await_launch(root, launched, deadline)
+    end
+  end
+
   defp await_command(root, command, deadline) do
     cond do
       List.last(commands(root)) == command ->

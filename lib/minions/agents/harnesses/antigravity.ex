@@ -13,9 +13,10 @@ defmodule Minions.Agents.Harnesses.Antigravity do
     [Runtime.executable!(Runtime.agent_executable(harness.key))] ++
       ["--model", run.model, "--effort", run.effort] ++
       if(Map.get(run, :yolo, false), do: ["--dangerously-skip-permissions"], else: []) ++
-      case invocation(run, harness) do
-        "" -> []
-        prompt -> ["-i", prompt]
+      case {Map.get(run, :inputs, %{})["resume_conversation_id"], invocation(run, harness)} do
+        {nil, ""} -> []
+        {nil, prompt} -> ["-i", prompt]
+        {id, _} -> ["--conversation", id]
       end
   end
 

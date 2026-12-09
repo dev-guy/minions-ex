@@ -134,28 +134,21 @@ defmodule Minions.Workflow.Commands do
             :error -> changes
           end
 
-        max = Minions.Workflow.SessionSettings.current().max_idle_minutes
+        with :ok <- Minions.Workflow.SessionSettings.check_choice(changes[:idle_timeout_minutes]) do
+          {:ok, save_profile(context.actor, changes)}
+        end
+      end
+    end
 
-        if (changes[:idle_timeout_minutes] || 0) > max do
-          {:error,
-           Minions.Workflow.Error.exception(
-             code: "idle_timeout_too_long",
-             detail: "The longest idle timeout allowed is #{max} minutes."
-           )}
-        else
-          user =
-            Ash.update!(context.actor, changes,
-              action: :update_profile,
-              actor: context.actor
-            )
+    action :update_idle_timeout, :map do
+      # nil uses the system default.
+      argument :idle_timeout_minutes, :integer, constraints: [min: 5, max: 1440]
 
-          {:ok,
-           %{
-             first_name: user.first_name,
-             last_name: user.last_name,
-             idle_timeout_minutes: user.idle_timeout_minutes,
-             idle_effective_minutes: Minions.Workflow.SessionSettings.idle_minutes(user)
-           }}
+      run fn input, context ->
+        minutes = input.arguments[:idle_timeout_minutes]
+
+        with :ok <- Minions.Workflow.SessionSettings.check_choice(minutes) do
+          {:ok, save_profile(context.actor, %{idle_timeout_minutes: minutes})}
         end
       end
     end
@@ -738,5 +731,16 @@ defmodule Minions.Workflow.Commands do
     policy always() do
       authorize_if actor_present()
     end
+  end
+
+  defp save_profile(actor, changes) do
+    user = Ash.update!(actor, changes, action: :update_profile, actor: actor)
+
+    %{
+      first_name: user.first_name,
+      last_name: user.last_name,
+      idle_timeout_minutes: user.idle_timeout_minutes,
+      idle_effective_minutes: Minions.Workflow.SessionSettings.idle_minutes(user)
+    }
   end
 end

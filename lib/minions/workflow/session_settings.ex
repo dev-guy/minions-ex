@@ -63,6 +63,21 @@ defmodule Minions.Workflow.SessionSettings do
     end
   end
 
+  @doc "Refuses a user's own idle timeout when it is longer than the maximum."
+  def check_choice(minutes) do
+    max = current().max_idle_minutes
+
+    if (minutes || 0) > max do
+      {:error,
+       Minions.Workflow.Error.exception(
+         code: "idle_timeout_too_long",
+         detail: "The longest idle timeout allowed is #{max} minutes."
+       )}
+    else
+      :ok
+    end
+  end
+
   @doc """
   The user's idle timeout in minutes: their own choice, or the default when they
   have none, never longer than the maximum.
