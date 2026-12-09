@@ -154,4 +154,4 @@ the coding conventions for this repository.
 
 ## Why
 
-The ultimate goal of minions is to be used by an AI software development manager. Humans should use more of their time to talk to humans and discover new ways to improve their lives. https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963
+The [ultimate goal of minions](https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963) is to be used by an AI software development manager. Humans should use more of their time to talk to humans and discover new ways to improve their lives.
