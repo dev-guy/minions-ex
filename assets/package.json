@@ -29,8 +29,10 @@
     "typecheck": "tsc --noEmit",
     "test:sort": "node --experimental-strip-types --test test/directory_sort.test.mjs",
     "test:terminal": "node --experimental-strip-types --test test/terminal_keyboard.test.mjs test/terminal_mouse.test.mjs",
-    "format": "prettier --write js/index.tsx js/api.ts js/elapsed_time.tsx css/dashboard.css",
+    "format": "prettier --write js css",
+    "format:check": "prettier --check js css",
     "test:queries": "node test/run_query_tests.mjs",
-    "test:harnesses": "node --experimental-strip-types --test test/harnesses.test.mjs"
+    "test:harnesses": "node --experimental-strip-types --test test/harnesses.test.mjs",
+    "test:routes": "node --experimental-strip-types --test test/routes.test.mjs"
   }
 }

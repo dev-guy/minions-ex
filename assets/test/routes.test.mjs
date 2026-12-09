@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  documentPath,
+  legacyHashPath,
+  parseDocumentPath,
+  parseRoute,
+  parseSessionPath,
+  routePath,
+  sessionPath,
+} from "../js/routes.ts";
+
+const settingsTabs = [
+  "guide",
+  "linear",
+  "git",
+  "terminal",
+  "session",
+  "refresh",
+];
+const parse = (path) => parseRoute(path, settingsTabs);
+
+test("each page and tab reads back from the path it writes", () => {
+  const routes = [
+    { view: "documents" },
+    { view: "work" },
+    { view: "work", ticket: "REV-1206" },
+    { view: "work", directoryId: "d1" },
+    { view: "tickets", tab: "tracked" },
+    { view: "tickets", tab: "search" },
+    { view: "tickets", tab: "tracked", ticket: "REV-7" },
+    { view: "directories", tab: "directories" },
+    { view: "directories", tab: "roots" },
+    { view: "directories", tab: "removed" },
+    { view: "directories", tab: "directories", directoryId: "d1" },
+    { view: "pullRequests" },
+    { view: "pullRequests", directoryId: "d1" },
+    { view: "tmux" },
+    { view: "settings", tab: "linear" },
+    { view: "settings", tab: "git" },
+    { view: "settings", tab: "session" },
+    { view: "guide" },
+  ];
+  for (const route of routes) assert.deepEqual(parse(routePath(route)), route);
+});
+
+test("settings tabs use their labels in the path", () => {
+  assert.equal(routePath({ view: "settings", tab: "git" }), "/settings/github");
+  assert.equal(
+    routePath({ view: "settings", tab: "session" }),
+    "/settings/sign-in",
+  );
+  assert.equal(routePath({ view: "settings", tab: "linear" }), "/settings");
+});
+
+test("unknown paths and tabs fall back to a page that exists", () => {
+  assert.deepEqual(parse("/"), { view: "documents" });
+  assert.deepEqual(parse("/nowhere"), { view: "documents" });
+  assert.deepEqual(parse("/settings/nope"), {
+    view: "settings",
+    tab: "linear",
+  });
+});
+
+test("ticket identifiers and ids are encoded in the path", () => {
+  const path = routePath({ view: "work", ticket: "A B/C" });
+  assert.equal(path, "/workspace/tickets/A%20B%2FC");
+  assert.deepEqual(parse(path), { view: "work", ticket: "A B/C" });
+});
+
+test("document paths carry the full page and the version", () => {
+  const location = { documentId: "doc", full: true, versionId: "v1" };
+  const path = documentPath(location);
+  assert.equal(path, "/documents/doc/full/versions/v1");
+  assert.deepEqual(parseDocumentPath(path), location);
+  assert.equal(documentPath({}), "/documents");
+  assert.deepEqual(parseDocumentPath("/documents/doc"), {
+    documentId: "doc",
+    full: false,
+    versionId: undefined,
+  });
+  assert.equal(parseDocumentPath("/workspace"), null);
+});
+
+test("session paths name the kind and id", () => {
+  assert.equal(
+    sessionPath({ kind: "shell", sessionId: "s1" }),
+    "/sessions/shell/s1",
+  );
+  assert.deepEqual(parseSessionPath("/sessions/agent/a1"), {
+    kind: "agent",
+    sessionId: "a1",
+  });
+  assert.equal(parseSessionPath("/sessions"), null);
+  assert.equal(parseSessionPath("/sessions/other/x"), null);
+  assert.deepEqual(parse("/sessions/agent/a1"), { view: "tmux" });
+});
+
+test("links from before paths map to their path", () => {
+  assert.equal(legacyHashPath("#workspace"), "/workspace");
+  assert.equal(
+    legacyHashPath("#workspace?ticket=REV-1"),
+    "/workspace/tickets/REV-1",
+  );
+  assert.equal(
+    legacyHashPath("#workspace-directory-d1"),
+    "/workspace/directories/d1",
+  );
+  assert.equal(legacyHashPath("#directories-directory-d1"), "/directories/d1");
+  assert.equal(legacyHashPath("#elsewhere"), null);
+  assert.equal(legacyHashPath(""), null);
+});

@@ -16,7 +16,11 @@ import {
   TerminalHistoryMenu,
   TerminalHistoryProvider,
 } from "./terminal_history_menu";
-import { closeSessionPanels, useSessionPanelOpen } from "./session_panel";
+import {
+  closeSessionPanels,
+  sessionReturnPath,
+  useSessionPanelOpen,
+} from "./session_panel";
 import {
   useSessionSnapshot,
   hasActiveSessions,
@@ -79,6 +83,24 @@ import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
 import { useTopBarPopup } from "./top_bar_popups";
 import { HOVER_DELAY_MS } from "./terminal_preview";
+import {
+  DEFAULT_SETTINGS_TAB,
+  directoryRowPath,
+  parseSessionPath,
+  redirectLegacyLocation,
+  ticketRowPath,
+  SHOW_NOTICE,
+  followLink,
+  modifiedClick,
+  navigate,
+  parseRoute,
+  routePath,
+  useLocationPath,
+  type DirectoriesTab,
+  type Route,
+  type TicketsTab,
+  type View,
+} from "./routes";
 import { formatDate, formatDateTime } from "./dates";
 // Loaded on first open, so Markdown rendering stays out of the main bundle.
 const UserGuide = React.lazy(() => import("./user_guide"));
@@ -2050,16 +2072,41 @@ function useDirectoriesFilter(
   return useStoredFilter(`minions.directories-filter.${field}`);
 }
 
-// Reads and clears a #directories-directory-<id> hash, returning the id.
-function takeDirectoriesHash() {
-  const match = window.location.hash.match(/^#directories-directory-(.+)$/);
-  if (!match) return null;
-  window.history.replaceState(
-    null,
-    "",
-    window.location.pathname + window.location.search,
-  );
-  return match[1];
+type FilterPair = readonly [string, (value: string) => void];
+
+// Saved filters that a link can lift for one visit, to show the row it points
+// at: while lifted they read empty and stay saved. Editing one then saves
+// what the page showed plus the edit. The next navigation restores them.
+function useLiftableFilters<K extends string>(
+  stored: Record<K, FilterPair>,
+  visit: number,
+) {
+  const [liftedVisit, setLiftedVisit] = useState<number | null>(null);
+  const lifted = liftedVisit === visit;
+  // Edits made in one go (such as Clear filters) build on each other.
+  const edits = useRef<Record<string, string> | null>(null);
+  edits.current = null;
+  const filters = Object.fromEntries(
+    Object.entries<FilterPair>(stored).map(([field, [value, save]]) => [
+      field,
+      [
+        lifted ? "" : value,
+        (next: string) => {
+          if (!lifted) return save(next);
+          const all = (edits.current ??= Object.fromEntries(
+            Object.keys(stored).map((name) => [name, ""]),
+          ));
+          all[field] = next;
+          for (const [name, [, saveField]] of Object.entries<FilterPair>(
+            stored,
+          ))
+            saveField(all[name]);
+          setLiftedVisit(null);
+        },
+      ] as FilterPair,
+    ]),
+  ) as Record<K, FilterPair>;
+  return { filters, lift: () => setLiftedVisit(visit) };
 }
 
 function useStoredFilter(key: string) {
@@ -2337,6 +2384,7 @@ const settingsTabs = [
   { id: "refresh", label: "Refresh" },
 ] as const;
 type SettingsTab = (typeof settingsTabs)[number]["id"];
+const SETTINGS_TAB_IDS = settingsTabs.map((tab) => tab.id);
 
 // What the top bar's title and the sidebar call each view.
 const VIEW_TITLES = {
@@ -2372,26 +2420,48 @@ function App() {
     resize();
     return () => observer.disconnect();
   }, []);
-  // A #directories-directory-<id> link opens that checkout's Directories row.
-  // The hash is removed so it never scopes the Workspace filters.
-  const [directoriesTarget, setDirectoriesTarget] =
-    useState(takeDirectoriesHash);
-  const [view, setView] = useState<
-    | "work"
-    | "tickets"
-    | "directories"
-    | "pullRequests"
-    | "tmux"
-    | "documents"
-    | "settings"
-    | "guide"
-  >(() => {
-    if (directoriesTarget) return "directories";
-    // A Workspace link still opens the Workspace; anything else starts on Documents.
-    return window.location.hash.startsWith("#workspace") ? "work" : "documents";
+  // The page, its tab and any linked row come from the URL path.
+  const here = useLocationPath();
+  // While the path names an open session, the page beneath it stays.
+  const route = parseRoute(
+    parseSessionPath(here.path)
+      ? (sessionReturnPath() ?? "/sessions")
+      : here.path,
+    SETTINGS_TAB_IDS,
+  );
+  const view = route.view;
+  // Each view's last tab, so returning to a view keeps the tab it was on.
+  const lastTabs = useRef({
+    tickets: "tracked" as TicketsTab,
+    directories: "directories" as DirectoriesTab,
+    settings: DEFAULT_SETTINGS_TAB,
   });
+  if (route.view === "tickets" || route.view === "directories")
+    lastTabs.current[route.view] = route.tab as never;
+  if (route.view === "settings") lastTabs.current.settings = route.tab;
+  const go = (next: Route) => navigate(routePath(next));
+  // A view's path, on the tab it was last on.
+  const viewPath = (next: View) =>
+    routePath(
+      next === "tickets" || next === "directories" || next === "settings"
+        ? ({ view: next, tab: lastTabs.current[next] } as Route)
+        : ({ view: next } as Route),
+    );
+  const setView = (next: View) => navigate(viewPath(next));
+  // The Directories row a /directories/<id> path asks for, until it is shown.
+  const [directoriesTarget, setDirectoriesTarget] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    if (route.view === "directories" && route.directoryId)
+      setDirectoriesTarget(route.directoryId);
+  }, [here]);
   const sessionOpen = useSessionPanelOpen();
-  const pageTitle = sessionOpen ? "Current Session" : VIEW_TITLES[view];
+  const pageTitle = sessionOpen ? "Session" : VIEW_TITLES[view];
+  // The browser tab names the page, so history and bookmarks can tell them apart.
+  useEffect(() => {
+    document.title = `${pageTitle} · ${appName}`;
+  }, [pageTitle]);
   // Each view keeps its own scroll position; one not yet visited opens at the top.
   const viewScroll = useRef<Partial<Record<string, number>>>({});
   const scrolledView = useRef(view);
@@ -2410,31 +2480,23 @@ function App() {
       behavior: "instant",
     });
   }, [view]);
-  const [workspaceHash, setWorkspaceHash] = useState(
-    () => window.location.hash,
-  );
-  // Counts hashchange events, so revisiting the same hash clears its filters again.
-  const [workspaceVisit, setWorkspaceVisit] = useState(0);
-  useEffect(() => {
-    const navigate = () => {
-      const target = takeDirectoriesHash();
-      if (target) {
-        setView("directories");
-        setDirectoriesTarget(target);
-        return;
-      }
-      const hash = window.location.hash;
-      setWorkspaceHash(hash);
-      setWorkspaceVisit((visit) => visit + 1);
-      if (hash.startsWith("#workspace")) {
-        setView("work");
-      }
-    };
-    window.addEventListener("hashchange", navigate);
-    return () => window.removeEventListener("hashchange", navigate);
-  }, []);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("linear");
-  const [directoriesTab, setDirectoriesTab] = useState("directories");
+  // A /workspace/tickets/<id> or /workspace/directories/<id> path scopes the
+  // Workspace filters to that ticket or row, as the row anchor the scroll
+  // helpers read. Each navigation re-applies it, even to the same path.
+  const workspaceHash =
+    route.view !== "work"
+      ? ""
+      : route.ticket
+        ? `#workspace?ticket=${encodeURIComponent(route.ticket)}`
+        : route.directoryId
+          ? `#workspace-directory-${route.directoryId}`
+          : "";
+  const workspaceVisit = here.visit;
+  const settingsTab = lastTabs.current.settings as SettingsTab;
+  const setSettingsTab = (tab: SettingsTab) => go({ view: "settings", tab });
+  const directoriesTab = lastTabs.current.directories;
+  const setDirectoriesTab = (tab: string) =>
+    go({ view: "directories", tab: tab as DirectoriesTab });
   const directoriesBar = useRef<HTMLDivElement>(null);
   usePanelCap(directoriesBar, view === "directories", directoriesTab);
   const settingsBar = useRef<HTMLDivElement>(null);
@@ -2481,46 +2543,73 @@ function App() {
       /* Storage may be unavailable. */
     }
   }, [workspaceLayout]);
+  // A link to a Directories or Pull Requests row lifts filters that hide it
+  // for that visit, without changing the saved filters.
+  const directoriesFilters = useLiftableFilters(
+    {
+      name: useDirectoriesFilter("name"),
+      ticket: useDirectoriesFilter("ticket"),
+      description: useDirectoriesFilter("description"),
+      pr: useDirectoriesFilter("pr"),
+      branch: useDirectoriesFilter("branch"),
+      repository: useDirectoriesFilter("repository"),
+      git: useDirectoriesFilter("git"),
+      status: useDirectoriesFilter("status"),
+      // "" shows either, otherwise "reserved" or "unreserved".
+      reservation: useDirectoriesFilter("reservation"),
+    },
+    here.visit,
+  );
   const [directoriesNameFilter, setDirectoriesNameFilter] =
-    useDirectoriesFilter("name");
+    directoriesFilters.filters.name;
   const [directoriesTicketFilter, setDirectoriesTicketFilter] =
-    useDirectoriesFilter("ticket");
+    directoriesFilters.filters.ticket;
   const [directoriesDescriptionFilter, setDirectoriesDescriptionFilter] =
-    useDirectoriesFilter("description");
+    directoriesFilters.filters.description;
   const [directoriesPrFilter, setDirectoriesPrFilter] =
-    useDirectoriesFilter("pr");
+    directoriesFilters.filters.pr;
   const [directoriesBranchFilter, setDirectoriesBranchFilter] =
-    useDirectoriesFilter("branch");
+    directoriesFilters.filters.branch;
   const [directoriesRepositoryFilter, setDirectoriesRepositoryFilter] =
-    useDirectoriesFilter("repository");
+    directoriesFilters.filters.repository;
   const [directoriesGitFilter, setDirectoriesGitFilter] =
-    useDirectoriesFilter("git");
+    directoriesFilters.filters.git;
   const [directoriesStatusFilter, setDirectoriesStatusFilter] =
-    useDirectoriesFilter("status");
+    directoriesFilters.filters.status;
+  const [directoriesReservationFilter, setDirectoriesReservationFilter] =
+    directoriesFilters.filters.reservation;
+  const pullRequestsFilters = useLiftableFilters(
+    {
+      branch: useStoredFilter("minions.pull-requests-filter.branch"),
+      repository: useStoredFilter("minions.pull-requests-filter.repository"),
+      number: useStoredFilter("minions.pull-requests-filter.number"),
+      ticket: useStoredFilter("minions.pull-requests-filter.ticket"),
+      text: useStoredFilter("minions.pull-requests-filter.text"),
+      directory: useStoredFilter("minions.pull-requests-filter.directory"),
+      git: useStoredFilter("minions.pull-requests-filter.git"),
+      status: useStoredFilter("minions.pull-requests-filter.status"),
+    },
+    here.visit,
+  );
   const [pullRequestsBranchFilter, setPullRequestsBranchFilter] =
-    useStoredFilter("minions.pull-requests-filter.branch");
+    pullRequestsFilters.filters.branch;
   const [pullRequestsRepositoryFilter, setPullRequestsRepositoryFilter] =
-    useStoredFilter("minions.pull-requests-filter.repository");
+    pullRequestsFilters.filters.repository;
   const [pullRequestsNumberFilter, setPullRequestsNumberFilter] =
-    useStoredFilter("minions.pull-requests-filter.number");
+    pullRequestsFilters.filters.number;
   const [pullRequestsTicketFilter, setPullRequestsTicketFilter] =
-    useStoredFilter("minions.pull-requests-filter.ticket");
-  const [pullRequestsTextFilter, setPullRequestsTextFilter] = useStoredFilter(
-    "minions.pull-requests-filter.text",
-  );
+    pullRequestsFilters.filters.ticket;
+  const [pullRequestsTextFilter, setPullRequestsTextFilter] =
+    pullRequestsFilters.filters.text;
   const [pullRequestsDirectoryFilter, setPullRequestsDirectoryFilter] =
-    useStoredFilter("minions.pull-requests-filter.directory");
-  const [pullRequestsGitFilter, setPullRequestsGitFilter] = useStoredFilter(
-    "minions.pull-requests-filter.git",
-  );
+    pullRequestsFilters.filters.directory;
+  const [pullRequestsGitFilter, setPullRequestsGitFilter] =
+    pullRequestsFilters.filters.git;
   const [pullRequestsStatusFilter, setPullRequestsStatusFilter] =
-    useStoredFilter("minions.pull-requests-filter.status");
+    pullRequestsFilters.filters.status;
   const [pullRequestSorts, setPullRequestSorts] = useState<
     ColumnSort<PullRequestSortKey>[]
   >([{ key: "number", descending: true }]);
-  // "" shows either, otherwise "reserved" or "unreserved".
-  const [directoriesReservationFilter, setDirectoriesReservationFilter] =
-    useDirectoriesFilter("reservation");
   const [directoryNameFilter, setDirectoryNameFilter] = useWorkspaceFilter(
     "directory",
     workspaceHash,
@@ -2590,66 +2679,70 @@ function App() {
   const [descriptionTicketId, setDescriptionTicketId] = useState<string | null>(
     null,
   );
-  // Follows a #directories-directory-<id> link without touching the URL.
-  // Modified clicks keep the browser's default.
-  function openInDirectories(
-    event: React.MouseEvent<HTMLAnchorElement>,
-    directoryId: string,
-  ) {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    event.preventDefault();
-    setView("directories");
-    setDirectoriesTab("directories");
-    setDirectoriesTarget(directoryId);
-  }
   // A directory link elsewhere on the page (sessions menu, hover cards, the
   // agent inbox) shows its Directories row, leaving any open session.
   useEffect(() => {
     const show = (event: Event) => {
       closeSessionPanels();
-      setView("directories");
-      setDirectoriesTab("directories");
-      setDirectoriesTarget((event as CustomEvent<string>).detail);
+      navigate(directoryRowPath((event as CustomEvent<string>).detail));
     };
     window.addEventListener(SHOW_DIRECTORY_ROW, show);
     return () => window.removeEventListener(SHOW_DIRECTORY_ROW, show);
   }, []);
-  // Follows a #workspace-directory-<id> link: shows Workspace and scrolls to
-  // the row. Modified clicks keep the browser's default.
-  function openInWorkspace(event: React.MouseEvent<HTMLAnchorElement>) {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return;
-    setView("work");
-    if (window.location.hash === event.currentTarget.hash) {
-      scrollToWorkspaceDirectory(event.currentTarget.hash);
-    }
-  }
-  const [manualTicketSearch, setSearch] = useTicketFilter("search");
+  // Tracked-ticket filters are saved in this browser. A /tickets/<identifier>
+  // link filters to that ticket for this visit only, leaving them untouched;
+  // changing a filter there keeps what the link showed, saves it, and leaves
+  // the link's path.
+  const storedTicketFilters = {
+    search: useTicketFilter("search"),
+    identifier: useTicketFilter("identifier"),
+    cycle: useTicketFilter("cycle"),
+    linearStatus: useTicketFilter("linearStatus"),
+    archived: useTicketFilter("archived"),
+    hasDirectory: useTicketFilter("hasDirectory"),
+  };
+  const linkedTicket = route.view === "tickets" ? route.ticket : undefined;
+  // Edits made in one go there (such as Clear filters) build on each other.
+  const linkedEdits = useRef<Record<string, string> | null>(null);
+  linkedEdits.current = null;
+  const ticketFilter = (field: keyof typeof storedTicketFilters) => {
+    const linkedValue = (name: string) =>
+      name === "identifier" ? linkedTicket! : "";
+    const value = linkedTicket
+      ? linkedValue(field)
+      : storedTicketFilters[field][0];
+    const setValue = (next: string) => {
+      if (!linkedTicket) return storedTicketFilters[field][1](next);
+      const edits = (linkedEdits.current ??= Object.fromEntries(
+        Object.keys(storedTicketFilters).map((name) => [
+          name,
+          linkedValue(name),
+        ]),
+      ));
+      edits[field] = next;
+      for (const [name, [, save]] of Object.entries(storedTicketFilters))
+        save(edits[name]);
+      navigate(routePath({ view: "tickets", tab: "tracked" }), {
+        replace: true,
+      });
+    };
+    return [value, setValue] as const;
+  };
+  const [manualTicketSearch, setSearch] = ticketFilter("search");
   const [linearTerm, setLinearTerm] = useState("");
-  const [ticketsTab, setTicketsTab] = useState("tracked");
+  const ticketsTab = lastTabs.current.tickets;
+  const setTicketsTab = (tab: string) =>
+    go({ view: "tickets", tab: tab as TicketsTab });
   const ticketsBar = useRef<HTMLDivElement>(null);
   usePanelCap(ticketsBar, view === "tickets", ticketsTab);
   const search = manualTicketSearch;
-  const [ticketIdentifier, setTicketIdentifier] = useTicketFilter("identifier");
-  const [ticketCycle, setTicketCycle] = useTicketFilter("cycle");
+  const [ticketIdentifier, setTicketIdentifier] = ticketFilter("identifier");
+  const [ticketCycle, setTicketCycle] = ticketFilter("cycle");
   const [ticketLinearStatus, setTicketLinearStatus] =
-    useTicketFilter("linearStatus");
-  const [ticketArchived, setTicketArchived] = useTicketFilter("archived");
+    ticketFilter("linearStatus");
+  const [ticketArchived, setTicketArchived] = ticketFilter("archived");
   const [ticketHasDirectory, setTicketHasDirectory] =
-    useTicketFilter("hasDirectory");
+    ticketFilter("hasDirectory");
   const [ticketSorts, setTicketSorts] = useState<ColumnSort<TicketSortKey>[]>(
     [],
   );
@@ -2838,7 +2931,7 @@ function App() {
   };
   const [dialog, setDialog] = useState<DialogConfig | null>(null);
   const [notice, setNotice] = useState(() => {
-    const result = new URLSearchParams(location.search).get("linear");
+    const result = document.getElementById("app")?.dataset.linear || null;
     switch (result) {
       case null:
         return "";
@@ -2852,6 +2945,13 @@ function App() {
         return "Linear authorization did not complete. Check the OAuth app settings and reconnect; the server log names the cause.";
     }
   });
+  // Notices other parts of the page ask for, e.g. that a linked session ended.
+  useEffect(() => {
+    const show = (event: Event) =>
+      setNotice((event as CustomEvent<string>).detail);
+    window.addEventListener(SHOW_NOTICE, show);
+    return () => window.removeEventListener(SHOW_NOTICE, show);
+  }, []);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 5_000);
@@ -2930,7 +3030,7 @@ function App() {
     return () => cancelAnimationFrame(frame);
   }, [workspaceHash, workspaceVisit, view, workspaceLayout, !!d]);
   // Scrolls to the Directories row a link asked for. Filters that hide the
-  // row are cleared so it shows.
+  // row are lifted for this visit so it shows.
   useEffect(() => {
     if (view !== "directories" || !directoriesTarget || !d) return;
     const frame = requestAnimationFrame(() => {
@@ -2949,15 +3049,7 @@ function App() {
         directoriesGitFilter ||
         directoriesStatusFilter
       ) {
-        setDirectoriesNameFilter("");
-        setDirectoriesTicketFilter("");
-        setDirectoriesDescriptionFilter("");
-        setDirectoriesPrFilter("");
-        setDirectoriesBranchFilter("");
-        setDirectoriesRepositoryFilter("");
-        setDirectoriesReservationFilter("");
-        setDirectoriesGitFilter("");
-        setDirectoriesStatusFilter("");
+        directoriesFilters.lift();
       } else {
         setDirectoriesTarget(null);
       }
@@ -2993,12 +3085,46 @@ function App() {
     (t) => t.id === descriptionTicketId,
   );
   // Shows a tracked ticket by filtering the tracked tickets table to it.
-  const showTrackedTicket = (identifier: string) => {
-    setTicketIdentifier(identifier);
-    setOffset(0);
-    setTicketsTab("tracked");
-    setView("tickets");
-  };
+  const showTrackedTicket = (identifier: string) =>
+    navigate(ticketRowPath(identifier));
+  // A /tickets/<identifier> link starts its filtered table on the first page.
+  useEffect(() => {
+    if (linkedTicket) setOffset(0);
+  }, [here]);
+  // The Pull Requests row a /pull-requests/<directory id> path asks for,
+  // until it is shown. Filters that hide the row are lifted for this visit.
+  const [pullRequestTarget, setPullRequestTarget] = useState<string | null>(
+    null,
+  );
+  useEffect(() => {
+    if (route.view === "pullRequests" && route.directoryId)
+      setPullRequestTarget(route.directoryId);
+  }, [here]);
+  const pullRequestFilters = [
+    pullRequestsNumberFilter,
+    pullRequestsTextFilter,
+    pullRequestsTicketFilter,
+    pullRequestsDirectoryFilter,
+    pullRequestsBranchFilter,
+    pullRequestsRepositoryFilter,
+    pullRequestsGitFilter,
+    pullRequestsStatusFilter,
+  ];
+  useEffect(() => {
+    if (view !== "pullRequests" || !pullRequestTarget || !d) return;
+    const frame = requestAnimationFrame(() => {
+      const hash = `#pull-request-row-${pullRequestTarget}`;
+      if (document.getElementById(hash.slice(1))) {
+        scrollToWorkspaceDirectory(hash);
+        setPullRequestTarget(null);
+      } else if (pullRequestFilters.some(Boolean)) {
+        pullRequestsFilters.lift();
+      } else {
+        setPullRequestTarget(null);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, pullRequestTarget, !!d, ...pullRequestFilters]);
   const ticketItems = (t: Ticket) =>
     d?.items.filter(
       (i) =>
@@ -3058,8 +3184,7 @@ function App() {
     );
   };
   const openTicketWorkspace = (identifier: string) => {
-    window.location.hash = `workspace?${new URLSearchParams({ ticket: identifier })}`;
-    setView("work");
+    go({ view: "work", ticket: identifier });
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   };
   const ticketSortHeader = (key: TicketSortKey, label: string) => {
@@ -3204,7 +3329,13 @@ function App() {
     {
       id: "identifier",
       header: ticketSortHeader("identifier", "ID"),
-      cell: (row) => <TicketLink ticket={row.ticket} icon />,
+      cell: (row) => (
+        <TicketLink
+          ticket={row.ticket}
+          icon
+          to={routePath({ view: "work", ticket: row.ticket.identifier })}
+        />
+      ),
     },
     {
       id: "archived",
@@ -3263,7 +3394,7 @@ function App() {
           <span className="external-link-actions">
             <a
               id={`ticket-directory-${row.ticket.id}-${directory.id}`}
-              href={`#directories-directory-${directory.id}`}
+              href={directoryRowPath(directory.id)}
               onClick={(event) => openDirectoryRow(event, directory.id)}
               className="ticket-link ticket-directory-link"
               data-tooltip={`${directory.path}\n${DIRECTORIES_ROW_HINT}`}
@@ -3938,7 +4069,11 @@ function App() {
               <tbody>
                 {filtered.map((row) => (
                   <React.Fragment key={row.dir.id}>
-                    <tr id={`pull-request-row-${row.dir.id}`}>
+                    <tr
+                      id={`pull-request-row-${row.dir.id}`}
+                      className="linked-row"
+                      tabIndex={-1}
+                    >
                       {/* The Directories table's actions menu. */}
                       <td className="directory-actions-cell">
                         <div className="stack-tight directory-actions">
@@ -3972,7 +4107,15 @@ function App() {
                         </div>
                       </td>
                       <td>
-                        <PullRequestLink href={row.url} title={row.title} icon>
+                        <PullRequestLink
+                          href={row.url}
+                          title={row.title}
+                          icon
+                          to={routePath({
+                            view: "work",
+                            directoryId: row.dir.id,
+                          })}
+                        >
                           #{row.number}
                         </PullRequestLink>
                       </td>
@@ -3983,7 +4126,7 @@ function App() {
                         <span className="external-link-actions">
                           <a
                             id={`pull-request-directory-${row.dir.id}`}
-                            href={`#directories-directory-${row.dir.id}`}
+                            href={directoryRowPath(row.dir.id)}
                             onClick={(event) =>
                               openDirectoryRow(event, row.dir.id)
                             }
@@ -4944,10 +5087,13 @@ function App() {
                 {directories.map((directory) => (
                   <a
                     key={directory.id}
-                    href={`#${view === "work" ? "workspace" : "directories"}-directory-${directory.id}`}
+                    href={
+                      view === "work"
+                        ? routePath({ view: "work", directoryId: directory.id })
+                        : directoryRowPath(directory.id)
+                    }
                     onClick={(event) => {
                       if (
-                        (view === "work" && cards) ||
                         event.button !== 0 ||
                         event.metaKey ||
                         event.ctrlKey ||
@@ -4955,15 +5101,11 @@ function App() {
                         event.altKey
                       )
                         return;
-
-                      // Directories rows are reached without touching the URL.
-                      if (
-                        view === "directories" ||
-                        window.location.hash === event.currentTarget.hash
-                      ) {
-                        event.preventDefault();
-                        scrollToWorkspaceDirectory(event.currentTarget.hash);
-                      }
+                      // Jumping within the page leaves the URL alone.
+                      event.preventDefault();
+                      scrollToWorkspaceDirectory(
+                        `#${view === "work" ? "workspace" : "directories"}-directory-${directory.id}`,
+                      );
                     }}
                   >
                     {directoryName(directory)}
@@ -5202,17 +5344,19 @@ function App() {
                           link={
                             view === "directories"
                               ? {
-                                  href: `#workspace-directory-${dir.id}`,
+                                  href: routePath({
+                                    view: "work",
+                                    directoryId: dir.id,
+                                  }),
                                   label: `View ${directoryName(dir)} in Workspace`,
                                   hint: WORKSPACE_ROW_HINT,
-                                  onClick: openInWorkspace,
+                                  onClick: (event) => followLink(event),
                                 }
                               : {
-                                  href: `#directories-directory-${dir.id}`,
+                                  href: directoryRowPath(dir.id),
                                   label: `View ${directoryName(dir)} in Directories`,
                                   hint: DIRECTORIES_ROW_HINT,
-                                  onClick: (event) =>
-                                    openInDirectories(event, dir.id),
+                                  onClick: (event) => followLink(event),
                                 }
                           }
                         />
@@ -6350,10 +6494,11 @@ function App() {
               .filter(Boolean)
               .join(" ")}
             onAnimationEnd={() => setBrandIntro(false)}
-            href="/"
+            href={routePath({ view: "guide" })}
             title="User guide"
             aria-current={view === "guide" && !sessionOpen ? "page" : undefined}
             onClick={(event) => {
+              if (modifiedClick(event)) return;
               event.preventDefault();
               closeSessionPanels();
               setView("guide");
@@ -6389,36 +6534,44 @@ function App() {
             <React.Fragment key={key}>
               {key === "tmux" ? (
                 <div className="sidebar-nav-sessions">
-                  <button
+                  <a
                     id="nav-tmux"
+                    className="nav-link"
+                    href={viewPath(key)}
                     title={SESSIONS_NAV_HINT}
                     aria-current={
                       view === key && !sessionOpen ? "page" : undefined
                     }
-                    onClick={() => {
+                    onClick={(event) => {
+                      if (modifiedClick(event)) return;
+                      event.preventDefault();
                       closeSessionPanels();
                       setView(key);
                     }}
                   >
                     <span aria-hidden />
                     {title}
-                  </button>
+                  </a>
                   <TerminalHistoryMenu id="nav-session-history" />
                 </div>
               ) : (
-                <button
+                <a
                   id={`nav-${key}`}
+                  className="nav-link"
+                  href={viewPath(key)}
                   aria-current={
                     view === key && !sessionOpen ? "page" : undefined
                   }
-                  onClick={() => {
+                  onClick={(event) => {
+                    if (modifiedClick(event)) return;
+                    event.preventDefault();
                     closeSessionPanels();
                     setView(key);
                   }}
                 >
                   <span aria-hidden>{icon}</span>
                   {title}
-                </button>
+                </a>
               )}
               {key === "tmux" && (
                 <>
@@ -6523,7 +6676,7 @@ function App() {
                 <React.Suspense
                   fallback={<p role="status">Loading the user guide…</p>}
                 >
-                  <UserGuide />
+                  <UserGuide sectionPaths />
                 </React.Suspense>
               )}
               {view === "tickets" && (
@@ -6757,7 +6910,7 @@ function App() {
                                     className="actions ticket-search-result"
                                     key={ticket.id}
                                   >
-                                    <TicketLink ticket={ticket}>
+                                    <TicketLink ticket={ticket} to={false}>
                                       <strong>{ticket.identifier}</strong>
                                     </TicketLink>
                                     <div className="ticket-search-result-content">
@@ -6765,7 +6918,10 @@ function App() {
                                       {ticket.parent && (
                                         <p className="ticket-search-result-parent">
                                           Subtask of{" "}
-                                          <TicketLink ticket={ticket.parent} />
+                                          <TicketLink
+                                            ticket={ticket.parent}
+                                            to={false}
+                                          />
                                         </p>
                                       )}
                                       {key === "linear" && (
@@ -7166,7 +7322,6 @@ function App() {
                                 className="secondary"
                                 onClick={() => {
                                   setSettingsTab("linear");
-                                  setView("settings");
                                 }}
                               >
                                 Set up Linear →
@@ -7861,6 +8016,7 @@ const client = new QueryClient({
   },
 });
 startIdleLogout();
+redirectLegacyLocation();
 
 createRoot(document.getElementById("app")!).render(
   <React.StrictMode>

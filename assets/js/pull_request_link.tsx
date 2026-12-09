@@ -5,6 +5,7 @@ import { ExternalLink } from "./external_link";
 import { LinkIcon } from "./link_icons";
 import { RefreshIconButton } from "./refresh_icon_button";
 import { refreshDirectory } from "./branch_name";
+import { pullRequestRowPath } from "./routes";
 
 // Reads the PR's title, and what to refresh it through (its directory, else
 // its work item), from the cached workspace without fetching it.
@@ -21,6 +22,12 @@ function useCachedPullRequest(href: string) {
   );
   const pr = data?.prs.find((p) => p.url.toLowerCase() === url);
   const workItemId = pr?.workItemId;
+  // The directory whose Pull Requests row shows this PR: its own, else the one
+  // its work item reserves.
+  const rowDirectoryId =
+    directory?.id ??
+    data?.reservations.find((r) => r.workItemId === workItemId && !r.releasedAt)
+      ?.directoryId;
   const refresh = directory?.available
     ? refreshDirectory(directory.id)
     : workItemId
@@ -32,7 +39,7 @@ function useCachedPullRequest(href: string) {
             }),
           )
       : undefined;
-  return { title: directory?.prTitle || pr?.title, refresh };
+  return { title: directory?.prTitle || pr?.title, refresh, rowDirectoryId };
 }
 
 // A GitHub pull request link with "#number: title" on hover, followed by a
@@ -42,11 +49,18 @@ export function PullRequestLink({
   href,
   title,
   icon = false,
+  refreshable = true,
+  to,
   children,
 }: {
   href?: string | null;
   title?: string | null;
   icon?: boolean;
+  // False leaves out the refresh button, e.g. in compact popups.
+  refreshable?: boolean;
+  // Where the PR number goes in the app; by default the PR's row in the Pull
+  // Requests table. False links only to GitHub.
+  to?: string | false;
   children: React.ReactNode;
 }) {
   if (!href?.startsWith("https://"))
@@ -59,7 +73,13 @@ export function PullRequestLink({
       <span>{children}</span>
     );
   return (
-    <TitledPullRequestLink href={href} title={title} icon={icon}>
+    <TitledPullRequestLink
+      href={href}
+      title={title}
+      icon={icon}
+      refreshable={refreshable}
+      to={to}
+    >
       {children}
     </TitledPullRequestLink>
   );
@@ -69,11 +89,15 @@ function TitledPullRequestLink({
   href,
   title,
   icon,
+  refreshable,
+  to,
   children,
 }: {
   href: string;
   title?: string | null;
   icon: boolean;
+  refreshable: boolean;
+  to?: string | false;
   children: React.ReactNode;
 }) {
   const cached = useCachedPullRequest(href);
@@ -82,6 +106,15 @@ function TitledPullRequestLink({
   const link = (
     <ExternalLink
       href={href}
+      appHref={
+        to === false
+          ? undefined
+          : to ||
+            (cached.rowDirectoryId
+              ? pullRequestRowPath(cached.rowDirectoryId)
+              : undefined)
+      }
+      jumpLabel="Open in GitHub"
       tooltip={prTitle && (number ? `#${number}: ${prTitle}` : prTitle)}
       copyLabel="Copy PR link"
       copyTooltip="Copy PR link"
@@ -90,7 +123,7 @@ function TitledPullRequestLink({
       <span className="external-link-label">{children}</span>
     </ExternalLink>
   );
-  if (!cached.refresh) return link;
+  if (!refreshable || !cached.refresh) return link;
   return (
     <span className="pull-request-link-actions">
       {link}

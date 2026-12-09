@@ -44,7 +44,11 @@ test("Shift+Enter sends a modified Enter once and suppresses the plain Enter", (
 
 test("plain Esc sends the application escape sequence once when enabled", () => {
   const esc = (overrides = {}, applicationEscape = true) =>
-    setup({ key: "Escape", shiftKey: false, ...overrides }, "", applicationEscape);
+    setup(
+      { key: "Escape", shiftKey: false, ...overrides },
+      "",
+      applicationEscape,
+    );
   const result = esc();
   assert.equal(result.handled, false);
   assert.equal(result.event.defaultPrevented, true);

@@ -313,7 +313,11 @@ function useItemSession() {
       name: run ? run.name || agentSessionName(run, harnesses) : null,
       ticket: run?.ticket ?? null,
       links: entry && (
-        <SessionHeaderLinks entry={entry} dashboard={openSession?.dashboard} />
+        <SessionHeaderLinks
+          entry={entry}
+          dashboard={openSession?.dashboard}
+          refreshable={false}
+        />
       ),
       loading: snapshot.isPending,
       open,
@@ -498,7 +502,7 @@ function InboxDialog({
           </span>
         </h3>
         <ul id="agent-inbox-attention" className="agent-inbox-list">
-          {attention.map((item) => (
+          {byUnreadThenTime(attention).map((item) => (
             <InboxRow
               key={item.id}
               item={item}
@@ -621,6 +625,15 @@ function cardClick(open: (() => void) | undefined) {
   };
 }
 
+// Unread items first, then read ones, each oldest first by when it happened.
+function byUnreadThenTime(items: InboxItem[]) {
+  return [...items].sort(
+    (a, b) =>
+      Number(!!a.seenAt) - Number(!!b.seenAt) ||
+      Date.parse(a.occurredAt) - Date.parse(b.occurredAt),
+  );
+}
+
 function InboxRow({
   item,
   onOpen,
@@ -657,6 +670,12 @@ function InboxRow({
   const markUnread = () => {
     setError("");
     unread.mutate(item.id, {
+      onError: (e) => setError(e.message || "Could not update this item"),
+    });
+  };
+  const markRead = () => {
+    setError("");
+    seen.mutate(item.id, {
       onError: (e) => setError(e.message || "Could not update this item"),
     });
   };
@@ -700,7 +719,24 @@ function InboxRow({
           {past ? (
             <span className="agent-inbox-state">{historyState(item)}</span>
           ) : (
-            item.seenAt && <span className="agent-inbox-state">Read</span>
+            // The chip toggles the item between read and unread.
+            <button
+              id={`agent-inbox-${item.seenAt ? "unread" : "read"}-${item.id}`}
+              type="button"
+              className={`agent-inbox-state agent-inbox-state-${item.seenAt ? "read" : "unread"}`}
+              data-tooltip={
+                item.seenAt
+                  ? "You've seen this. Click to mark it unread."
+                  : "New since you last looked. Click to mark it read."
+              }
+              aria-label={
+                item.seenAt ? "Read. Mark unread" : "Unread. Mark read"
+              }
+              disabled={busy || seen.isPending}
+              onClick={item.seenAt ? markUnread : markRead}
+            >
+              {item.seenAt ? "Read" : "Unread"}
+            </button>
           )}
         </p>
         {error && (
@@ -747,17 +783,6 @@ function InboxRow({
               Session unavailable
             </span>
           )
-        )}
-        {!past && item.seenAt && (
-          <button
-            id={`agent-inbox-unread-${item.id}`}
-            type="button"
-            className="secondary small"
-            disabled={busy}
-            onClick={markUnread}
-          >
-            Mark unread
-          </button>
         )}
         {!past && (
           <button

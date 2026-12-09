@@ -16,7 +16,7 @@ defmodule MinionsWeb.LinearController do
     })
     |> redirect(external: url)
   rescue
-    _ in Minions.Workflow.Error -> redirect(conn, to: "/?linear=configure_first")
+    _ in Minions.Workflow.Error -> linear_result(conn, "configure_first")
   end
 
   def callback(conn, params) do
@@ -25,26 +25,31 @@ defmodule MinionsWeb.LinearController do
 
     cond do
       not valid_state?(saved, conn.assigns.current_user, params) ->
-        redirect(conn, to: "/?linear=authorization_failed")
+        linear_result(conn, "authorization_failed")
 
       # Linear sends the user back with `error` (access_denied) when they decline.
       is_binary(params["error"]) ->
-        redirect(conn, to: "/?linear=denied")
+        linear_result(conn, "denied")
 
       is_binary(params["code"]) ->
         Linear.exchange(params["code"], conn.assigns.current_user)
-        redirect(conn, to: "/?linear=connected")
+        linear_result(conn, "connected")
 
       true ->
-        redirect(conn, to: "/?linear=authorization_failed")
+        linear_result(conn, "authorization_failed")
     end
   rescue
     _ in Minions.Workflow.Error ->
-      redirect(conn, to: "/?linear=authorization_failed")
+      linear_result(conn, "authorization_failed")
 
     exception ->
       Logger.error("Linear OAuth callback failed: " <> Exception.format_banner(:error, exception))
-      redirect(conn, to: "/?linear=authorization_failed")
+      linear_result(conn, "authorization_failed")
+  end
+
+  # The Linear settings show the outcome once, as a notice.
+  defp linear_result(conn, result) do
+    conn |> put_flash(:linear, result) |> redirect(to: "/settings/linear")
   end
 
   defp valid_state?(saved, user, params) do

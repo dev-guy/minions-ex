@@ -24,7 +24,17 @@ import { agentSessionName } from "./workspace_session_switcher";
 import { harnessLabel, useHarnesses } from "./harnesses";
 import { WorkspaceTerminals } from "./workspace_terminals";
 import { WorkspaceContextHeader } from "./workspace_context";
-import { shownSession, useSessionPanelOpen } from "./session_panel";
+import {
+  closeSessionPanels,
+  shownSession,
+  useSessionPanelOpen,
+} from "./session_panel";
+import {
+  navigate,
+  parseSessionPath,
+  showNotice,
+  useLocationPath,
+} from "./routes";
 import { IconButton } from "./icon_button";
 import { StopSessionDialog } from "./stop_session_dialog";
 import { useCloseSession } from "./session_tabs";
@@ -91,6 +101,13 @@ export function TerminalHistoryProvider({
       }}
     >
       {children}
+      <SessionPathOpener
+        dashboard={dashboard}
+        open={(visit) => {
+          setTimeline(null);
+          open(visit);
+        }}
+      />
       {selected && directory && dashboard && (
         <WorkspaceTerminals
           key={selection.sequence}
@@ -110,6 +127,63 @@ export function TerminalHistoryProvider({
       )}
     </TerminalHistoryContext.Provider>
   );
+}
+
+// Opens the session a /sessions/<kind>/<id> path names, on load or after a
+// link, Back or Forward; a path without a session closes any open one. A
+// session that has ended leaves the Sessions list showing, with a notice.
+function SessionPathOpener({
+  dashboard,
+  open,
+}: {
+  dashboard?: Dashboard;
+  open: (visit: TerminalVisit) => void;
+}) {
+  const here = useLocationPath();
+  const snapshot = useSessionSnapshot();
+  const harnesses = useHarnesses().data;
+  const linked = parseSessionPath(here.path);
+  const key = linked && `${linked.kind}:${linked.sessionId}`;
+  const ready = !!dashboard && snapshot.isSuccess;
+  useEffect(() => {
+    if (!linked) {
+      if (shownSession()) closeSessionPanels();
+      return;
+    }
+    if (!ready || shownSession() === key) return;
+    const run =
+      linked.kind === "agent"
+        ? snapshot.data.runs.find((r) => r.session_id === linked.sessionId)
+        : undefined;
+    const shell =
+      linked.kind === "shell"
+        ? snapshot.data.terminals.find((t) => t.session_id === linked.sessionId)
+        : undefined;
+    const session = run ?? shell;
+    const directory =
+      session &&
+      !session.closed &&
+      dashboard.directories.find((d) => d.id === session.directory_id);
+    if (!session || !directory) {
+      showNotice("That session has ended or is no longer available.");
+      navigate("/sessions", { replace: true });
+      return;
+    }
+    open({
+      sessionId: linked.sessionId,
+      kind: linked.kind,
+      directoryId: directory.id,
+      directoryName:
+        directory.title ||
+        directory.path.split("/").filter(Boolean).at(-1) ||
+        directory.path,
+      path: directory.path,
+      name: run ? run.name || agentSessionName(run, harnesses) : shell!.name,
+      ticket: run?.ticket || undefined,
+      visitedAt: Date.now(),
+    });
+  }, [here, ready]);
+  return null;
 }
 
 // Opens a session in the terminal modal; null outside the provider.
@@ -452,7 +526,6 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                       <BranchName
                         branch={dir.branch}
                         repositoryId={dir.repositoryId}
-                        directoryId={dir.id}
                       />
                     </IconLabeled>
                   )}
@@ -466,7 +539,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                   )}
                   {pr && (
                     <div className="terminal-history-links">
-                      <PullRequestLink href={pr.url} icon>
+                      <PullRequestLink href={pr.url} icon refreshable={false}>
                         #{pr.number}
                       </PullRequestLink>
                     </div>
@@ -656,7 +729,7 @@ export function SessionHistoryButtons({
 export const SESSIONS_NAV_HINT =
   "Show all sessions.\nThe sessions listed below are only the most recently used session in each directory.";
 
-// The sidebar's Current Session item: current while a session panel is open, and
+// The sidebar's Session item: current while a session panel is open, and
 // otherwise reopens the most recently visited session that is still open.
 export function SessionNavButton() {
   const context = useContext(TerminalHistoryContext);
@@ -702,7 +775,7 @@ export function SessionNavButton() {
             name={sessionName(last)}
           />
         ) : (
-          <span className="sidebar-session-name">Current Session</span>
+          <span className="sidebar-session-name">Session</span>
         )}
       </button>
       {tooltip.element}
@@ -732,7 +805,11 @@ function sessionTooltip(
           onClick={onStop}
         />
       </div>
-      <SessionHeaderLinks entry={entry} dashboard={dashboard} />
+      <SessionHeaderLinks
+        entry={entry}
+        dashboard={dashboard}
+        refreshable={false}
+      />
       {comment && (
         <CommentPeek
           comment={comment}
@@ -755,11 +832,14 @@ export function SessionHeaderLinks({
   entry,
   dashboard,
   linkDirectory = true,
+  refreshable = true,
 }: {
   entry: TerminalVisit;
   dashboard?: Dashboard;
   // Makes the directory name a link to its Directories row.
   linkDirectory?: boolean;
+  // False leaves out the PR refresh button.
+  refreshable?: boolean;
 }) {
   const dir = dashboard?.directories.find((d) => d.id === entry.directoryId);
   const reservation = dashboard?.reservations.find(
@@ -781,6 +861,7 @@ export function SessionHeaderLinks({
   return (
     <WorkspaceContextHeader
       showPath={false}
+      refreshable={refreshable}
       directory={
         dir
           ? {

@@ -14,7 +14,8 @@ interface Stage {
 const stages: Stage[] = [
   {
     name: "Type-Safe RPC",
-    description: "Auto-generated TypeScript functions for every Ash action with full type inference.",
+    description:
+      "Auto-generated TypeScript functions for every Ash action with full type inference.",
     docsPath: "/first-rpc-action.html",
     elixir: `use Ash.Domain,
   extensions: [AshTypescript.Rpc]
@@ -43,7 +44,8 @@ if (result.success) {
   },
   {
     name: "Typed Controllers",
-    description: "Typed route helpers and fetch functions for Phoenix controllers.",
+    description:
+      "Typed route helpers and fetch functions for Phoenix controllers.",
     docsPath: "/typed-controllers.html",
     elixir: `use AshTypescript.TypedController
 
@@ -81,7 +83,8 @@ const result = await login({
   },
   {
     name: "Typed Channels",
-    description: "Type-safe Phoenix channel event subscriptions with Ash PubSub.",
+    description:
+      "Type-safe Phoenix channel event subscriptions with Ash PubSub.",
     docsPath: "/typed-channels.html",
     elixir: `# Resource with PubSub
 pub_sub do
@@ -119,7 +122,8 @@ const refs = onOrgChannelMessages(channel, {
   },
   {
     name: "Field Selection",
-    description: "Request exactly the fields you need with full type narrowing.",
+    description:
+      "Request exactly the fields you need with full type narrowing.",
     docsPath: "/field-selection.html",
     elixir: `# Define your resource with relationships
 attributes do
@@ -161,7 +165,10 @@ function highlightElixir(code: string): string {
   const patterns: [RegExp, string][] = [
     [/#[^\n]*/g, "text-gray-500"],
     [/"[^"]*"/g, "text-yellow-400"],
-    [/\b(defmodule|def|defp|do|end|use|fn|if|else|case|cond|with|for|unless|import|alias|require)\b/g, "text-pink-400"],
+    [
+      /\b(defmodule|def|defp|do|end|use|fn|if|else|case|cond|with|for|unless|import|alias|require)\b/g,
+      "text-pink-400",
+    ],
     [/\b(true|false|nil)\b/g, "text-purple-400"],
     [/(:[a-zA-Z_][a-zA-Z0-9_?!]*)/g, "text-cyan-400"],
     [/\b([A-Z][a-zA-Z0-9]*(\.[A-Z][a-zA-Z0-9]*)*)\b/g, "text-blue-400"],
@@ -170,8 +177,11 @@ function highlightElixir(code: string): string {
   for (const [re, cls] of patterns) {
     let m: RegExpExecArray | null;
     while ((m = re.exec(code)) !== null) {
-      const overlaps = tokens.some(t => m!.index < t.end && m!.index + m![0].length > t.start);
-      if (!overlaps) tokens.push({ start: m.index, end: m.index + m[0].length, cls });
+      const overlaps = tokens.some(
+        (t) => m!.index < t.end && m!.index + m![0].length > t.start,
+      );
+      if (!overlaps)
+        tokens.push({ start: m.index, end: m.index + m[0].length, cls });
     }
   }
   tokens.sort((a, b) => a.start - b.start);
@@ -193,15 +203,21 @@ function highlightTS(code: string): string {
     [/\/\/[^\n]*/g, "text-gray-500"],
     [/"[^"]*"/g, "text-yellow-400"],
     [/`[^`]*`/g, "text-yellow-400"],
-    [/\b(import|from|export|const|let|var|function|return|if|else|async|await|new|typeof|interface|type)\b/g, "text-pink-400"],
+    [
+      /\b(import|from|export|const|let|var|function|return|if|else|async|await|new|typeof|interface|type)\b/g,
+      "text-pink-400",
+    ],
     [/\b(true|false|null|undefined)\b/g, "text-purple-400"],
     [/(=>)/g, "text-pink-400"],
   ];
   for (const [re, cls] of patterns) {
     let m: RegExpExecArray | null;
     while ((m = re.exec(code)) !== null) {
-      const overlaps = tokens.some(t => m!.index < t.end && m!.index + m![0].length > t.start);
-      if (!overlaps) tokens.push({ start: m.index, end: m.index + m[0].length, cls });
+      const overlaps = tokens.some(
+        (t) => m!.index < t.end && m!.index + m![0].length > t.start,
+      );
+      if (!overlaps)
+        tokens.push({ start: m.index, end: m.index + m[0].length, cls });
     }
   }
   tokens.sort((a, b) => a.start - b.start);
@@ -270,7 +286,8 @@ function typewrite(
   }
 
   let idx = 0;
-  el.innerHTML = '<span class="inline-block w-[2px] h-[1.1em] bg-primary align-text-bottom animate-pulse"></span>';
+  el.innerHTML =
+    '<span class="inline-block w-[2px] h-[1.1em] bg-primary align-text-bottom animate-pulse"></span>';
 
   function step() {
     if (signal.cancelled) return;
@@ -298,13 +315,16 @@ export function initLandingPage(container: HTMLElement): () => void {
   let currentStage = 0;
   let signal = { cancelled: false };
   let autoTimer: ReturnType<typeof setTimeout> | null = null;
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
 
   container.innerHTML = buildHTML();
   const elixirEl = container.querySelector<HTMLElement>("#elixir-code")!;
   const tsEl = container.querySelector<HTMLElement>("#ts-code")!;
   const descEl = container.querySelector<HTMLElement>("#stage-description")!;
-  const docsLink = container.querySelector<HTMLAnchorElement>("#stage-docs-link")!;
+  const docsLink =
+    container.querySelector<HTMLAnchorElement>("#stage-docs-link")!;
   const dots = container.querySelectorAll<HTMLElement>(".stage-dot");
   const tsPanel = container.querySelector<HTMLElement>("#ts-panel")!;
 
@@ -340,17 +360,35 @@ export function initLandingPage(container: HTMLElement): () => void {
       tsEl.innerHTML = tsHL;
       tsPanel.hidden = false;
       tsPanel.style.opacity = "1";
-      autoTimer = setTimeout(() => showStage((currentStage + 1) % stages.length), 6000);
+      autoTimer = setTimeout(
+        () => showStage((currentStage + 1) % stages.length),
+        6000,
+      );
     } else {
-      typewrite(elixirEl, elixirHL, () => {
-        if (signal.cancelled) return;
-        tsPanel.hidden = false;
-        requestAnimationFrame(() => { tsPanel.style.opacity = "1"; });
-        typewrite(tsEl, tsHL, () => {
+      typewrite(
+        elixirEl,
+        elixirHL,
+        () => {
           if (signal.cancelled) return;
-          autoTimer = setTimeout(() => showStage((currentStage + 1) % stages.length), 4000);
-        }, signal);
-      }, signal);
+          tsPanel.hidden = false;
+          requestAnimationFrame(() => {
+            tsPanel.style.opacity = "1";
+          });
+          typewrite(
+            tsEl,
+            tsHL,
+            () => {
+              if (signal.cancelled) return;
+              autoTimer = setTimeout(
+                () => showStage((currentStage + 1) % stages.length),
+                4000,
+              );
+            },
+            signal,
+          );
+        },
+        signal,
+      );
     }
   }
 
@@ -370,9 +408,12 @@ export function initLandingPage(container: HTMLElement): () => void {
 }
 
 function buildHTML(): string {
-  const dotHTML = stages.map((s, i) =>
-    `<button class="stage-dot w-3 h-3 rounded-full transition-all duration-300 cursor-pointer ${i === 0 ? "bg-primary opacity-100 scale-125" : "bg-base-content opacity-30"}" title="${s.name}"></button>`
-  ).join("");
+  const dotHTML = stages
+    .map(
+      (s, i) =>
+        `<button class="stage-dot w-3 h-3 rounded-full transition-all duration-300 cursor-pointer ${i === 0 ? "bg-primary opacity-100 scale-125" : "bg-base-content opacity-30"}" title="${s.name}"></button>`,
+    )
+    .join("");
 
   return `
     <div class="mb-12">

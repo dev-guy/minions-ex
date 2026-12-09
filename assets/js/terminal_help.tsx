@@ -18,8 +18,8 @@ export function TerminalHelp({ id, active }: { id: string; active: boolean }) {
             terminal before using keyboard shortcuts.
           </p>
           <p>
-            Press <kbd>⇧⌘S</kbd> on Mac or <kbd>Ctrl+Shift+S</kbd> on Windows and
-            Linux to open a new shell in this workspace.
+            Press <kbd>⇧⌘S</kbd> on Mac or <kbd>Ctrl+Shift+S</kbd> on Windows
+            and Linux to open a new shell in this workspace.
           </p>
           <p>
             <strong>Release control</strong> returns to view-only. Closing this

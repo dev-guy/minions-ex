@@ -103,12 +103,14 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* Make LiveView wrapper divs transparent for layout */
-[data-phx-session], [data-phx-teleported-src] { display: contents }
+[data-phx-session],
+[data-phx-teleported-src] {
+  display: contents;
+}
 
 /* This file is for your main application CSS */
 
 @import "./dashboard.css";
-
 
 /* Account administration uses the dashboard's light palette in either system theme. */
 .user-management .label {
@@ -123,7 +125,9 @@
   background: #fff;
   color: #203751;
   color-scheme: light;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .user-management-input::placeholder {

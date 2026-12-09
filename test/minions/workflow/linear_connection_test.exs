@@ -75,10 +75,11 @@ defmodule Minions.LinearConnectionTest do
       |> Plug.Test.init_test_session(%{
         linear_oauth: %{state: "state", user_id: alice.id, at: System.system_time(:second)}
       })
+      |> Phoenix.Controller.fetch_flash()
       |> Plug.Conn.assign(:current_user, bob)
 
     conn = MinionsWeb.LinearController.callback(conn, %{"state" => "state", "code" => "unused"})
-    assert Plug.Conn.get_resp_header(conn, "location") == ["/?linear=authorization_failed"]
+    assert_linear_result(conn, "authorization_failed")
     assert Plug.Conn.get_session(conn, :linear_oauth) == nil
   end
 
@@ -87,8 +88,15 @@ defmodule Minions.LinearConnectionTest do
     |> Plug.Test.init_test_session(%{
       linear_oauth: %{state: "state", user_id: user.id, at: System.system_time(:second)}
     })
+    |> Phoenix.Controller.fetch_flash()
     |> Plug.Conn.assign(:current_user, user)
     |> MinionsWeb.LinearController.callback(Map.put(params, "state", "state"))
+  end
+
+  # The callback returns to Linear settings with the outcome as a one-time notice.
+  defp assert_linear_result(conn, result) do
+    assert Plug.Conn.get_resp_header(conn, "location") == ["/settings/linear"]
+    assert Phoenix.Flash.get(conn.assigns.flash, :linear) == result
   end
 
   test "OAuth callback exchanges the code and saves the user's tokens", %{alice: alice} do
@@ -111,7 +119,7 @@ defmodule Minions.LinearConnectionTest do
     end)
 
     conn = callback(alice, %{"code" => "the-code"})
-    assert Plug.Conn.get_resp_header(conn, "location") == ["/?linear=connected"]
+    assert_linear_result(conn, "connected")
     connection = Linear.connection(alice)
     assert connection.auth_type == "oauth"
     assert connection.access_token == "access"
@@ -123,7 +131,7 @@ defmodule Minions.LinearConnectionTest do
   } do
     Req.Test.stub(__MODULE__, fn _conn -> flunk("Linear should not be called") end)
     conn = callback(alice, %{"error" => "access_denied"})
-    assert Plug.Conn.get_resp_header(conn, "location") == ["/?linear=denied"]
+    assert_linear_result(conn, "denied")
     assert Linear.connection(alice) == nil
   end
 
@@ -141,7 +149,7 @@ defmodule Minions.LinearConnectionTest do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
         conn = callback(alice, %{"code" => "the-code"})
-        assert Plug.Conn.get_resp_header(conn, "location") == ["/?linear=authorization_failed"]
+        assert_linear_result(conn, "authorization_failed")
       end)
 
     assert log =~ "HTTP 400 invalid_grant: redirect mismatch"
