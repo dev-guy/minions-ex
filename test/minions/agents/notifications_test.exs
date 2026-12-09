@@ -711,7 +711,7 @@ defmodule Minions.Agents.NotificationsTest do
                Ash.update(closed, %{}, action: :mark_unread, actor: ctx.owner)
     end
 
-    test "history lists most recent first, pages, and includes items the agent moved past",
+    test "history lists the newest event first, pages, and includes items the agent moved past",
          ctx do
       Ash.update!(ctx.row, %{}, action: :close, actor: ctx.owner)
 
@@ -740,7 +740,8 @@ defmodule Minions.Agents.NotificationsTest do
       assert page.count == 4
       assert page.more?
       [older, newer] = Enum.map(later, & &1.id)
-      assert Enum.map(page.results, & &1.id) == [superseded.id, newer]
+      # ctx.row happened now; the others at fixed earlier times.
+      assert Enum.map(page.results, & &1.id) == [ctx.row.id, superseded.id]
 
       next =
         Ash.read!(Notification,
@@ -749,7 +750,7 @@ defmodule Minions.Agents.NotificationsTest do
           page: [limit: 2, offset: 2]
         )
 
-      assert Enum.map(next.results, & &1.id) == [older, ctx.row.id]
+      assert Enum.map(next.results, & &1.id) == [newer, older]
     end
 
     test "needs attention is oldest first with a stable tie-break", ctx do
