@@ -78,6 +78,8 @@ import { CommentViewer, DirectoryCommentCell } from "./rich_comment";
 import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
 import { useTopBarPopup } from "./top_bar_popups";
+import { HOVER_DELAY_MS } from "./terminal_preview";
+import { formatDate, formatDateTime } from "./dates";
 // Loaded on first open, so Markdown rendering stays out of the main bundle.
 const UserGuide = React.lazy(() => import("./user_guide"));
 const TicketDescription = React.lazy(() => import("./ticket_description"));
@@ -118,7 +120,7 @@ const historyStatusLabel = (status?: string | null) =>
     ? "Waiting for approval (removed)"
     : labels[status || ""] || status;
 const date = (value?: string | null) =>
-  value ? new Date(value).toLocaleString() : "Not synced yet";
+  value ? formatDateTime(value) : "Not synced yet";
 function Badge({
   children,
   tone = "neutral",
@@ -380,6 +382,38 @@ function directoryPrStatus(
   return dir.prUrl
     ? prStatusLabel(dir.prError ? null : dir.prState, dir.prDraft)
     : prStatusLabel(pr?.error ? null : pr?.state, pr?.draft);
+}
+// The PR status filter's choices. Approved narrows Open and Draft to PRs
+// GitHub reports as approved.
+const prStatusFilterOptions = [
+  "Open",
+  "Draft",
+  "Approved",
+  "Merged",
+  "Closed",
+  "Unknown",
+  "No PR",
+].map((label) => ({
+  value: label,
+  label,
+  title:
+    label === "Approved"
+      ? "Show open PRs that are approved"
+      : label === "No PR"
+        ? "Show checkouts without a PR"
+        : `Show ${label.toLowerCase()} PRs`,
+}));
+function matchesPrStatusFilter(
+  dir: Dashboard["directories"][number],
+  status: string,
+  filter: string,
+) {
+  if (!filter) return true;
+  if (filter === "Approved")
+    return (
+      (status === "Open" || status === "Draft") && directoryPrApproved(dir)
+    );
+  return status === filter;
 }
 function PRStatus({
   state,
@@ -709,6 +743,11 @@ function ReviewAnalysis({
   reviewDecision?: string | null;
 }) {
   const [showFullReport, setShowFullReport] = useState(false);
+  // Resting on the eye opens the report, as resting on a terminal's eye
+  // previews it; clicking opens it at once.
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const cancelHover = () => window.clearTimeout(hoverTimer.current);
+  useEffect(() => cancelHover, []);
   const {
     running,
     stale,
@@ -759,7 +798,18 @@ function ReviewAnalysis({
               className="quiet small pr-copy-button"
               aria-label="View full report"
               title="View full report"
-              onClick={() => setShowFullReport(true)}
+              onPointerEnter={() => {
+                cancelHover();
+                hoverTimer.current = window.setTimeout(
+                  () => setShowFullReport(true),
+                  HOVER_DELAY_MS,
+                );
+              }}
+              onPointerLeave={cancelHover}
+              onClick={() => {
+                cancelHover();
+                setShowFullReport(true);
+              }}
             >
               <svg
                 width="18"
@@ -2155,6 +2205,47 @@ function CardDirectoryControls({ children }: { children: React.ReactNode }) {
 }
 
 // The panel's filters come back through JumpToFilters, as on other panels.
+// While a panel scrolls up under a sticky tab bar, the bar draws the panel's
+// rounded top just below itself, at the panel's own width, so the panel
+// doesn't end in a flat cut.
+function usePanelCap(
+  ref: React.RefObject<HTMLElement | null>,
+  active: boolean,
+  shown: string,
+) {
+  useEffect(() => {
+    const bar = ref.current;
+    if (!active || !bar) return;
+    const update = () => {
+      const barBox = bar.getBoundingClientRect();
+      const edge = barBox.bottom;
+      // The outermost panel crossing the bar's bottom edge, if any.
+      const covered = [
+        ...(bar.parentElement?.querySelectorAll<HTMLElement>(".panel") ?? []),
+      ].find((panel) => {
+        if (!panel.offsetParent) return false;
+        const box = panel.getBoundingClientRect();
+        return box.top < edge && box.bottom > edge + 20;
+      });
+      if (!covered) {
+        delete bar.dataset.capped;
+        return;
+      }
+      const box = covered.getBoundingClientRect();
+      bar.style.setProperty("--panel-cap-left", `${box.left - barBox.left}px`);
+      bar.style.setProperty("--panel-cap-width", `${box.width}px`);
+      bar.dataset.capped = "";
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [ref, active, shown]);
+}
+
 function DirectoryNavigation({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -2164,7 +2255,7 @@ function DirectoryNavigation({ children }: { children: React.ReactNode }) {
     // jump bar sticks below it.
     const tabBar = navigation
       .closest(".content")
-      ?.querySelector<HTMLElement>(".directories-button-bar");
+      ?.querySelector<HTMLElement>(".sticky-tab-bar");
     const resize = () => {
       panel.style.setProperty(
         "--directory-navigation-height",
@@ -2239,8 +2330,8 @@ const settingsTabs = [
   { id: "terminal", label: "Terminal" },
   { id: "tmux", label: "tmux" },
   { id: "session", label: "Sign-in" },
-  { id: "skills", label: "Skills" },
   { id: "harnesses", label: "Harnesses" },
+  { id: "skills", label: "Skills" },
   { id: "models", label: "Models" },
   { id: "prompt", label: "Prompts" },
   { id: "refresh", label: "Refresh" },
@@ -2344,6 +2435,10 @@ function App() {
   }, []);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("linear");
   const [directoriesTab, setDirectoriesTab] = useState("directories");
+  const directoriesBar = useRef<HTMLDivElement>(null);
+  usePanelCap(directoriesBar, view === "directories", directoriesTab);
+  const settingsBar = useRef<HTMLDivElement>(null);
+  usePanelCap(settingsBar, view === "settings", settingsTab);
   const directoryTabs = [
     { id: "directories", label: "Directories" },
     { id: "roots", label: "Root Directories" },
@@ -2386,7 +2481,6 @@ function App() {
       /* Storage may be unavailable. */
     }
   }, [workspaceLayout]);
-  const [workspaceFiltersVisible, setWorkspaceFiltersVisible] = useState(true);
   const [directoriesNameFilter, setDirectoriesNameFilter] =
     useDirectoriesFilter("name");
   const [directoriesTicketFilter, setDirectoriesTicketFilter] =
@@ -2419,6 +2513,8 @@ function App() {
   const [pullRequestsGitFilter, setPullRequestsGitFilter] = useStoredFilter(
     "minions.pull-requests-filter.git",
   );
+  const [pullRequestsStatusFilter, setPullRequestsStatusFilter] =
+    useStoredFilter("minions.pull-requests-filter.status");
   const [pullRequestSorts, setPullRequestSorts] = useState<
     ColumnSort<PullRequestSortKey>[]
   >([{ key: "number", descending: true }]);
@@ -2544,6 +2640,8 @@ function App() {
   const [manualTicketSearch, setSearch] = useTicketFilter("search");
   const [linearTerm, setLinearTerm] = useState("");
   const [ticketsTab, setTicketsTab] = useState("tracked");
+  const ticketsBar = useRef<HTMLDivElement>(null);
+  usePanelCap(ticketsBar, view === "tickets", ticketsTab);
   const search = manualTicketSearch;
   const [ticketIdentifier, setTicketIdentifier] = useTicketFilter("identifier");
   const [ticketCycle, setTicketCycle] = useTicketFilter("cycle");
@@ -3201,6 +3299,52 @@ function App() {
         ),
     },
     {
+      id: "pull_request",
+      header: "Pull request",
+      cell: (row) => {
+        const directory = row.directory;
+        if (directory) {
+          // As in Workspace: the directory's PR, else its work item's PR on
+          // the directory's branch.
+          const reservation = d?.reservations.find(
+            (r) => r.directoryId === directory.id && !r.releasedAt,
+          );
+          const pr = d?.prs.find(
+            (pr) =>
+              pr.workItemId === reservation?.workItemId &&
+              pr.head === directory.branch,
+          );
+          return directory.prUrl ? (
+            <PullRequestLink
+              href={directory.prUrl}
+              title={directory.prTitle}
+              icon
+            >
+              #{directory.prNumber}
+            </PullRequestLink>
+          ) : pr ? (
+            <PullRequestLink href={pr.url} title={pr.title} icon>
+              #{pr.number}
+            </PullRequestLink>
+          ) : (
+            <span className="muted">No PR</span>
+          );
+        }
+        // A ticket without a directory shows its work items' PRs, if any.
+        const itemIds = new Set(ticketItems(row.ticket).map((item) => item.id));
+        const prs = d?.prs.filter((pr) => itemIds.has(pr.workItemId)) ?? [];
+        return prs.length ? (
+          <div className="stack-tight">
+            {prs.map((pr) => (
+              <PullRequestLink key={pr.url} href={pr.url} title={pr.title} icon>
+                #{pr.number}
+              </PullRequestLink>
+            ))}
+          </div>
+        ) : null;
+      },
+    },
+    {
       id: "linear_status",
       header: ticketSortHeader("linear_status", "Ticket status"),
       cell: (row) => <Badge>{row.ticket.linearStatus || "Unknown"}</Badge>,
@@ -3325,7 +3469,7 @@ function App() {
                 value: current ? String(current) : undefined,
                 options: prs.map((pr) => ({
                   value: String(pr.number),
-                  label: `#${pr.number} · ${pr.isDraft && pr.state === "OPEN" ? "DRAFT" : pr.state} · ${pr.title} · updated ${new Date(pr.updatedAt).toLocaleDateString()}`,
+                  label: `#${pr.number} · ${pr.isDraft && pr.state === "OPEN" ? "DRAFT" : pr.state} · ${pr.title} · updated ${formatDate(pr.updatedAt)}`,
                 })),
               }
             : { name: "number", label: "Pull request number", type: "number" },
@@ -3530,6 +3674,11 @@ function App() {
     )
       ? pullRequestsGitFilter
       : "";
+    const prStatusFilter = prStatusFilterOptions.some(
+      (option) => option.value === pullRequestsStatusFilter,
+    )
+      ? pullRequestsStatusFilter
+      : "";
     const repositoryNames = [
       ...new Set(rows.flatMap((row) => row.values.repository || [])),
     ].sort((a, b) => a.localeCompare(b));
@@ -3574,6 +3723,9 @@ function App() {
           !repositoryFilter || row.values.repository === repositoryFilter,
       )
       .filter((row) => matchesGitFilter(row.dir, gitFilter))
+      .filter((row) =>
+        matchesPrStatusFilter(row.dir, row.values.status, prStatusFilter),
+      )
       .sort(
         (a, b) =>
           compareColumns(a.values, b.values, pullRequestSorts) ||
@@ -3623,7 +3775,8 @@ function App() {
       nameFilter ||
       branchFilter ||
       repositoryFilter ||
-      gitFilter
+      gitFilter ||
+      prStatusFilter
     );
     return (
       <section className="panel directory-panel pull-requests-panel">
@@ -3647,6 +3800,7 @@ function App() {
                   pullRequestsBranchFilter,
                   repositoryFilter,
                   gitFilter,
+                  prStatusFilter,
                 ].filter(Boolean).length
               }
               clearLabel="Clear filters"
@@ -3658,6 +3812,7 @@ function App() {
                 setPullRequestsBranchFilter("");
                 setPullRequestsRepositoryFilter("");
                 setPullRequestsGitFilter("");
+                setPullRequestsStatusFilter("");
               }}
             />
             <input
@@ -3722,6 +3877,17 @@ function App() {
               onChange={setPullRequestsGitFilter}
               options={gitStatusFilterOptions}
             />
+            <WorkspaceChoiceFilter
+              idPrefix="pull-requests"
+              field="pr-status"
+              label="Status"
+              value={prStatusFilter}
+              onChange={setPullRequestsStatusFilter}
+              // Every row here has a PR.
+              options={prStatusFilterOptions.filter(
+                (option) => option.value !== "No PR",
+              )}
+            />
           </div>
         </div>
         <JumpToFilters id="pull-requests-jump-to-filters" />
@@ -3763,7 +3929,7 @@ function App() {
                   {sortHeader("repository", "Repository")}
                   {sortHeader("branch", "Branch")}
                   {sortHeader("gitStatus", "Git status")}
-                  {sortHeader("status", "PR status")}
+                  {sortHeader("status", "Status")}
                   {sortHeader("approval", "Approvals")}
                   {sortHeader("checks", "Checks passed")}
                   {sortHeader("conflicts", "Merge conflicts")}
@@ -3879,6 +4045,7 @@ function App() {
                             <BranchName
                               branch={row.dir.branch}
                               repositoryId={row.dir.repositoryId}
+                              directoryId={row.dir.id}
                             />
                           </IconLabeled>
                         ) : (
@@ -4171,7 +4338,11 @@ function App() {
         const pr = d.prs.find(
           (pr) => pr.workItemId === item?.id && pr.head === dir.branch,
         );
-        return directoryPrStatus(dir, pr) === prStatusFilter;
+        return matchesPrStatusFilter(
+          dir,
+          directoryPrStatus(dir, pr),
+          prStatusFilter,
+        );
       })
       .filter((dir) => {
         if (!conflictsFilter) return true;
@@ -4498,12 +4669,7 @@ function App() {
           {view === "directories" && (
             <JumpToFilters id="directories-jump-to-filters" />
           )}
-          {view === "work" && (
-            <JumpToFilters
-              id="workspace-jump-to-filters"
-              onShow={() => setWorkspaceFiltersVisible(true)}
-            />
-          )}
+          {view === "work" && <JumpToFilters id="workspace-jump-to-filters" />}
           {view === "work" && (
             <div className="toolbar toolbar-start workspace-toolbar">
               <h2>
@@ -4524,24 +4690,7 @@ function App() {
               aria-label="Workspace filters"
             >
               <div className="workspace-filters-heading">
-                <button
-                  id="toggle-workspace-filters"
-                  type="button"
-                  className="quiet small workspace-filters-toggle"
-                  aria-expanded={workspaceFiltersVisible}
-                  aria-controls="workspace-filter-fields"
-                  onClick={() =>
-                    setWorkspaceFiltersVisible((visible) => !visible)
-                  }
-                >
-                  <span>Filters</span>
-                  <span className="workspace-filters-disclosure">
-                    {workspaceFiltersVisible ? "Hide" : "Show"}
-                  </span>
-                  <span aria-hidden="true">
-                    {workspaceFiltersVisible ? "⌃" : "⌄"}
-                  </span>
-                </button>
+                <span>Filters</span>
                 <FilterCountChip
                   id="clear-workspace-filters"
                   count={activeFilterCount}
@@ -4593,7 +4742,6 @@ function App() {
               <div
                 id="workspace-filter-fields"
                 className="workspace-filter-fields"
-                hidden={!workspaceFiltersVisible}
               >
                 <div className="workspace-filter-row">
                   <WorkspaceChoiceFilter
@@ -4714,14 +4862,7 @@ function App() {
                     label="PR status"
                     value={workspacePrStatusFilter}
                     onChange={setWorkspacePrStatusFilter}
-                    options={[
-                      "Open",
-                      "Draft",
-                      "Merged",
-                      "Closed",
-                      "Unknown",
-                      "No PR",
-                    ].map((label) => ({ value: label, label }))}
+                    options={prStatusFilterOptions}
                   />
                 </div>
                 <div className="workspace-filter-row">
@@ -5306,7 +5447,9 @@ function App() {
                               {dir.prUrl || pr ? "Change PR" : "Choose PR"}
                             </button>
                           ) : null}
-                          {prUrl ? (
+                          {/* Only Workspace has the PR assessment column the
+                              button fills. */}
+                          {prUrl && view === "work" ? (
                             <ReviewCheckCell
                               key={health.id}
                               item={health}
@@ -5398,6 +5541,7 @@ function App() {
                             <BranchName
                               branch={dir.branch}
                               repositoryId={dir.repositoryId}
+                              directoryId={dir.id}
                             />
                           </IconLabeled>
                         ) : (
@@ -6385,7 +6529,8 @@ function App() {
               {view === "tickets" && (
                 <>
                   <div
-                    className="terminal-view-tabs settings-tabs"
+                    ref={ticketsBar}
+                    className="terminal-view-tabs settings-tabs tickets-tab-bar sticky-tab-bar"
                     role="tablist"
                     aria-label="Ticket views"
                   >
@@ -6883,7 +7028,7 @@ function App() {
                             }}
                           >
                             <option value="">Directory: Not specified</option>
-                            <option value="true">Has a directory</option>
+                            <option value="true">Directory: Reserved</option>
                             <option value="false">No directory</option>
                           </select>
                         </div>
@@ -7063,7 +7208,10 @@ function App() {
               )}
               {view === "directories" && (
                 <>
-                  <div className="directories-button-bar">
+                  <div
+                    className="directories-button-bar sticky-tab-bar"
+                    ref={directoriesBar}
+                  >
                     <div
                       className="terminal-view-tabs settings-tabs"
                       role="tablist"
@@ -7276,7 +7424,8 @@ function App() {
               {view === "settings" && (
                 <div className="settings-page">
                   <div
-                    className="terminal-view-tabs settings-tabs"
+                    ref={settingsBar}
+                    className="terminal-view-tabs settings-tabs sticky-tab-bar"
                     role="tablist"
                     aria-label="Settings"
                   >

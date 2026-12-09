@@ -202,6 +202,74 @@ export async function executeValidationRpcRequest<T>(
 
 
 
+export type CheckHarnessUsageFields = UnifiedFieldSelection<HarnessResourceSchema>[];
+
+export type InferCheckHarnessUsageResult<
+  Fields extends CheckHarnessUsageFields | undefined,
+> = InferResult<HarnessResourceSchema, Fields>;
+
+export type CheckHarnessUsageResult<Fields extends CheckHarnessUsageFields | undefined = undefined> = | { success: true; data: InferCheckHarnessUsageResult<Fields>; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Update an existing Harness
+ *
+ * @ashActionType :update
+ */
+export async function checkHarnessUsage<Fields extends CheckHarnessUsageFields | undefined = undefined>(
+  config: {
+  tenant?: string;
+  identity: UUID;
+  fields?: Fields;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<CheckHarnessUsageResult<Fields extends undefined ? [] : Fields>> {
+  const payload = {
+    action: "check_harness_usage",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity,
+    ...(config.fields !== undefined && { fields: config.fields })
+  };
+
+  return executeActionRpcRequest<CheckHarnessUsageResult<Fields extends undefined ? [] : Fields>>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Update an existing Harness
+ *
+ * @ashActionType :update
+ * @validation true
+ */
+export async function validateCheckHarnessUsage(
+  config: {
+  tenant?: string;
+  identity: UUID | string;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "check_harness_usage",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type ConfigureHarnessInput = {
   label?: string;
   executable?: string;
@@ -210,6 +278,7 @@ export type ConfigureHarnessInput = {
   defaultModel?: string | null;
   defaultEffort?: string;
   color?: string;
+  usageCommand?: string;
 };
 
 export type ConfigureHarnessFields = UnifiedFieldSelection<HarnessResourceSchema>[];
@@ -3391,6 +3460,72 @@ export async function validateRefreshSettings(
 }
 
 
+export type RefreshWorkItemPullRequestInput = {
+  workItemId: UUID;
+};
+
+export type InferRefreshWorkItemPullRequestResult = Record<string, any>;
+
+export type RefreshWorkItemPullRequestResult = | { success: true; data: InferRefreshWorkItemPullRequestResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Commands
+ *
+ * @ashActionType :action
+ */
+export async function refreshWorkItemPullRequest(
+  config: {
+  tenant?: string;
+  input: RefreshWorkItemPullRequestInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<RefreshWorkItemPullRequestResult> {
+  const payload = {
+    action: "refresh_work_item_pull_request",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<RefreshWorkItemPullRequestResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Commands
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateRefreshWorkItemPullRequest(
+  config: {
+  tenant?: string;
+  input: RefreshWorkItemPullRequestInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "refresh_work_item_pull_request",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type ReleaseDirectoryInput = {
   workItemId: UUID;
   confirmOpenSessions?: boolean;
@@ -5180,6 +5315,7 @@ export type UpdateRefreshSettingsInput = {
   githubMinutes: number;
   directoryScanMinutes: number;
   ticketMinutes?: number;
+  harnessUsageMinutes?: number;
 };
 
 export type InferUpdateRefreshSettingsResult = Record<string, any>;
@@ -6947,6 +7083,83 @@ export async function validateDismissReminder(
     action: "dismiss_reminder",
     ...(config.tenant !== undefined && { tenant: config.tenant }),
     identity: config.identity
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
+export type EditReminderInput = {
+  message?: string;
+  dueAt?: UtcDateTimeUsec;
+};
+
+export type EditReminderFields = UnifiedFieldSelection<ReminderResourceSchema>[];
+
+export type InferEditReminderResult<
+  Fields extends EditReminderFields | undefined,
+> = InferResult<ReminderResourceSchema, Fields>;
+
+export type EditReminderResult<Fields extends EditReminderFields | undefined = undefined> = | { success: true; data: InferEditReminderResult<Fields>; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Update an existing Reminder
+ *
+ * @ashActionType :update
+ */
+export async function editReminder<Fields extends EditReminderFields | undefined = undefined>(
+  config: {
+  tenant?: string;
+  identity: UUID;
+  input?: EditReminderInput;
+  fields?: Fields;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<EditReminderResult<Fields extends undefined ? [] : Fields>> {
+  const payload = {
+    action: "edit_reminder",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity,
+    input: config.input,
+    ...(config.fields !== undefined && { fields: config.fields })
+  };
+
+  return executeActionRpcRequest<EditReminderResult<Fields extends undefined ? [] : Fields>>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Update an existing Reminder
+ *
+ * @ashActionType :update
+ * @validation true
+ */
+export async function validateEditReminder(
+  config: {
+  tenant?: string;
+  identity: UUID | string;
+  input?: EditReminderInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "edit_reminder",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity,
+    input: config.input
   };
 
   return executeValidationRpcRequest<ValidationResult>(

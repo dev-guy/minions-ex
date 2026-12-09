@@ -13,7 +13,8 @@ defmodule MinionsWeb.AuthOverrides do
     set :dark_image_url, nil
 
     set :image_class, "block h-8 w-8 object-contain"
-    set :href_url, "/"
+    # The logo and name are not links.
+    set :href_url, nil
     set :text, Application.compile_env!(:minions, :app_name)
 
     set :text_class,

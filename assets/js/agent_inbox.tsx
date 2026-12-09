@@ -15,7 +15,7 @@ import { agentSessionName } from "./workspace_session_switcher";
 import { harnessLabel, useHarnesses, type Harness } from "./harnesses";
 import { HarnessChip } from "./harness_chip";
 import { useSessionSnapshot } from "./workspace_sessions";
-import { useTopBarPopup } from "./top_bar_popups";
+import { useTopBarPopup, useTopBarPopupOpened } from "./top_bar_popups";
 import { SHOW_DIRECTORY_ROW } from "./directory_path";
 import { useTerminalPreview } from "./terminal_preview";
 
@@ -608,6 +608,19 @@ function itemTitle(item: InboxItem) {
   return TITLES[item.kind] ?? "Waiting for your input";
 }
 
+// A click on a card's background opens its item; its own buttons and links
+// keep their meaning, and selecting text doesn't open anything.
+function cardClick(open: (() => void) | undefined) {
+  if (!open) return undefined;
+  return (event: React.MouseEvent) => {
+    const target = event.target as Element;
+    if (target.closest("a, button, input, select, textarea, summary, label"))
+      return;
+    if (window.getSelection()?.toString()) return;
+    open();
+  };
+}
+
 function InboxRow({
   item,
   onOpen,
@@ -655,9 +668,11 @@ function InboxRow({
         approval && !past && "agent-inbox-item-approval",
         past && "agent-inbox-item-past",
         !past && !item.seenAt && "agent-inbox-item-unseen",
+        session.open && "agent-inbox-card-openable",
       ]
         .filter(Boolean)
         .join(" ")}
+      onClick={cardClick(session.open ? openTerminal : undefined)}
     >
       <div className="agent-inbox-item-main">
         <p className="agent-inbox-item-title">
@@ -788,6 +803,9 @@ function InboxToasts({
   }, [items]);
   const remove = (id: string) =>
     setToasts((current) => current.filter((toast) => toast.id !== id));
+  // Opening reminders or the account menu dismisses the toasts, as opening the
+  // inbox does.
+  useTopBarPopupOpened(() => setToasts([]));
   // A manual popover sits in the top layer, so a toast shows above open modals.
   // Reopening it on each arrival keeps it above a modal opened since.
   const layer = useRef<HTMLDivElement>(null);
@@ -867,8 +885,12 @@ function InboxToast({
   return (
     <div
       id={`agent-inbox-toast-${item.id}`}
-      className="agent-inbox-toast"
+      className="agent-inbox-toast agent-inbox-card-openable"
       role="status"
+      onClick={cardClick(() => {
+        openItem();
+        dismiss();
+      })}
     >
       <div className="agent-inbox-toast-body">
         <p className="agent-inbox-toast-title">

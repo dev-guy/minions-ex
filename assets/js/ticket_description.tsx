@@ -3,6 +3,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Ticket } from "./api";
 import { TicketLink } from "./ticket_link";
+import { formatDateTime } from "./dates";
 
 // Ticket descriptions come from Linear, so every link leaves the app.
 const components: Components = {
@@ -59,9 +60,7 @@ export default function TicketDescription({
       <div className="dialog-footer">
         <small className="muted ticket-description-synced">
           Last checked in Linear:{" "}
-          {ticket.syncedAt
-            ? new Date(ticket.syncedAt).toLocaleString()
-            : "Never"}
+          {ticket.syncedAt ? formatDateTime(ticket.syncedAt) : "Never"}
         </small>
         <button
           id="refresh-linear-ticket"

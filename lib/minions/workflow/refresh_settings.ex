@@ -9,14 +9,16 @@ defmodule Minions.Workflow.RefreshSettings do
     :git_idle_seconds,
     :github_minutes,
     :directory_scan_minutes,
-    :ticket_minutes
+    :ticket_minutes,
+    :harness_usage_minutes
   ]
   @defaults %{
     git_active_seconds: 30,
     git_idle_seconds: 60,
     github_minutes: 5,
     ticket_minutes: 15,
-    directory_scan_minutes: 60
+    directory_scan_minutes: 60,
+    harness_usage_minutes: 120
   }
 
   postgres do
@@ -66,6 +68,12 @@ defmodule Minions.Workflow.RefreshSettings do
       allow_nil?: false,
       default: 60,
       constraints: [min: 1, max: 1440]
+
+    # Each check starts every enabled harness's CLI, so the floor is higher.
+    attribute :harness_usage_minutes, :integer,
+      allow_nil?: false,
+      default: 120,
+      constraints: [min: 5, max: 1440]
   end
 
   def current do

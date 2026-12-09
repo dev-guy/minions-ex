@@ -1,11 +1,14 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
-import { loadWorkspace } from "./api";
+import { headers, loadWorkspace, rpc, unwrap } from "./api";
 import { ExternalLink } from "./external_link";
 import { LinkIcon } from "./link_icons";
+import { RefreshIconButton } from "./refresh_icon_button";
+import { refreshDirectory } from "./branch_name";
 
-// Reads titles from the cached workspace without fetching it.
-function usePullRequestTitle(href: string) {
+// Reads the PR's title, and what to refresh it through (its directory, else
+// its work item), from the cached workspace without fetching it.
+function useCachedPullRequest(href: string) {
   const workspace = useQuery({
     queryKey: ["dashboard", "workspace"],
     queryFn: loadWorkspace,
@@ -13,14 +16,28 @@ function usePullRequestTitle(href: string) {
   });
   const url = href.toLowerCase();
   const data = workspace.data;
-  return (
-    data?.directories.find((d) => d.prUrl?.toLowerCase() === url)?.prTitle ||
-    data?.prs.find((pr) => pr.url.toLowerCase() === url)?.title
+  const directory = data?.directories.find(
+    (d) => d.prUrl?.toLowerCase() === url,
   );
+  const pr = data?.prs.find((p) => p.url.toLowerCase() === url);
+  const workItemId = pr?.workItemId;
+  const refresh = directory?.available
+    ? refreshDirectory(directory.id)
+    : workItemId
+      ? () =>
+          unwrap(
+            rpc.refreshWorkItemPullRequest({
+              headers: headers(),
+              input: { workItemId },
+            }),
+          )
+      : undefined;
+  return { title: directory?.prTitle || pr?.title, refresh };
 }
 
-// A GitHub pull request link with "#number: title" on hover. With `icon`, the
-// PR glyph leads the label inside the link.
+// A GitHub pull request link with "#number: title" on hover, followed by a
+// refresh button when the PR belongs to a directory or work item. With `icon`,
+// the PR glyph leads the label inside the link.
 export function PullRequestLink({
   href,
   title,
@@ -59,10 +76,10 @@ function TitledPullRequestLink({
   icon: boolean;
   children: React.ReactNode;
 }) {
-  const cachedTitle = usePullRequestTitle(href);
-  const prTitle = title || cachedTitle;
+  const cached = useCachedPullRequest(href);
+  const prTitle = title || cached.title;
   const number = href.match(/\/pull\/(\d+)/)?.[1];
-  return (
+  const link = (
     <ExternalLink
       href={href}
       tooltip={prTitle && (number ? `#${number}: ${prTitle}` : prTitle)}
@@ -72,5 +89,12 @@ function TitledPullRequestLink({
       {icon && <LinkIcon kind="pr" />}
       <span className="external-link-label">{children}</span>
     </ExternalLink>
+  );
+  if (!cached.refresh) return link;
+  return (
+    <span className="pull-request-link-actions">
+      {link}
+      <RefreshIconButton label="Refresh PR" refresh={cached.refresh} />
+    </span>
   );
 }

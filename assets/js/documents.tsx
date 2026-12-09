@@ -7,7 +7,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import Quill, { Delta } from "quill";
-import { addDays, format, parse } from "date-fns";
+import { BlockEmbed } from "quill/blots/block";
+import { addDays, parse } from "date-fns";
+import { formatDate, formatDateTime } from "./dates";
 import { headers, rpc, unwrap } from "./api";
 import { ticketUrlPrefix } from "./linear_workspace";
 import { ticketUrl } from "./ticket_link";
@@ -61,6 +63,14 @@ type Target = {
   authoredByMe: boolean;
 };
 
+// A horizontal line, typed as --- at the start of a line.
+class Divider extends BlockEmbed {
+  static blotName = "divider";
+  static tagName = "hr";
+}
+Quill.register(Divider);
+const BLOCK_FORMATS = ["header", "list", "blockquote", "code-block"];
+
 const FORMATS = [
   "header",
   "bold",
@@ -72,6 +82,7 @@ const FORMATS = [
   "code-block",
   "link",
   "image",
+  "divider",
 ];
 const TOOLBAR = [
   [{ header: [1, 2, 3, false] }],
@@ -175,6 +186,10 @@ type HistoryPage = {
   count: number;
   hasMore: boolean;
 };
+// Room kept under the line being typed, as the editor's scroll-padding in CSS.
+const SCROLL_ROOM = 20;
+// Space between the top bar and a scrolled-down document page, as in CSS.
+const PAGE_GAP = 16;
 const AUTOSAVE_DELAY = 1_000;
 const AUTOSAVE_MAX_WAIT = 3_000;
 // Saves after a version is this old start a new version instead of updating it.
@@ -183,8 +198,8 @@ const TICKET = /\b[A-Z]{2,}-\d+\b/g;
 // Web addresses in plain text; trailing punctuation stays outside the link.
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>"]*[^\s<>"'.,;:!?)\]}]/g;
 
-const today = () => format(new Date(), "yyyy-MM-dd");
-const timestamp = (iso: string) => format(new Date(iso), "yyyy-MM-dd HH:mm");
+const today = () => formatDate(new Date());
+const timestamp = (iso: string) => formatDateTime(iso);
 const sameDraft = (a: Draft, b: Draft) =>
   a.title === b.title &&
   JSON.stringify(a.content) === JSON.stringify(b.content);
@@ -679,6 +694,27 @@ function DocumentWorkspace({
   const [reloading, setReloading] = useState(false);
   const [reloadError, setReloadError] = useState("");
   const [error, setError] = useState("");
+  // The editor and history fill the window, above the rest of the app.
+  const [fullPage, setFullPage] = useState(false);
+  useEffect(() => {
+    if (!fullPage) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    // Esc leaves full page, unless a dialog or menu used it first.
+    const leave = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open]")
+      )
+        setFullPage(false);
+    };
+    window.addEventListener("keydown", leave);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", leave);
+    };
+  }, [fullPage]);
 
   const [offset, setOffset] = useState(0);
   const [filter, setFilter] = useState<HistoryFilter>(() => ({
@@ -811,15 +847,18 @@ function DocumentWorkspace({
       // A new version shifts every page, so fetch them again.
       void cache.invalidateQueries({ queryKey: pageKey });
     } else {
-      cache.setQueriesData<HistoryPage>(
+      // The version count shares the pages' key prefix; it holds a number.
+      cache.setQueriesData<HistoryPage | number>(
         { queryKey: pageKey },
         (page) =>
-          page && {
-            ...page,
-            results: page.results.map((row) =>
-              row.id === saved.id ? saved : row,
-            ),
-          },
+          typeof page === "object"
+            ? {
+                ...page,
+                results: page.results.map((row) =>
+                  row.id === saved.id ? saved : row,
+                ),
+              }
+            : page,
       );
     }
   };
@@ -896,8 +935,30 @@ function DocumentWorkspace({
   const shown = pastId ? past.data : null;
 
   return (
-    <div className="document-page">
+    <div
+      id="document-page"
+      className={`document-page${fullPage ? " document-page-full" : ""}`}
+    >
       <section className="panel document-main" aria-label={TYPE_LABELS[type]}>
+        <div className="document-full-page-toggle">
+          {fullPage ? (
+            <IconButton
+              id="document-full-page"
+              icon="hero-arrows-pointing-in"
+              label="Exit full page"
+              tooltip="Exit full page (Esc)"
+              onClick={() => setFullPage(false)}
+            />
+          ) : (
+            <IconButton
+              id="document-full-page"
+              icon="hero-arrows-pointing-out"
+              label="Full page"
+              tooltip={`Show the ${type} and its history in the whole window`}
+              onClick={() => setFullPage(true)}
+            />
+          )}
+        </div>
         {pastId && (
           <>
             {past.isError ? (
@@ -910,12 +971,9 @@ function DocumentWorkspace({
             ) : (
               <>
                 <header className="document-header">
-                  <div>
-                    <div className="document-title-row">
-                      <h2 id="document-heading">{shown.title}</h2>
-                      <TypeChip type={type} />
-                    </div>
-                    <RevisionMeta revision={shown} />
+                  <div className="document-title-row">
+                    <h2 id="document-heading">{shown.title}</h2>
+                    <TypeChip type={type} />
                   </div>
                   <button
                     id="document-restore"
@@ -1119,15 +1177,6 @@ function DocumentWorkspace({
   );
 }
 
-function RevisionMeta({ revision }: { revision: RevisionSummary }) {
-  return (
-    <p className="document-meta muted">
-      <KindBadge kind={revision.kind} /> Saved by{" "}
-      {revision.authorName ?? "Unknown"} · {timestamp(revision.updatedAt)}
-    </p>
-  );
-}
-
 function TypeChip({ type }: { type: DocumentType }) {
   return (
     <span className={`document-type document-type-${type}`}>
@@ -1272,7 +1321,12 @@ function DocumentEditor({
         if (!inPlace) versionClosed.current = false;
         savedRef.current = sending;
         onSavedRef.current(saved, !inPlace);
-        setStatus(sameDraft(draftRef.current, sending) ? "saved" : "pending");
+        if (sameDraft(draftRef.current, sending)) setStatus("saved");
+        else {
+          // Edited while sending, perhaps back to the text saved before.
+          setStatus("pending");
+          debounceTimer.current ??= window.setTimeout(persist, AUTOSAVE_DELAY);
+        }
       } catch (failure) {
         failed.current = true;
         const text = message(failure, `Could not save the ${type}`);
@@ -1325,7 +1379,13 @@ function DocumentEditor({
     draftRef.current = next;
     setDraft(next);
     setNotice("");
-    if (sameDraft(next, savedRef.current)) return;
+    // Edits undone back to the saved text leave nothing to send. A save
+    // already sending reschedules itself when it lands.
+    if (sameDraft(next, savedRef.current)) {
+      clearTimers();
+      setStatus((status) => (status === "pending" ? "saved" : status));
+      return;
+    }
     setCheckpointed(false);
     setStatus("pending");
     window.clearTimeout(debounceTimer.current);
@@ -1498,7 +1558,6 @@ function DocumentEditor({
           </div>
         </div>
       )}
-      <RevisionMeta revision={source} />
       <RichText
         id="document-editor"
         initial={initial.content}
@@ -1543,7 +1602,7 @@ function DocumentEditor({
             : status === "pending"
               ? "Unsaved changes"
               : status === "saved"
-                ? "All changes saved"
+                ? `All changes saved ${timestamp(target.current.updatedAt)}`
                 : "Changes save automatically"}
         </span>
         {/* The tip sits on a wrapper: disabled buttons get no hover. */}
@@ -1834,6 +1893,32 @@ function RichText({
       modules: {
         toolbar: editable ? TOOLBAR : false,
         uploader: { mimetypes: IMAGE_TYPES, handler: insertImages },
+        keyboard: {
+          bindings: {
+            // The third dash of a plain line that is only dashes draws a
+            // horizontal line.
+            divider: {
+              key: "-",
+              collapsed: true,
+              prefix: /^--$/,
+              suffix: /^$/,
+              handler(
+                this: { quill: Quill },
+                range: { index: number },
+                context: { format: Record<string, unknown> },
+              ) {
+                // Lists, headings, quotes and code keep their dashes.
+                if (BLOCK_FORMATS.some((name) => context.format[name]))
+                  return true;
+                const start = range.index - 2;
+                this.quill.deleteText(start, 2, "user");
+                this.quill.insertEmbed(start, "divider", true, "user");
+                this.quill.setSelection(start + 1, "silent");
+                return false;
+              },
+            },
+          },
+        },
       },
       formats: FORMATS,
       readOnly: !editable,
@@ -1938,34 +2023,109 @@ function RichText({
       event.target.alt = "Image deleted";
       event.target.classList.add("document-image-missing");
     };
-    // Fills the window down to the Save bar, so the editor's bottom shows
-    // without scrolling the page; the CSS keeps at least five lines.
+    // Sizes the editor so the document page fills the window below the top
+    // bar. Scrolled down, the page's top sits a gap under the top bar. Above
+    // that, while the Documents panel still shows, the editor and History are
+    // shorter by its height, so the Save bar still sits at the window's bottom.
+    // The page keeps the scrolled-down height, so the scroll range stays put.
+    // The CSS keeps at least five lines.
     const fit = () => {
       const panel = element.closest<HTMLElement>(".document-main");
       const editorBox = quill.root.getBoundingClientRect();
-      // Everything under the editor: the rest of the panel, then the bottom
-      // padding, borders and margins of the panel and its ancestors.
-      let below = panel
-        ? panel.getBoundingClientRect().bottom - editorBox.bottom
-        : 0;
-      for (let node: Element | null = panel; node; node = node.parentElement) {
+      // In full page the panel is a fixed box: fill it, down to whatever
+      // follows the editor (the Save bar, notices).
+      if (panel?.closest(".document-page-full")) {
+        const style = getComputedStyle(panel);
+        const contentBottom = Math.max(
+          ...[...panel.children].map(
+            (child) => child.getBoundingClientRect().bottom,
+          ),
+        );
+        const height = `${Math.floor(
+          panel.getBoundingClientRect().bottom -
+            parseFloat(style.borderBottomWidth) -
+            parseFloat(style.paddingBottom) -
+            (contentBottom - editorBox.bottom) -
+            editorBox.top,
+        )}px`;
+        if (element.style.getPropertyValue("--document-editor-fit") !== height)
+          element.style.setProperty("--document-editor-fit", height);
+        return;
+      }
+      const page = element.closest<HTMLElement>(".document-page");
+      if (!panel || !page) return;
+      const pageBox = page.getBoundingClientRect();
+      // Under the page: the bottom padding, borders and margins of it and its
+      // ancestors.
+      let belowPage = 0;
+      for (let node: Element | null = page; node; node = node.parentElement) {
         const style = getComputedStyle(node);
-        below +=
+        belowPage +=
           parseFloat(style.marginBottom) +
-          (node === panel
+          (node === page
             ? 0
             : parseFloat(style.paddingBottom) +
               parseFloat(style.borderBottomWidth));
       }
-      const top = editorBox.top + window.scrollY;
-      const height = `${Math.floor(window.innerHeight - top - below)}px`;
-      if (element.style.getPropertyValue("--document-editor-fit") !== height)
-        element.style.setProperty("--document-editor-fit", height);
+      const topbar = document.querySelector(".topbar");
+      const pinnedTop =
+        (topbar ? topbar.getBoundingClientRect().bottom : 0) + PAGE_GAP;
+      const pageHeight = Math.floor(window.innerHeight - pinnedTop - belowPage);
+      // How far the page still is from where it pins.
+      const shrink = Math.max(0, Math.round(pageBox.top - pinnedTop));
+      // The panel above and below the editor.
+      const around =
+        editorBox.top -
+        pageBox.top +
+        (panel.getBoundingClientRect().bottom - editorBox.bottom);
+      const set = (target: HTMLElement, name: string, value: number) => {
+        if (target.style.getPropertyValue(name) !== `${value}px`)
+          target.style.setProperty(name, `${value}px`);
+      };
+      set(page, "--document-page-height", pageHeight);
+      set(page, "--document-panel-height", pageHeight - shrink);
+      set(
+        element,
+        "--document-editor-fit",
+        Math.floor(pageHeight - shrink - around),
+      );
     };
     const layout = new ResizeObserver(fit);
+    // Keeps the line being typed in view: inside the editor, which a notice or
+    // error under it can shrink, and above the Save bar, which sticks over the
+    // editor's bottom until the page is scrolled down.
+    const revealCaret = () => {
+      const range = quill.getSelection();
+      if (!range || !quill.hasFocus()) return;
+      quill.scrollSelectionIntoView();
+      const bar = element
+        .closest(".document-main")
+        ?.querySelector(".document-save-bar");
+      const bounds = quill.getBounds(range.index, range.length);
+      if (!bar || !bounds) return;
+      const box = quill.container.getBoundingClientRect();
+      // The line and the room under it, which near the end is the editor's
+      // bottom edge.
+      const bottom = Math.min(
+        box.bottom,
+        box.top + bounds.bottom + SCROLL_ROOM,
+      );
+      const hidden = bottom - bar.getBoundingClientRect().top + 8;
+      if (hidden > 0) window.scrollBy(0, hidden);
+    };
+    const keepCaret = new ResizeObserver(revealCaret);
+    keepCaret.observe(quill.root);
+    const typed = (_delta: unknown, _old: unknown, source: string) => {
+      if (source === "user") requestAnimationFrame(revealCaret);
+    };
+    quill.on("text-change", typed);
     const page = element.closest(".documents");
     if (page) layout.observe(page);
+    // Entering or leaving full page resizes the panel.
+    const panel = element.closest(".document-main");
+    if (panel) layout.observe(panel);
     window.addEventListener("resize", fit);
+    window.addEventListener("scroll", fit, { passive: true });
     fit();
     quill.root.addEventListener("mouseover", showTooltip);
     quill.root.addEventListener("mouseout", hideTooltip);
@@ -1976,7 +2136,10 @@ function RichText({
     return () => {
       window.clearTimeout(linkTimer);
       layout.disconnect();
+      keepCaret.disconnect();
+      quill.off("text-change", typed);
       window.removeEventListener("resize", fit);
+      window.removeEventListener("scroll", fit);
       quill.root.removeEventListener("mouseover", showTooltip);
       quill.root.removeEventListener("mouseout", hideTooltip);
       quill.root.removeEventListener("click", chooseImage);

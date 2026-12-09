@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { jumpButtonPositions } from "./jump_button";
 
 // Distance from the viewport top to just below the app header, or below the
-// Directories view's tab bar, which sticks under it.
+// view's tab bar, which sticks under it.
 const topbarBottom = (element: Element) => {
   const shell = element.closest(".app-shell");
   return Math.max(
     shell?.querySelector(".topbar")?.getBoundingClientRect().bottom || 0,
-    shell?.querySelector(".directories-button-bar")?.getBoundingClientRect()
-      .bottom || 0,
+    shell?.querySelector(".sticky-tab-bar")?.getBoundingClientRect().bottom ||
+      0,
   );
 };
 

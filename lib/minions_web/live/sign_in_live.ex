@@ -18,11 +18,7 @@ defmodule MinionsWeb.SignInLive do
   def render(assigns) do
     ~H"""
     <div class="min-h-screen flex flex-col items-center justify-center gap-8 px-4 py-12 dark:bg-gray-900">
-      <.link
-        href={~p"/"}
-        id="sign-in-brand"
-        class="flex items-center justify-center gap-3 transition hover:opacity-75"
-      >
+      <div id="sign-in-brand" class="flex items-center justify-center gap-3">
         <span id="sign-in-brand-mark" class="brand-mark" phx-hook="BrandMark" phx-update="ignore">
           <img src={~p"/images/minion-user.png"} width="52" height="45" alt="" />
           <span class="brand-window" aria-hidden="true">
@@ -32,7 +28,7 @@ defmodule MinionsWeb.SignInLive do
         <span class="text-3xl leading-none font-semibold tracking-tight text-gray-900 dark:text-white">
           minions
         </span>
-      </.link>
+      </div>
       <.live_component
         module={SignIn}
         otp_app={@otp_app}
