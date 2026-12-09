@@ -704,96 +704,100 @@ function InboxRow({
         {session.links && (
           <div className="agent-inbox-links">{session.links}</div>
         )}
-        <p className="agent-inbox-item-meta">
-          {!session.links && session.ticket && (
-            <span className="agent-inbox-ticket">
-              {session.ticket.identifier}
-            </span>
-          )}
-          {session.name ? (
-            <span>{session.name}</span>
-          ) : (
-            !session.loading && <span>Unknown session</span>
-          )}
-          <ElapsedTime since={Date.parse(item.occurredAt)} />
-          {past ? (
-            <span className="agent-inbox-state">{historyState(item)}</span>
-          ) : (
-            // The chip toggles the item between read and unread.
-            <button
-              id={`agent-inbox-${item.seenAt ? "unread" : "read"}-${item.id}`}
-              type="button"
-              className={`agent-inbox-state agent-inbox-state-${item.seenAt ? "read" : "unread"}`}
-              data-tooltip={
-                item.seenAt
-                  ? "You've seen this. Click to mark it unread."
-                  : "New since you last looked. Click to mark it read."
-              }
-              aria-label={
-                item.seenAt ? "Read. Mark unread" : "Unread. Mark read"
-              }
-              disabled={busy || seen.isPending}
-              onClick={item.seenAt ? markUnread : markRead}
-            >
-              {item.seenAt ? "Read" : "Unread"}
-            </button>
-          )}
-        </p>
+        {/* Who, when and the read chip, with the item's buttons on the right. */}
+        <div className="agent-inbox-item-footer">
+          <p className="agent-inbox-item-meta">
+            {!session.links && session.ticket && (
+              <span className="agent-inbox-ticket">
+                {session.ticket.identifier}
+              </span>
+            )}
+            {session.name ? (
+              <span>{session.name}</span>
+            ) : (
+              !session.loading && <span>Unknown session</span>
+            )}
+            <ElapsedTime since={Date.parse(item.occurredAt)} />
+            {past ? (
+              <span className="agent-inbox-state">{historyState(item)}</span>
+            ) : (
+              // The chip toggles the item between read and unread.
+              <button
+                id={`agent-inbox-${item.seenAt ? "unread" : "read"}-${item.id}`}
+                type="button"
+                className={`agent-inbox-state agent-inbox-state-${item.seenAt ? "read" : "unread"}`}
+                data-tooltip={
+                  item.seenAt
+                    ? "You've seen this. Click to mark it unread."
+                    : "New since you last looked. Click to mark it read."
+                }
+                aria-label={
+                  item.seenAt ? "Read. Mark unread" : "Unread. Mark read"
+                }
+                disabled={busy || seen.isPending}
+                onClick={item.seenAt ? markUnread : markRead}
+              >
+                {item.seenAt ? "Read" : "Unread"}
+              </button>
+            )}
+          </p>
+          <div className="agent-inbox-actions">
+            {previewTarget && (
+              <button
+                id={`agent-inbox-preview-${item.id}`}
+                type="button"
+                className="table-icon-button table-icon-button-small terminal-history-peek"
+                aria-label="Preview terminal"
+                aria-pressed={
+                  preview.showing === `agent:${previewTarget.sessionId}`
+                }
+                data-tooltip="Preview"
+                {...preview.hoverProps(previewTarget)}
+                onClick={(event) =>
+                  preview.toggle(previewTarget, event.currentTarget)
+                }
+              >
+                <span className="hero-eye size-3.5" aria-hidden="true" />
+              </button>
+            )}
+            {/* The main action, Open, comes last on the right. */}
+            {!past && (
+              <button
+                id={`agent-inbox-dismiss-${item.id}`}
+                type="button"
+                className="secondary small"
+                disabled={busy}
+                onClick={dismiss}
+              >
+                Dismiss
+              </button>
+            )}
+            {session.open ? (
+              <button
+                id={`agent-inbox-open-${item.id}`}
+                type="button"
+                title="Open this session's terminal"
+                className="small"
+                onClick={openTerminal}
+              >
+                Open
+              </button>
+            ) : (
+              !session.loading && (
+                <span
+                  id={`agent-inbox-unavailable-${item.id}`}
+                  className="agent-inbox-unavailable"
+                >
+                  Session unavailable
+                </span>
+              )
+            )}
+          </div>
+        </div>
         {error && (
           <p role="alert" className="error">
             {error}
           </p>
-        )}
-      </div>
-      <div className="agent-inbox-actions">
-        {previewTarget && (
-          <button
-            id={`agent-inbox-preview-${item.id}`}
-            type="button"
-            className="table-icon-button table-icon-button-small terminal-history-peek"
-            aria-label="Preview terminal"
-            aria-pressed={
-              preview.showing === `agent:${previewTarget.sessionId}`
-            }
-            data-tooltip="Preview"
-            {...preview.hoverProps(previewTarget)}
-            onClick={(event) =>
-              preview.toggle(previewTarget, event.currentTarget)
-            }
-          >
-            <span className="hero-eye size-3.5" aria-hidden="true" />
-          </button>
-        )}
-        {session.open ? (
-          <button
-            id={`agent-inbox-open-${item.id}`}
-            type="button"
-            title="Open this session's terminal"
-            className="small"
-            onClick={openTerminal}
-          >
-            Open
-          </button>
-        ) : (
-          !session.loading && (
-            <span
-              id={`agent-inbox-unavailable-${item.id}`}
-              className="agent-inbox-unavailable"
-            >
-              Session unavailable
-            </span>
-          )
-        )}
-        {!past && (
-          <button
-            id={`agent-inbox-dismiss-${item.id}`}
-            type="button"
-            className="secondary small"
-            disabled={busy}
-            onClick={dismiss}
-          >
-            Dismiss
-          </button>
         )}
       </div>
     </li>
@@ -917,89 +921,90 @@ function InboxToast({
         dismiss();
       })}
     >
-      <div className="agent-inbox-toast-body">
-        <p className="agent-inbox-toast-title">
-          {notice}
-          {item.toolLabel && (
-            <>
-              {" "}
-              · <code>{item.toolLabel}</code>
-            </>
-          )}
-        </p>
+      {/* Hides the notice; the item stays in the inbox. */}
+      <button
+        id={`agent-inbox-toast-close-${item.id}`}
+        type="button"
+        className="agent-inbox-toast-close"
+        aria-label="Hide this notice; the item stays in the inbox"
+        title="Hide (stays in the inbox)"
+        onClick={dismiss}
+      >
+        ×
+      </button>
+      <p className="agent-inbox-toast-title">
+        {notice}
+        {item.toolLabel && (
+          <>
+            {" "}
+            · <code>{item.toolLabel}</code>
+          </>
+        )}
+      </p>
+      {session.links && (
+        <div className="agent-inbox-links">{session.links}</div>
+      )}
+      {/* Who, with the notice's buttons on the right; Open comes last. */}
+      <div className="agent-inbox-toast-footer">
         <p className="agent-inbox-toast-meta">
           {session.links ? session.name || "Agent session" : meta}
         </p>
-        {session.links && (
-          <div className="agent-inbox-links">{session.links}</div>
-        )}
-        {permission === "default" && (
+        <div className="agent-inbox-toast-actions">
           <button
-            id={`agent-inbox-toast-notify-${item.id}`}
+            id={`agent-inbox-toast-inbox-${item.id}`}
             type="button"
-            className="agent-inbox-toast-notify"
-            onClick={() => void request()}
-          >
-            Get these as browser notifications
-          </button>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className="agent-inbox-toast-actions">
-        {session.open ? (
-          <button
-            id={`agent-inbox-toast-open-${item.id}`}
-            type="button"
-            title="Open this session's terminal"
-            className="small"
+            className="agent-inbox-toast-inbox"
+            aria-label="Open the inbox"
+            title="Open the inbox"
             onClick={() => {
-              openItem();
+              openInbox();
               dismiss();
             }}
           >
-            Open
+            <InboxIcon size={16} />
           </button>
-        ) : null}
-        <button
-          id={`agent-inbox-toast-dismiss-${item.id}`}
-          type="button"
-          title="Dismiss this item in the inbox"
-          className="secondary small"
-          disabled={close.isPending}
-          aria-busy={close.isPending}
-          onClick={dismissItem}
-        >
-          Dismiss
-        </button>
-        {/* Kept clear of where the inbox's own close button opens. */}
-        <button
-          id={`agent-inbox-toast-inbox-${item.id}`}
-          type="button"
-          className="agent-inbox-toast-inbox"
-          aria-label="Open the inbox"
-          title="Open the inbox"
-          onClick={() => {
-            openInbox();
-            dismiss();
-          }}
-        >
-          <InboxIcon size={16} />
-        </button>
-        <button
-          id={`agent-inbox-toast-close-${item.id}`}
-          type="button"
-          className="agent-inbox-toast-close"
-          aria-label="Hide this notice; the item stays in the inbox"
-          title="Hide (stays in the inbox)"
-          onClick={dismiss}
-        >
-          ×
-        </button>
+          <button
+            id={`agent-inbox-toast-dismiss-${item.id}`}
+            type="button"
+            title="Dismiss this item in the inbox"
+            className="secondary small"
+            disabled={close.isPending}
+            aria-busy={close.isPending}
+            onClick={dismissItem}
+          >
+            Dismiss
+          </button>
+          {session.open ? (
+            <button
+              id={`agent-inbox-toast-open-${item.id}`}
+              type="button"
+              title="Open this session's terminal"
+              className="small"
+              onClick={() => {
+                openItem();
+                dismiss();
+              }}
+            >
+              Open
+            </button>
+          ) : null}
+        </div>
       </div>
+      {permission === "default" && (
+        <button
+          id={`agent-inbox-toast-notify-${item.id}`}
+          type="button"
+          className="agent-inbox-toast-notify"
+          onClick={() => void request()}
+        >
+          Get these as browser notifications
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
