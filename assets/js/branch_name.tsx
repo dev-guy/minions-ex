@@ -56,15 +56,28 @@ export function BranchName({
   return (
     <span className="branch-name-actions">
       {repository ? (
-        <a
-          className="branch-link"
-          href={githubBranchUrl(repository, branch)}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Open branch ${branch} on GitHub`}
-        >
-          {chip} <span aria-hidden="true">↗</span>
-        </a>
+        <>
+          <a
+            className="branch-link"
+            href={githubBranchUrl(repository, branch)}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Open branch ${branch} on GitHub`}
+          >
+            {chip}
+          </a>
+          {/* Its own link, so hovering it says where it goes. */}
+          <a
+            className="external-link external-jump-link"
+            href={githubBranchUrl(repository, branch)}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open in GitHub"
+            data-tooltip="Open in GitHub"
+          >
+            <span aria-hidden="true">↗</span>
+          </a>
+        </>
       ) : (
         chip
       )}

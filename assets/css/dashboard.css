@@ -6675,9 +6675,9 @@ dialog.agent-inbox-dialog {
 }
 .agent-inbox-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   padding: 10px 12px;
   border: 1px solid #d6e3f2;
   border-radius: 10px;
@@ -6792,7 +6792,21 @@ dialog button.agent-inbox-state-unread:hover:not(:disabled) {
   background: #fbe5b6;
   box-shadow: 0 1px 3px #8a5a001a;
 }
+/* The card's bottom line: details on the left, buttons on the right. */
+.agent-inbox-item-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 4px;
+}
+dialog.agent-inbox-dialog .agent-inbox-item-footer p.agent-inbox-item-meta {
+  margin: 0;
+  align-items: center;
+}
 .agent-inbox-actions {
+  margin-left: auto;
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -6850,10 +6864,13 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
 .agent-inbox-card-openable {
   cursor: pointer;
 }
+/* A notice card: the × in the top-right corner, details, then a bottom line
+   with who on the left and the buttons on the right. */
 .agent-inbox-toast {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 6px;
   padding: 12px 12px 12px 14px;
   border: 1px solid #f0c4bf;
   border-left: 4px solid #d9483b;
@@ -6862,12 +6879,9 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   box-shadow: 0 10px 30px #1f3a5a2e;
   animation: agent-inbox-toast-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
 }
-.agent-inbox-toast-body {
-  flex: 1 1 auto;
-  min-width: 0;
-}
 .agent-inbox-toast-title {
   margin: 0;
+  padding-right: 28px;
   font-size: 14px;
   font-weight: 650;
   color: #203751;
@@ -6876,12 +6890,20 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   margin: 0;
 }
 .agent-inbox-toast p.agent-inbox-toast-meta {
-  margin-top: 3px;
   color: #5b6f86;
   font-size: 12px;
 }
+.agent-inbox-toast-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 2px;
+}
 .app-shell button.agent-inbox-toast-notify,
 button.agent-inbox-toast-notify {
+  align-self: flex-start;
   margin-top: 4px;
   padding: 0;
   border: 0;
@@ -6897,12 +6919,16 @@ button.agent-inbox-toast-notify {
   white-space: nowrap;
 }
 .agent-inbox-toast-actions {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 4px;
 }
 .app-shell button.agent-inbox-toast-close,
 button.agent-inbox-toast-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
   padding: 2px 8px;
   border: 0;
   background: transparent;
