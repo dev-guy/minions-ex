@@ -84,6 +84,46 @@ defmodule Minions.Agents.TmuxSessionsTest do
     assert blocked.error =~ "Administrator access"
   end
 
+  test "a missing tmux server closes stale records as interrupted, not stopped", %{owner: owner} do
+    alias Minions.Agents.{ActionRun, Session}
+    alias Minions.Workflow.{Store, WorkingDirectory}
+
+    dir = Store.create(WorkingDirectory, %{kind: "directory", path: "/tmp/tmux-cleanup"})
+
+    session =
+      Store.create(Session, %{
+        directory_id: dir.id,
+        owner_id: owner.id,
+        tmux_name: "agent-#{Ash.UUID.generate()}"
+      })
+
+    run =
+      Store.create(ActionRun, %{
+        session_id: session.id,
+        skill: "plain",
+        agent: "codex",
+        status: "running",
+        model: "test",
+        effort: "medium",
+        inputs: %{}
+      })
+
+    Minions.Repo.query!(
+      "UPDATE agent_sessions SET inserted_at = now() - interval '2 minutes' WHERE id = $1",
+      [Ecto.UUID.dump!(session.id)]
+    )
+
+    Application.put_env(:minions, :tmux_command, fn "tmux",
+                                                    ["-L", socket, "list-sessions" | _],
+                                                    _ ->
+      {"no server running on #{socket}", 1}
+    end)
+
+    assert %{closed: 1} = TmuxSessions.close_stale()
+    assert Store.get(Session, session.id).closed_at
+    assert Store.get(ActionRun, run.id).status == "interrupted"
+  end
+
   test "stop targets the signed session, while forged and replaced sessions are rejected", %{
     owner: owner
   } do

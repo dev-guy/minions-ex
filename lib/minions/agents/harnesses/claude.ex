@@ -22,7 +22,10 @@ defmodule Minions.Agents.Harnesses.Claude do
       ["--model", run.model, "--effort", run.effort] ++
       if(Map.get(run, :yolo, false), do: ["--dangerously-skip-permissions"], else: []) ++
       hook_args ++
-      prompt_args(run, harness)
+      case Map.get(run, :inputs, %{})["resume_conversation_id"] do
+        nil -> prompt_args(run, harness)
+        id -> ["--resume", id]
+      end
   end
 
   # A Claude slash command takes the rest of its line as the skill's arguments, so

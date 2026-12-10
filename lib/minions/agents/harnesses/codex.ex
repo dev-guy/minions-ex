@@ -7,7 +7,10 @@ defmodule Minions.Agents.Harnesses.Codex do
 
   @impl true
   def argv(run, harness, cwd, hook_args) do
+    conversation = Map.get(run, :inputs, %{})["resume_conversation_id"]
+
     [Runtime.executable!(Runtime.agent_executable(harness.key))] ++
+      if(conversation, do: ["resume"], else: []) ++
       if(Runtime.fullscreen?(run), do: [], else: ["--no-alt-screen"]) ++
       permission_args(Map.get(run, :yolo, false)) ++
       hook_args ++
@@ -20,7 +23,7 @@ defmodule Minions.Agents.Harnesses.Codex do
         "multi_agent",
         "-C",
         cwd
-      ]
+      ] ++ List.wrap(conversation)
   end
 
   defp permission_args(true), do: ["--dangerously-bypass-approvals-and-sandbox"]

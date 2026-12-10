@@ -30,7 +30,12 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { IconButton } from "./icon_button";
 import { createRoot } from "react-dom/client";
 import { setIdleTimeoutMinutes, startIdleLogout } from "./idle_logout";
-import { SessionSettings, formatMinutes } from "./session_settings";
+import {
+  SessionSettings,
+  formatMinutes,
+  idleTimeoutOptions,
+  idleTimeoutWarning,
+} from "./session_settings";
 import { ElapsedTime } from "./elapsed_time";
 import {
   compareColumns,
@@ -1027,32 +1032,6 @@ function ReviewCheckCell({
     </div>
   );
 }
-// Idle timeout choices: the system default, then lengths up to the maximum. A saved
-// choice is always listed so the dialog shows it.
-function idleTimeoutOptions(
-  defaultMinutes: number,
-  maxMinutes: number,
-  current: number | null,
-) {
-  const minutes = [
-    ...new Set([
-      ...[15, 30, 60, 120, 240, 480, 1440].filter((m) => m <= maxMinutes),
-      maxMinutes,
-      ...(current ? [current] : []),
-    ]),
-  ].sort((a, b) => a - b);
-  return [
-    {
-      value: "default",
-      label: `Use default (${formatMinutes(defaultMinutes)})`,
-    },
-    ...minutes.map((value) => ({
-      value: String(value),
-      label: formatMinutes(value),
-    })),
-  ];
-}
-
 type DialogConfig = {
   title: string;
   description?: string;
@@ -3696,10 +3675,7 @@ function App() {
             idleMax,
             d.session.idle_timeout_minutes ?? null,
           ),
-          warning: (value) =>
-            value !== "default" && Number(value) > idleDefault
-              ? `Longer than the ${formatMinutes(idleDefault)} default. An unattended browser stays signed in, with access to this machine's terminals, for that long.`
-              : null,
+          warning: (value) => idleTimeoutWarning(value, idleDefault),
         },
       ],
       submit: "Save profile",
@@ -4533,6 +4509,35 @@ function App() {
       statusFilter.length > 0,
     ].filter(Boolean).length;
     const cards = view === "work" && workspaceLayout === "cards";
+    // Sits with the column names: the table's sticky header, or the cards' sort bar.
+    const layoutToggle = (
+      <div
+        className="workspace-layout-toggle"
+        role="group"
+        aria-label="Workspace view"
+      >
+        <button
+          id="workspace-table-view"
+          type="button"
+          aria-pressed={workspaceLayout === "table"}
+          aria-label="Table view"
+          title="Table view"
+          onClick={() => setWorkspaceLayout("table")}
+        >
+          <WorkspaceLayoutIcon layout="table" />
+        </button>
+        <button
+          id="workspace-cards-view"
+          type="button"
+          aria-pressed={workspaceLayout === "cards"}
+          aria-label="Cards view"
+          title="Cards view"
+          onClick={() => setWorkspaceLayout("cards")}
+        >
+          <WorkspaceLayoutIcon layout="cards" />
+        </button>
+      </div>
+    );
     const DirectoryControls = cards ? CardDirectoryControls : React.Fragment;
     const CollectionWrapper = cards ? "div" : TableScroll;
     const Collection = cards ? "div" : "table";
@@ -4832,56 +4837,31 @@ function App() {
               role="group"
               aria-label="Workspace filters"
             >
-              <div className="workspace-filters-heading">
-                <span>Filters</span>
-                <FilterCountChip
-                  id="clear-workspace-filters"
-                  count={activeFilterCount}
-                  clearLabel="Clear filters"
-                  onClear={() => {
-                    setDirectoryNameFilter("");
-                    setWorkspaceRepositoryFilter("");
-                    setWorkspaceTicketFilter("");
-                    setWorkspaceDescriptionFilter("");
-                    setWorkspacePrFilter("");
-                    setWorkspaceBranchFilter("");
-                    setWorkspaceReservationFilter("");
-                    setWorkspaceChecksFilter("");
-                    setWorkspaceApprovalFilter("");
-                    setWorkspaceAnalysisFilter("");
-                    setWorkspaceGitFilter("");
-                    setWorkspacePrStatusFilter("");
-                    setWorkspaceConflictsFilter("");
-                    setWorkspaceStatusFilter("");
-                  }}
-                />
-                <div
-                  className="workspace-layout-toggle"
-                  role="group"
-                  aria-label="Workspace view"
-                >
-                  <button
-                    id="workspace-table-view"
-                    type="button"
-                    aria-pressed={workspaceLayout === "table"}
-                    aria-label="Table view"
-                    title="Table view"
-                    onClick={() => setWorkspaceLayout("table")}
-                  >
-                    <WorkspaceLayoutIcon layout="table" />
-                  </button>
-                  <button
-                    id="workspace-cards-view"
-                    type="button"
-                    aria-pressed={workspaceLayout === "cards"}
-                    aria-label="Cards view"
-                    title="Cards view"
-                    onClick={() => setWorkspaceLayout("cards")}
-                  >
-                    <WorkspaceLayoutIcon layout="cards" />
-                  </button>
+              {activeFilterCount > 0 && (
+                <div className="workspace-filters-heading">
+                  <FilterCountChip
+                    id="clear-workspace-filters"
+                    count={activeFilterCount}
+                    clearLabel="Clear filters"
+                    onClear={() => {
+                      setDirectoryNameFilter("");
+                      setWorkspaceRepositoryFilter("");
+                      setWorkspaceTicketFilter("");
+                      setWorkspaceDescriptionFilter("");
+                      setWorkspacePrFilter("");
+                      setWorkspaceBranchFilter("");
+                      setWorkspaceReservationFilter("");
+                      setWorkspaceChecksFilter("");
+                      setWorkspaceApprovalFilter("");
+                      setWorkspaceAnalysisFilter("");
+                      setWorkspaceGitFilter("");
+                      setWorkspacePrStatusFilter("");
+                      setWorkspaceConflictsFilter("");
+                      setWorkspaceStatusFilter("");
+                    }}
+                  />
                 </div>
-              </div>
+              )}
               <div
                 id="workspace-filter-fields"
                 className="workspace-filter-fields"
@@ -5118,6 +5098,7 @@ function App() {
               className="directory-sort-controls"
               aria-label="Workspace sorting"
             >
+              {layoutToggle}
               <div className="actions">
                 Sort by {columnHeaders.priority}
                 {columnHeaders.directory}
@@ -5172,6 +5153,7 @@ function App() {
                   {(view === "work" || directorySorts.length > 0) && (
                     <tr className="table-reset-sorting-row">
                       <th colSpan={columnOrder.length}>
+                        {view === "work" && layoutToggle}
                         {directorySorts.length > 0 && (
                           <button
                             id={
@@ -7715,6 +7697,7 @@ function App() {
                   >
                     <SessionSettings
                       admin={!!d?.session.admin}
+                      choice={d?.session.idle_timeout_minutes ?? null}
                       onSaved={() => void query.refetch()}
                     />
                   </div>

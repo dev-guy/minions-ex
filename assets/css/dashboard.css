@@ -249,6 +249,76 @@ a:hover {
 }
 /* Ducks out the top, then falls back in from the sky, squashes on landing and
    bounces twice. Squashes happen about the feet, the default origin. */
+/* Transporter: the minion dissolves into a rising column of sparkles, the box
+   stands empty for a beat, then the sparkles gather and it beams back in. */
+.brand-mark[data-animation="transporter"] .brand-window img {
+  animation: brand-transport 3.2s ease-in-out;
+}
+.brand-mark[data-animation="transporter"] .brand-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, #fff 0 0.6px, transparent 1.1px),
+    radial-gradient(circle, #fde68a 0 0.5px, transparent 1px),
+    repeating-linear-gradient(
+      90deg,
+      rgb(186 230 253 / 0.55) 0 1px,
+      transparent 1px 3px
+    );
+  background-size:
+    4px 5px,
+    3px 7px,
+    auto;
+  background-position:
+    0 0,
+    1.5px 2px,
+    0 0;
+  mix-blend-mode: screen;
+  animation:
+    brand-transport-sparkle 3.2s ease-in-out,
+    brand-transport-rise 0.5s linear infinite;
+}
+@keyframes brand-transport {
+  0%,
+  100% {
+    opacity: 1;
+    filter: none;
+  }
+  18% {
+    opacity: 0.85;
+    filter: brightness(2.2) saturate(0.4);
+  }
+  38%,
+  62% {
+    opacity: 0;
+    filter: brightness(4) saturate(0);
+  }
+  82% {
+    opacity: 0.85;
+    filter: brightness(2.2) saturate(0.4);
+  }
+}
+@keyframes brand-transport-sparkle {
+  0%,
+  50%,
+  100% {
+    opacity: 0;
+  }
+  22%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes brand-transport-rise {
+  to {
+    background-position:
+      0 -10px,
+      1.5px -12px,
+      0 0;
+  }
+}
 @keyframes brand-drop {
   0% {
     transform: translateY(0);
@@ -1145,7 +1215,11 @@ dialog textarea {
   padding-block: 8px 0;
   border-bottom: 0;
 }
+/* The hint shares the line with Reset sorting (and Workspace's view toggle). */
 .app-shell .table-reset-sorting-row small {
+  display: inline;
+  margin-top: 0;
+  vertical-align: middle;
   font-size: 11px;
   font-weight: 400;
 }
@@ -1602,6 +1676,48 @@ dialog .dialog-radios input {
   gap: 9px;
   margin-top: 25px;
 }
+.directory-conversations-dialog code {
+  overflow-wrap: anywhere;
+}
+
+/* YOLO is dangerous, so wherever it's on it shows in red. */
+.agent-yolo-toggle.yolo-on,
+.directory-conversations-dialog .yolo-on,
+.directory-conversations-dialog .agent-run-settings > small.yolo-warning {
+  color: #c2414b;
+  font-weight: 650;
+}
+
+dialog label.directory-conversations-toggle {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+dialog label.directory-conversations-toggle input {
+  width: auto;
+  margin: 0;
+}
+
+.directory-conversations-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.directory-conversations-list > li {
+  padding: 10px 0;
+  border-bottom: 1px solid #d8e1d2;
+}
+
+.directory-conversations-list small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.directory-conversations-pagination {
+  margin-right: auto;
+}
+
 @media (max-width: 1100px) {
   .sidebar {
     width: 190px;
@@ -2906,7 +3022,7 @@ html:has(.agent-overlay) {
   justify-content: flex-end;
   flex-wrap: wrap;
   margin-left: auto;
-  gap: 20px;
+  gap: 10px;
 }
 .app-shell details.user-account-menu {
   position: relative;
@@ -3000,19 +3116,13 @@ html:has(.agent-overlay) {
 }
 @media (max-width: 1100px) {
   .topbar-account {
-    gap: 12px;
+    gap: 8px;
   }
   /* Outranks the base .workspace-topbar gap, which is declared later. */
   .topbar.workspace-topbar {
     column-gap: 16px;
   }
 }
-@media (max-width: 600px) {
-  .topbar-account {
-    gap: 10px;
-  }
-}
-
 @media (max-width: 1100px) {
   .directory-sort-controls {
     padding-inline: 16px;
@@ -3815,8 +3925,9 @@ html:has(.agent-overlay) {
   padding-block: 12px;
 }
 .workspace-layout-toggle {
-  margin-left: auto;
+  margin-right: 12px;
   display: inline-flex;
+  vertical-align: middle;
   gap: 3px;
   padding: 3px;
   border: 1px solid #c4d9f1;
@@ -6248,6 +6359,17 @@ dialog button.reminder-dismiss {
 .app-shell .table-icon-button.terminal-history-peek[aria-pressed="true"] {
   background: #d9eaff;
   color: #245fa5;
+}
+
+/* The Sessions button and Browse sit side by side in the actions column. */
+.directory-session-buttons {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.directory-session-buttons > button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* A workspace's Sessions button leads with its session count in a circle. */

@@ -1,4 +1,5 @@
 import { SessionHistoryButtons } from "./terminal_history_menu";
+import { DirectoryConversations } from "./directory_conversations";
 import { useOpenShell } from "./new_workspace_terminal";
 import { AgentDialog, AgentSessionActions } from "./agent_actions";
 import { useSkillDefinitions, type ActionKind } from "./skills";
@@ -274,27 +275,47 @@ export function WorkspaceTerminals({
           }}
         />
       )}
-      {!initialSession && workspaceSessions.sessions.length > 0 && (
-        <button
-          id={`workspace-sessions-${directory.id}`}
-          className="secondary small session-count-button"
-          title="Open sessions"
-          aria-label={`Open sessions for ${directory.title || directory.path}`}
-          onClick={() => {
-            const sessions = workspaceSessions.sessions;
-            selectSession(
-              sessionKey(
-                lastVisitedSession(directory.id, sessions) || sessions[0],
-              ),
-            );
-            setBrowsing(true);
-          }}
-        >
-          <span className="session-count">
-            {workspaceSessions.sessions.length}
-          </span>
-          Sessions
-        </button>
+      {/* The open-session shortcut and the session browser share one row. */}
+      {!initialSession && (
+        <div className="directory-session-buttons">
+          {workspaceSessions.sessions.length > 0 && (
+            <button
+              id={`workspace-sessions-${directory.id}`}
+              className="secondary small session-count-button"
+              title="Open sessions"
+              aria-label={`Open sessions for ${directory.title || directory.path}`}
+              onClick={() => {
+                const sessions = workspaceSessions.sessions;
+                selectSession(
+                  sessionKey(
+                    lastVisitedSession(directory.id, sessions) || sessions[0],
+                  ),
+                );
+                setBrowsing(true);
+              }}
+            >
+              <span className="session-count">
+                {workspaceSessions.sessions.length}
+              </span>
+              Sessions
+            </button>
+          )}
+          <DirectoryConversations
+            id={directory.id}
+            path={directory.path}
+            name={
+              directory.title ||
+              directory.path.split("/").filter(Boolean).at(-1) ||
+              directory.path
+            }
+            branch={directory.branch}
+            label={
+              workspaceSessions.sessions.length > 0
+                ? "Browse"
+                : "Browse sessions"
+            }
+          />
+        </div>
       )}
       {visible &&
         createPortal(

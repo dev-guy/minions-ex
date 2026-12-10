@@ -620,7 +620,8 @@ export function AgentDialog({
               </div>
             )}
             <label>
-              Model
+              {/* A skill's launch saves its model and effort; a plain session's doesn't. */}
+              Model{skillKey && " (Saved)"}
               <ModelPicker
                 // A harness switch resets "Other…" along with the model.
                 key={agent}
@@ -631,7 +632,7 @@ export function AgentDialog({
               />
             </label>
             <label>
-              Reasoning effort
+              Reasoning effort{skillKey && " (Saved)"}
               <select
                 aria-label="Reasoning effort"
                 value={(effort ?? details.data?.profile.effort) || ""}
@@ -642,7 +643,7 @@ export function AgentDialog({
                 ))}
               </select>
             </label>
-            <label className="agent-yolo-toggle">
+            <label className={`agent-yolo-toggle ${yolo ? "yolo-on" : ""}`}>
               <input
                 type="checkbox"
                 checked={yolo}
@@ -652,7 +653,7 @@ export function AgentDialog({
             </label>
             <small>
               YOLO disables approval prompts and sandbox restrictions for this
-              run. These choices do not change Settings.
+              run.
             </small>
             {inline && (
               <>

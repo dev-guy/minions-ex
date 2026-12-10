@@ -5,10 +5,12 @@ defmodule Minions.Agents.Actions do
   alias Minions.Agents.{
     ActionRun,
     Harnesses,
+    Notification,
     Runtime,
     Session,
     SessionColor,
     Shells,
+    ShellSession,
     SkillContext,
     SkillDefinition,
     SkillForm,
@@ -86,6 +88,43 @@ defmodule Minions.Agents.Actions do
         end)
         |> Enum.sort_by(& &1.inserted_at, :desc)
     }
+  end
+
+  defp execute("directory_conversations", %{"directory_id" => id} = params, actor) do
+    directory = get(WorkingDirectory, id)
+    offset = params["offset"] || 0
+    unless is_integer(offset) and offset >= 0, do: fail("invalid_offset", "Invalid session page.")
+
+    agents =
+      for {session, run, _, at} = entry <- conversations(id, actor),
+          run.status != "stopped" or params["include_stopped"] == true,
+          do: {at, session.id, {:agent, entry}}
+
+    owner_id = actor.id
+
+    shells =
+      ShellSession
+      |> Ash.Query.filter(directory_id == ^id and owner_id == ^owner_id and is_nil(closed_at))
+      |> Ash.read!()
+      |> Enum.filter(&Runtime.alive?(&1.tmux_name))
+      |> Enum.map(&{&1.inserted_at, &1.id, {:shell, &1}})
+
+    entries =
+      (agents ++ shells)
+      |> Enum.sort_by(fn {at, id, _} -> {DateTime.to_unix(at, :microsecond), id} end, :desc)
+      |> Enum.drop(offset)
+      |> Enum.take(11)
+
+    rows = for {_, _, entry} <- Enum.take(entries, 10), do: conversation_row(directory, entry)
+    %{rows: rows, has_more: length(entries) > 10}
+  end
+
+  defp execute("resume_conversation", %{"session_id" => id} = params, actor) do
+    source = owned!(id, actor.id)
+    # Serialize per checkout and owner, including double clicks from different tabs.
+    :global.trans({{__MODULE__, actor.id, source.directory_id}, self()}, fn ->
+      resume_conversation!(source, Map.take(params, ["model", "effort", "yolo"]), actor)
+    end)
   end
 
   defp execute("list_tmux_sessions", _, actor), do: Minions.Agents.TmuxSessions.list(actor.id)
@@ -393,6 +432,154 @@ defmodule Minions.Agents.Actions do
       do: Minions.Agents.Profiles.save!(harness, base, settings.model, settings.effort)
   end
 
+  # Correlate only IDs already accepted by the launch-scoped hook ingester.
+  # A resumed launch keeps its target even if it hasn't emitted a hook yet.
+  defp conversations(directory_id, actor) do
+    owner_id = actor.id
+
+    sessions =
+      Session
+      |> Ash.Query.filter(directory_id == ^directory_id and owner_id == ^owner_id)
+      |> Ash.read!()
+
+    ids = Enum.map(sessions, & &1.id)
+    runs = index_by(ActionRun, :session_id, ids)
+
+    events =
+      Notification
+      |> Ash.Query.filter(session_id in ^ids)
+      |> Ash.Query.sort(session_id: :asc, occurred_at: :desc, received_at: :desc, id: :desc)
+      |> Ash.Query.distinct(:session_id)
+      |> Ash.read!(actor: actor)
+      |> Map.new(&{&1.session_id, &1})
+
+    sessions
+    |> Enum.filter(&Map.has_key?(runs, &1.id))
+    |> Enum.map(fn session ->
+      run = refresh(session, runs[session.id])
+      event = events[session.id]
+      id = if event, do: event.provider_session_id, else: run.inputs["resume_conversation_id"]
+      {session, run, id, if(event, do: event.occurred_at, else: session.inserted_at)}
+    end)
+    |> Enum.sort_by(
+      fn {session, _, _, _} ->
+        {DateTime.to_unix(session.inserted_at, :microsecond), session.id}
+      end,
+      :desc
+    )
+    |> Enum.uniq_by(fn {session, run, id, _} -> {run.agent, id || session.id} end)
+    |> Enum.sort_by(
+      fn {session, _, _, last} ->
+        {DateTime.to_unix(last, :microsecond), session.id}
+      end,
+      :desc
+    )
+  end
+
+  defp conversation_row(directory, {:agent, {session, run, conversation, at}}) do
+    snapshot(session, run)
+    |> Map.take([:session_id, :name, :agent, :ticket, :status, :model, :effort, :yolo])
+    |> Map.merge(%{
+      kind: "agent",
+      branch: run.inputs["branch"],
+      last_interaction_at: at,
+      conversation_action: conversation_action(directory, session, run, conversation)
+    })
+  end
+
+  defp conversation_row(_, {:shell, shell}) do
+    %{
+      kind: "shell",
+      session_id: shell.id,
+      name: shell.name,
+      agent: nil,
+      ticket: nil,
+      status: "running",
+      model: nil,
+      effort: nil,
+      yolo: false,
+      branch: nil,
+      last_interaction_at: shell.inserted_at,
+      conversation_action: "open"
+    }
+  end
+
+  defp conversation_action(directory, session, run, id) do
+    harness = Harnesses.get(run.agent)
+
+    cond do
+      live_conversation?(session, run) ->
+        "open"
+
+      directory.removed_at ->
+        "directory_removed"
+
+      run.status in ["starting", "resetting"] ->
+        "starting"
+
+      is_nil(harness) or harness.adapter not in ["codex", "claude", "antigravity"] ->
+        "unsupported"
+
+      not harness.enabled or not Harnesses.installed?(harness) ->
+        "harness_unavailable"
+
+      not match?({:ok, _}, Ecto.UUID.cast(id)) ->
+        "missing_id"
+
+      not is_binary(run.inputs["branch"]) and directory.repository_id ->
+        "unknown_branch"
+
+      true ->
+        "resume"
+    end
+  end
+
+  defp live_conversation?(%{closed_at: nil} = session, run) do
+    run.status != "stopped" and Runtime.alive?(session.tmux_name) and
+      is_nil(Runtime.exit_code(session.tmux_name))
+  end
+
+  defp live_conversation?(_, _), do: false
+
+  defp resume_conversation!(source, choices, actor) do
+    directory = get(WorkingDirectory, source.directory_id)
+
+    {session, run, id, _} =
+      Enum.find(conversations(directory.id, actor), fn {session, _, _, _} ->
+        session.id == source.id
+      end) || fail("stale_conversation", "Refresh the list and select the latest session.")
+
+    case conversation_action(directory, session, run, id) do
+      "open" ->
+        snapshot(session, run)
+
+      "resume" ->
+        target = {:resume, directory.id, session.reservation_id}
+        # The operator's choices, else the conversation's own model, effort and
+        # YOLO mode rather than the plain profile's. An effort the harness no
+        # longer offers falls back to the profile's.
+        params =
+          %{"harness" => run.agent, "yolo" => run.yolo, "model" => run.model}
+          |> Map.merge(
+            if(run.effort in Harnesses.get(run.agent).efforts,
+              do: %{"effort" => run.effort},
+              else: %{}
+            )
+          )
+          |> Map.merge(choices)
+
+        start_run(actor, target, "plain", "plain", params, fn _item, _directory, info ->
+          unless info.branch == run.inputs["branch"],
+            do: fail("branch_changed", "Switch to #{run.inputs["branch"]} before resuming.")
+
+          %{"branch" => info.branch, "resume_conversation_id" => id}
+        end)
+
+      _ ->
+        fail("resume_unavailable", "This conversation cannot be resumed. Refresh the list.")
+    end
+  end
+
   defp start_run(actor, item_id, skill, profile_base, params, inputs_for) do
     harness = harness!(params)
     agent = harness.key
@@ -493,7 +680,10 @@ defmodule Minions.Agents.Actions do
              # Some agents start with their prompt; others have it typed once their
              # screen is ready.
              run =
-               case Harnesses.adapter!(agent).prompt_delivery() do
+               case if(run.inputs["resume_conversation_id"],
+                      do: :argv,
+                      else: Harnesses.adapter!(agent).prompt_delivery()
+                    ) do
                  :argv ->
                    update(run, %{status: "running"})
 
@@ -533,6 +723,17 @@ defmodule Minions.Agents.Actions do
   # The workspace values a skill form starts from, read from the checkout as a start would.
   defp skill_context({item, _reservation, directory}),
     do: SkillContext.build(item, directory, Minions.LocalGit.Discovery.validate!(directory))
+
+  defp launch_context({:resume, id, reservation_id}) do
+    current = find(Reservation, directory_id: id, released_at: nil)
+    reservation = reservation_id && get(Reservation, reservation_id)
+
+    if reservation && (!current || current.work_item_id != reservation.work_item_id),
+      do: fail("reservation_changed", "The directory is no longer reserved for this work item.")
+
+    item = current && get(WorkItem, current.work_item_id)
+    {item, reservation && current, get(WorkingDirectory, id)}
+  end
 
   defp launch_context({:directory, id}) do
     reservation = find(Reservation, directory_id: id, released_at: nil)

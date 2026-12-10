@@ -183,17 +183,20 @@ defmodule Minions.Agents.TmuxSessions do
   end
 
   defp close_records(name) do
-    close_matching(fn ->
-      for resource <- [Session, ShellSession],
-          record <- all(resource),
-          record.tmux_name == name && is_nil(record.closed_at),
-          do: record
-    end)
+    close_matching(
+      fn ->
+        for resource <- [Session, ShellSession],
+            record <- all(resource),
+            record.tmux_name == name && is_nil(record.closed_at),
+            do: record
+      end,
+      "stopped"
+    )
   end
 
-  defp close_matching(records) do
+  defp close_matching(records, reason \\ "interrupted") do
     transaction(fn ->
-      Enum.map(records.(), &close_record/1)
+      Enum.map(records.(), &close_record(&1, reason))
     end)
     |> case do
       {:ok, ids} ->
@@ -205,13 +208,16 @@ defmodule Minions.Agents.TmuxSessions do
     end
   end
 
-  defp close_record(record) do
+  defp close_record(record, reason) do
     timestamp = now()
     update(record, %{closed_at: timestamp})
 
     if match?(%Session{}, record) do
-      if run = find(ActionRun, session_id: record.id),
-        do: update(run, %{status: "stopped", finished_at: run.finished_at || timestamp})
+      if run = find(ActionRun, session_id: record.id) do
+        if reason == "stopped" or run.status in ["starting", "running", "resetting"] do
+          update(run, %{status: reason, finished_at: run.finished_at || timestamp})
+        end
+      end
     end
 
     record.id

@@ -50,6 +50,7 @@ export function PullRequestLink({
   title,
   icon = false,
   refreshable = true,
+  directoryId,
   to,
   children,
 }: {
@@ -58,6 +59,9 @@ export function PullRequestLink({
   icon?: boolean;
   // False leaves out the refresh button, e.g. in compact popups.
   refreshable?: boolean;
+  // The checkout to refresh the PR through when the cached workspace doesn't
+  // say how.
+  directoryId?: string;
   // Where the PR number goes in the app; by default the PR's row in the Pull
   // Requests table. False links only to GitHub.
   to?: string | false;
@@ -78,6 +82,7 @@ export function PullRequestLink({
       title={title}
       icon={icon}
       refreshable={refreshable}
+      directoryId={directoryId}
       to={to}
     >
       {children}
@@ -90,6 +95,7 @@ function TitledPullRequestLink({
   title,
   icon,
   refreshable,
+  directoryId,
   to,
   children,
 }: {
@@ -97,6 +103,7 @@ function TitledPullRequestLink({
   title?: string | null;
   icon: boolean;
   refreshable: boolean;
+  directoryId?: string;
   to?: string | false;
   children: React.ReactNode;
 }) {
@@ -123,11 +130,13 @@ function TitledPullRequestLink({
       <span className="external-link-label">{children}</span>
     </ExternalLink>
   );
-  if (!refreshable || !cached.refresh) return link;
+  const refresh =
+    cached.refresh ?? (directoryId ? refreshDirectory(directoryId) : undefined);
+  if (!refreshable || !refresh) return link;
   return (
     <span className="pull-request-link-actions">
       {link}
-      <RefreshIconButton label="Refresh PR" refresh={cached.refresh} />
+      <RefreshIconButton label="Refresh PR" refresh={refresh} />
     </span>
   );
 }

@@ -134,6 +134,30 @@ defmodule Minions.UserProfileTest do
              save_idle(alice, nil)
   end
 
+  test "the idle timeout can be saved on its own, leaving the name alone" do
+    alice =
+      Ash.Seed.seed!(Minions.Accounts.User, %{
+        email: "idle-only@example.test",
+        first_name: "Alice",
+        last_name: "Example"
+      })
+
+    save = fn minutes ->
+      Minions.Workflow.Commands
+      |> Ash.ActionInput.for_action(:update_idle_timeout, %{idle_timeout_minutes: minutes},
+        actor: alice
+      )
+      |> Ash.run_action()
+    end
+
+    assert {:ok, %{first_name: "Alice", idle_timeout_minutes: 60, idle_effective_minutes: 60}} =
+             save.(60)
+
+    assert {:error, _} = save.(240)
+
+    assert {:ok, %{idle_timeout_minutes: nil, idle_effective_minutes: 30}} = save.(nil)
+  end
+
   test "only administrators change the limits, and a lower maximum caps choices" do
     admin = Ash.Seed.seed!(Minions.Accounts.User, %{email: "admin@example.test", admin: true})
 
