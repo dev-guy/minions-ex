@@ -41,14 +41,11 @@ export type SkillDefinition = {
 export type SkillValue = boolean | number | string | string[] | null;
 export type SkillValues = Record<string, SkillValue>;
 
-// A plain session on a harness, or a skill definition.
-export type ActionKind = `harness:${string}` | `skill:${string}`;
+// A plain session on a harness chosen in the launch form, or a skill definition.
+export type ActionKind = "harness" | `skill:${string}`;
 export const skillKind = (key: string): ActionKind => `skill:${key}`;
-export const harnessKind = (key: string): ActionKind => `harness:${key}`;
 export const skillKeyOf = (kind: ActionKind) =>
   kind.startsWith("skill:") ? kind.slice("skill:".length) : null;
-export const harnessKeyOf = (kind: ActionKind) =>
-  kind.startsWith("harness:") ? kind.slice("harness:".length) : null;
 
 export const skillsKey = ["skill-definitions"];
 

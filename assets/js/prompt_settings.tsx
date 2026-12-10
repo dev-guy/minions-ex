@@ -2,8 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Quill from "quill";
 import { headers, rpc, unwrap } from "./api";
-import { useHarnesses } from "./harnesses";
-import { harnessList } from "./harness_label";
 
 export function PromptSettings() {
   const cache = useQueryClient();
@@ -55,7 +53,6 @@ function PrAssessmentEditor({
   defaultPrompt: string;
   onSaved: (prompt: string) => void;
 }) {
-  const agents = harnessList(useHarnesses().data) || "the agent";
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Quill | null>(null);
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -98,14 +95,6 @@ function PrAssessmentEditor({
   useEffect(() => {
     editor.current?.enable(!saving);
   }, [saving]);
-
-  // Set apart from the editor, so the list can change without recreating it.
-  useEffect(() => {
-    editor.current?.root.setAttribute(
-      "data-placeholder",
-      `Instructions to send to ${agents} on every session…`,
-    );
-  }, [agents, initialPrompt]);
 
   const length = prompt.trim().length;
   const invalid = length === 0 || length > 10_000;
@@ -205,7 +194,6 @@ function PromptEditor({
   initialPrompt: string;
   onSaved: (prompt: string) => void;
 }) {
-  const agents = harnessList(useHarnesses().data) || "the agent";
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Quill | null>(null);
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -247,23 +235,15 @@ function PromptEditor({
     editor.current?.enable(!saving);
   }, [saving]);
 
-  // Set apart from the editor, so the list can change without recreating it.
-  useEffect(() => {
-    editor.current?.root.setAttribute(
-      "data-placeholder",
-      `Instructions to send to ${agents} on every session…`,
-    );
-  }, [agents, initialPrompt]);
-
   const invalid = Array.from(prompt.trim()).length > 10_000;
   return (
     <section className="panel prompt-settings">
       <h2 id="session-prompt-label">Session prompt</h2>
       <p id="session-prompt-help" className="muted">
-        Shared instructions for every {agents} session, launch, and retry,
-        except the PR health check. The agent receives these first, then any
-        action instructions. Saving applies to future runs; active conversations
-        keep their current instructions.
+        Shared instructions for every harness session, launch, and retry, except
+        the PR health check. The agent receives these first, then any action
+        instructions. Saving applies to future runs; active conversations keep
+        their current instructions.
       </p>
       <form
         id="session-prompt-form"

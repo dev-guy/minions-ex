@@ -1,3 +1,4 @@
+import { routePath } from "./routes";
 import { sessionTypes } from "./new_session_menu";
 import {
   useSessionSnapshot as useRuns,
@@ -6,7 +7,6 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceContextHeader } from "./workspace_context";
 import {
-  harnessKeyOf,
   missingFields,
   skillKeyOf,
   useSkillDefinitions,
@@ -17,7 +17,7 @@ import {
 } from "./skills";
 import { SkillFields } from "./skill_fields";
 import { createPortal } from "react-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, headers, unwrap, type Dashboard } from "./api";
 
 type DirectoryLabel = Pick<
@@ -91,6 +91,7 @@ async function action<T>(
   operation:
     | "skill_details"
     | "preview_skill"
+    | "preview_command"
     | "start_skill"
     | "harness_details"
     | "start_harness"
@@ -281,15 +282,6 @@ export function AgentSessionActions({ sessionId }: { sessionId: string }) {
   );
 }
 
-function useDebounced<T>(value: T, ms: number) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
-
 // The harnesses a skill can run on: enabled, able to run skills, and on its
 // "Runs on" list when it has one.
 const skillHarnesses = (
@@ -303,13 +295,13 @@ const skillHarnesses = (
       (allowed.length === 0 || allowed.includes(h.key)),
   );
 
-const lastSkillHarnessKey = (skillKey: string) =>
-  `minions.skill-harness.${skillKey}`;
+// Where the last harness used is kept: per skill, and once for plain sessions.
+const lastHarnessKey = (skillKey: string | null) =>
+  skillKey ? `minions.skill-harness.${skillKey}` : "minions.session-harness";
 
-function storedSkillHarness(skillKey: string | null): string | null {
-  if (!skillKey) return null;
+function storedHarness(skillKey: string | null): string | null {
   try {
-    return localStorage.getItem(lastSkillHarnessKey(skillKey));
+    return localStorage.getItem(lastHarnessKey(skillKey));
   } catch {
     return null;
   }
@@ -320,7 +312,6 @@ function storedSkillHarness(skillKey: string | null): string | null {
 export function AgentDialog({
   workItemId,
   ticket,
-  repository,
   directory,
   kind,
   close,
@@ -333,18 +324,26 @@ export function AgentDialog({
     ? skills.data?.find((skill) => skill.key === skillKey)
     : undefined;
   const harnesses = useHarnesses();
-  const choices = skillHarnesses(harnesses.data, definition?.harnesses);
-  // The last harness used for this skill, else the first by position.
+  // A plain session runs on any enabled harness whose CLI is installed.
+  const choices = skillKey
+    ? skillHarnesses(harnesses.data, definition?.harnesses)
+    : (harnesses.data ?? []).filter((h) => h.enabled && h.installed);
+  // The last harness used here, else the first by position.
   const [chosenAgent, setChosenAgent] = useState<string | null>(() =>
-    storedSkillHarness(skillKey),
+    storedHarness(skillKey),
   );
   const agent: string =
-    harnessKeyOf(kind) ??
-    (choices.find((h) => h.key === chosenAgent) ?? choices[0])?.key ??
-    "";
+    (choices.find((h) => h.key === chosenAgent) ?? choices[0])?.key ?? "";
   const harness = harnesses.data?.find((h) => h.key === agent);
   const agentName = harnessLabel(harnesses.data, agent);
-  const title = skillKey ? (definition?.label ?? "Skill") : agentName;
+  const title = skillKey ? (definition?.label ?? "Skill") : "Harness";
+  // Each harness has its own configured model, effort and fullscreen choice.
+  const chooseAgent = (key: string) => {
+    setChosenAgent(key);
+    setModel(null);
+    setEffort(null);
+    setFullscreen(null);
+  };
   // Plain agents start in the directory itself, not on its reserved work item.
   const target =
     skillKey && workItemId
@@ -375,20 +374,6 @@ export function AgentDialog({
     [definition, dynamicOptions],
   );
   const missing = missingFields(fields, values);
-  const previewValues = useDebounced(values, 300);
-  const preview = useQuery({
-    queryKey: ["skill-preview", skillKey, agent, target, previewValues],
-    queryFn: () =>
-      action<{ invocation: string }>("preview_skill", {
-        ...target,
-        key: skillKey,
-        harness: agent,
-        values: previewValues,
-      }),
-    enabled: !!skillKey && !!details.data,
-    retry: false,
-    placeholderData: (previous) => previous,
-  });
   const [model, setModel] = useState<string | null>(null);
   const [effort, setEffort] = useState<string | null>(null);
   const [yolo, setYolo] = useState(false);
@@ -425,6 +410,9 @@ export function AgentDialog({
     (skillKey && definition && harnesses.isSuccess && choices.length === 0
       ? "No enabled harness runs this skill. Check its Runs on list in Settings → Skills."
       : "") ||
+    (!skillKey && harnesses.isSuccess && choices.length === 0
+      ? "No enabled harness is installed. Check Settings → Harnesses."
+      : "") ||
     (details.isError
       ? details.error.message ||
         `Could not load ${agentName} launch options. Close and reopen this panel to try again.`
@@ -436,10 +424,26 @@ export function AgentDialog({
     errorRef.current?.scrollIntoView({ block: "nearest" });
   }, [visibleError]);
   const dialog = useRef<HTMLDivElement>(null);
+  // The Preview button asks for the command the form's current settings would
+  // run, then shows it.
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  const preview = useMutation({
+    mutationFn: () =>
+      action<{ command: string; typed: string }>(
+        "preview_command",
+        launchParams(),
+      ),
+  });
+  const showPreview = () => {
+    preview.mutate();
+    previewDialog.current?.showModal();
+  };
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     dialog.current?.focus();
     const handle = (event: KeyboardEvent) => {
+      // The open preview handles its own Escape and focus.
+      if (previewDialog.current?.open) return;
       if (event.key === "Escape") close();
       if (event.key === "Tab" && dialog.current) {
         const elements = Array.from(
@@ -471,6 +475,17 @@ export function AgentDialog({
   const ready = !!details.data && !!harness && (!skillKey || !!definition);
   // A harness that can't run inline always runs fullscreen.
   const inline = harness?.capabilities.inline ?? true;
+  // What Start sends, and what Preview describes.
+  const launchParams = () => ({
+    ...target,
+    ...(skillKey ? { key: skillKey, values } : {}),
+    harness: agent,
+    model: (model ?? details.data?.profile.model)?.trim(),
+    effort: effort ?? details.data?.profile.effort,
+    yolo,
+    fullscreen: fullscreen ?? details.data?.fullscreen ?? false,
+    additional_prompt: additionalPrompt || "",
+  });
   async function start(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -478,29 +493,18 @@ export function AgentDialog({
     try {
       const result = await action<Run>(
         skillKey ? "start_skill" : "start_harness",
-        {
-          ...target,
-          key: skillKey,
-          values,
-          harness: agent,
-          model: (model ?? details.data?.profile.model)?.trim(),
-          effort: effort ?? details.data?.profile.effort,
-          yolo,
-          fullscreen: fullscreen ?? details.data?.fullscreen ?? false,
-          additional_prompt: additionalPrompt || "",
-        },
+        launchParams(),
       );
       void cache.invalidateQueries({ queryKey: workspaceSessionsKey });
       // The next launch prefills the fullscreen choice just saved.
       void cache.invalidateQueries({ queryKey: ["agent-launch"] });
       // A newly entered model joins the list.
       void cache.invalidateQueries({ queryKey: harnessesKey });
-      if (skillKey)
-        try {
-          localStorage.setItem(lastSkillHarnessKey(skillKey), agent);
-        } catch {
-          /* The dialog then opens on the first harness next time. */
-        }
+      try {
+        localStorage.setItem(lastHarnessKey(skillKey), agent);
+      } catch {
+        /* The dialog then opens on the first harness next time. */
+      }
       onStarted(result);
     } catch (e) {
       setError(
@@ -512,7 +516,7 @@ export function AgentDialog({
       setBusy(false);
     }
   }
-  const formId = `${skillKey ?? kind.replace(":", "-")}-form-${workItemId || directory.id}`;
+  const formId = `${skillKey ?? kind}-form-${workItemId || directory.id}`;
   return createPortal(
     <div className="app-shell agent-overlay">
       <div
@@ -545,20 +549,7 @@ export function AgentDialog({
           </div>
         </header>
         <form id={formId} onSubmit={start} className="agent-form">
-          {skillKey ? (
-            definition?.description && <p>{definition.description}</p>
-          ) : (
-            <>
-              <p>
-                Start {agentName} in this checkout with the default prompt. No
-                skill is invoked.
-              </p>
-              <pre className="helper">{details.data?.prompt}</pre>
-            </>
-          )}
-          <p>
-            <strong>{repository}</strong>
-          </p>
+          {definition?.description && <p>{definition.description}</p>}
           {details.data?.warnings?.map((warning) => (
             <p key={warning} className="skill-warning" role="status">
               {warning}
@@ -573,52 +564,37 @@ export function AgentDialog({
               disabled={busy}
             />
           )}
-          {definition && (
-            <div className="skill-preview" aria-live="polite">
-              <strong>Execute skill:</strong>
-              {preview.isError ? (
-                <small className="muted">{preview.error.message}</small>
-              ) : (
-                <code>
-                  {preview.data?.invocation ??
-                    `${harness?.skillPrefix ?? ""}${definition.skill}`}
-                </code>
+          <fieldset
+            className="agent-run-settings agent-run-settings-plain"
+            disabled={busy || !ready}
+          >
+            {/* The harness last started here is chosen next time. */}
+            <fieldset className="agent-harness-group">
+              <legend>Harness (Saved)</legend>
+              {choices.length === 1 && (
+                <p id={`agent-harness-${formId}`}>
+                  Runs on <strong>{choices[0].label}</strong>
+                </p>
               )}
-            </div>
-          )}
-          <fieldset className="agent-run-settings" disabled={busy || !ready}>
-            <legend>Run settings</legend>
-            {skillKey && choices.length === 1 && (
-              <p id={`agent-harness-${formId}`}>
-                Runs on <strong>{choices[0].label}</strong>
-              </p>
-            )}
-            {skillKey && choices.length > 1 && (
-              <div
-                className="agent-review-mode agent-choice"
-                role="radiogroup"
-                aria-label="Harness"
-              >
-                {choices.map((choice) => (
-                  <label key={choice.key}>
-                    <input
-                      type="radio"
-                      id={`agent-${choice.key}-${formId}`}
-                      name={`agent-${formId}`}
-                      checked={agent === choice.key}
-                      onChange={() => {
-                        setChosenAgent(choice.key);
-                        // Each harness has its own configured model and effort.
-                        setModel(null);
-                        setEffort(null);
-                        setFullscreen(null);
-                      }}
-                    />{" "}
-                    {choice.label}
-                  </label>
-                ))}
-              </div>
-            )}
+              {choices.length > 1 && (
+                <div className="agent-review-mode agent-choice">
+                  {[...choices]
+                    .sort((a, b) => a.label.localeCompare(b.label))
+                    .map((choice) => (
+                      <label key={choice.key}>
+                        <input
+                          type="radio"
+                          id={`agent-${choice.key}-${formId}`}
+                          name={`agent-${formId}`}
+                          checked={agent === choice.key}
+                          onChange={() => chooseAgent(choice.key)}
+                        />{" "}
+                        {choice.label}
+                      </label>
+                    ))}
+                </div>
+              )}
+            </fieldset>
             <label>
               {/* A skill's launch saves its model and effort; a plain session's doesn't. */}
               Model{skillKey && " (Saved)"}
@@ -649,7 +625,7 @@ export function AgentDialog({
                 checked={yolo}
                 onChange={(event) => setYolo(event.target.checked)}
               />{" "}
-              YOLO mode
+              YOLO
             </label>
             <small>
               YOLO disables approval prompts and sandbox restrictions for this
@@ -667,7 +643,7 @@ export function AgentDialog({
                     checked={fullscreen ?? details.data?.fullscreen ?? false}
                     onChange={(event) => setFullscreen(event.target.checked)}
                   />{" "}
-                  Fullscreen mode (Saved)
+                  Fullscreen (Saved)
                 </label>
                 <small>
                   Clickable question options; scroll inside {agentName} instead
@@ -676,7 +652,7 @@ export function AgentDialog({
               </>
             )}
           </fieldset>
-          {details.isPending && <p role="status">Loading run settings…</p>}
+          {details.isPending && <p role="status">Loading harness settings…</p>}
           <SamplePrompts
             id={`sample-prompts-${formId}`}
             prompts={definition?.samplePrompts ?? []}
@@ -703,11 +679,34 @@ export function AgentDialog({
                 {visibleError}
               </p>
             )}
+            {/* A new tab, so the form keeps what's been entered. */}
+            <a
+              id={`prompt-settings-${formId}`}
+              className="external-link agent-footer-aside"
+              href={routePath({ view: "settings", tab: "prompt" })}
+              target="_blank"
+              rel="noreferrer"
+              data-tooltip="Open Settings → Prompts in a new tab"
+            >
+              Prompt settings <span aria-hidden="true">↗</span>
+            </a>
             <button type="button" className="secondary" onClick={close}>
               Cancel
             </button>
             <button
+              id={`launch-preview-${formId}`}
+              type="button"
+              className="secondary"
+              aria-haspopup="dialog"
+              title="Show the command this will run"
+              disabled={busy || !ready || missing.length > 0}
+              onClick={showPreview}
+            >
+              Preview
+            </button>
+            <button
               type="submit"
+              className={yolo ? "danger" : "start"}
               aria-describedby={
                 visibleError ? `agent-launch-error-${formId}` : undefined
               }
@@ -719,10 +718,44 @@ export function AgentDialog({
               aria-busy={busy}
               disabled={busy || !ready || missing.length > 0}
             >
-              {busy ? "Starting…" : `Start ${agentName}`}
+              {busy ? "Starting…" : yolo ? "YOLO" : "Start"}
             </button>
           </footer>
         </form>
+        {/* Outside the form, so its Close never submits the launch. */}
+        <dialog
+          ref={previewDialog}
+          className="launch-preview-dialog"
+          aria-labelledby={`launch-preview-title-${formId}`}
+        >
+          <h3 id={`launch-preview-title-${formId}`}>Command</h3>
+          {preview.isPending && <p role="status">Loading…</p>}
+          {preview.isError && (
+            <p className="error" role="alert">
+              {preview.error.message || "Could not build the command."}
+            </p>
+          )}
+          {preview.isSuccess && (
+            <>
+              <pre className="launch-preview">{preview.data.command}</pre>
+              {preview.data.typed && (
+                <>
+                  <p>Then typed into {agentName}:</p>
+                  <pre className="launch-preview">{preview.data.typed}</pre>
+                </>
+              )}
+            </>
+          )}
+          <div className="dialog-footer">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => previewDialog.current?.close()}
+            >
+              Close
+            </button>
+          </div>
+        </dialog>
       </div>
     </div>,
     document.body,

@@ -97,6 +97,40 @@ defmodule Minions.Agents.ActionsTest do
     assert {:ok, %{runs: [], occupied_directories: []}} = Actions.run("list", %{}, ctx.other)
   end
 
+  test "command preview shows the launch's command line and typed prompt without starting", ctx do
+    previous = Application.get_env(:minions, :agent_executables)
+    Application.put_env(:minions, :agent_executables, %{"codex" => "/bin/sh"})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:minions, :agent_executables, previous),
+        else: Application.delete_env(:minions, :agent_executables)
+    end)
+
+    params = %{
+      "harness" => "codex",
+      "directory_id" => ctx.reservation.directory_id,
+      "model" => "test-model",
+      "effort" => "medium",
+      "yolo" => true,
+      "additional_prompt" => "Don't stop."
+    }
+
+    assert {:ok, %{command: command, typed: typed}} =
+             Actions.run("preview_command", params, ctx.owner)
+
+    assert command =~ "/bin/sh"
+    assert command =~ "--model test-model"
+    assert command =~ "--dangerously-bypass-approvals-and-sandbox"
+    assert command =~ "-C /tmp/agent-test"
+    assert typed =~ "Don't stop."
+
+    assert {:ok, %{runs: [_]}} = Actions.run("list", %{}, ctx.owner)
+
+    assert {:error, %{code: "invalid_effort"}} =
+             Actions.run("preview_command", Map.put(params, "effort", "nope"), ctx.owner)
+  end
+
   test "directory browser paginates newest first and hides manually stopped sessions", ctx do
     directory_id = ctx.reservation.directory_id
 
@@ -215,6 +249,26 @@ defmodule Minions.Agents.ActionsTest do
 
     assert {:error, %{code: "stale_conversation"}} =
              Actions.run("resume_conversation", %{"session_id" => older}, ctx.owner)
+
+    # The inbox resolves any launch to its conversation's newest one.
+    directory_id = ctx.session.directory_id
+
+    assert {:ok, %{rows: lookup}} =
+             Actions.run(
+               "session_conversations",
+               %{"session_ids" => [older, different, "not-a-uuid"]},
+               ctx.owner
+             )
+
+    assert [
+             %{session_id: ^different, conversation_action: "resume"},
+             %{session_id: ^newer, directory_id: ^directory_id, conversation_action: "resume"}
+           ] = Enum.sort_by(lookup, &(&1.for_session_id != different))
+
+    assert Enum.map(lookup, & &1.for_session_id) |> Enum.sort() == Enum.sort([older, different])
+
+    assert {:ok, %{rows: []}} =
+             Actions.run("session_conversations", %{"session_ids" => [older]}, ctx.other)
   end
 
   test "workspace snapshot combines runs and open shells without exposing other owners", ctx do

@@ -1,38 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { headers, rpc, unwrap } from "./api";
 import type { Run } from "./agent_actions";
 import { formatDateTime } from "./dates";
 import { harnessLabel, useHarnesses } from "./harnesses";
-import { ModelPicker } from "./models";
+import {
+  agentAction as action,
+  ResumeForm,
+  unavailable,
+  type Conversation,
+} from "./resume_conversation";
 import { useOpenSession } from "./terminal_history_menu";
 import { workspaceSessionsKey } from "./workspace_sessions";
-
-type Conversation = Pick<Run, "session_id" | "name" | "ticket" | "status"> & {
-  kind: "agent" | "shell";
-  agent: string | null;
-  model: string | null;
-  effort: string | null;
-  yolo: boolean;
-  branch: string | null;
-  last_interaction_at: string;
-  conversation_action: string;
-};
-
-const unavailable: Record<string, string> = {
-  missing_id: "No recorded conversation ID",
-  unknown_branch: "Original branch unknown",
-  directory_removed: "Directory removed",
-  harness_unavailable: "Harness is disabled or not installed",
-  unsupported: "This harness does not support resume here",
-  starting: "Terminal is still starting",
-};
-
-async function action<T>(operation: string, params: Record<string, unknown>) {
-  return (await unwrap(
-    rpc.agentAction({ headers: headers(), input: { operation, params } }),
-  )) as T;
-}
 
 export function DirectoryConversations({
   id,
@@ -54,14 +32,8 @@ export function DirectoryConversations({
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
   const [includeStopped, setIncludeStopped] = useState(false);
-  // The conversation being resumed and its run settings, which start as the
-  // previous run's.
-  const [resuming, setResuming] = useState<{
-    row: Conversation;
-    model: string;
-    effort: string;
-    yolo: boolean;
-  }>();
+  // The conversation whose run settings are being chosen.
+  const [resuming, setResuming] = useState<Conversation>();
   const client = useQueryClient();
   const harnesses = useHarnesses().data;
   const terminal = useOpenSession();
@@ -86,17 +58,8 @@ export function DirectoryConversations({
   }, [open]);
 
   function chooseSettings(row: Conversation) {
-    const harness = harnesses?.find((h) => h.key === row.agent);
     setError("");
-    setResuming({
-      row,
-      model: row.model || harness?.defaultModel || "",
-      effort:
-        row.effort && harness?.efforts.includes(row.effort)
-          ? row.effort
-          : harness?.defaultEffort || "",
-      yolo: row.yolo,
-    });
+    setResuming(row);
   }
 
   async function openConversation(
@@ -177,109 +140,17 @@ export function DirectoryConversations({
             <code>{path}</code>
           </p>
           {resuming ? (
-            <form
-              id={`resume-conversation-${id}`}
-              onSubmit={(event) => {
-                event.preventDefault();
-                void openConversation(resuming.row, {
-                  model: resuming.model,
-                  effort: resuming.effort,
-                  yolo: resuming.yolo,
-                });
+            <ResumeForm
+              id={id}
+              row={resuming}
+              pending={!!pending}
+              error={error}
+              onCancel={() => {
+                setError("");
+                setResuming(undefined);
               }}
-            >
-              <p>
-                Resume{" "}
-                <strong>
-                  {resuming.row.name ||
-                    harnessLabel(harnesses, resuming.row.agent || "")}
-                </strong>{" "}
-                with these settings.
-              </p>
-              <fieldset className="agent-run-settings" disabled={!!pending}>
-                <legend>Run settings</legend>
-                <label>
-                  Model
-                  <ModelPicker
-                    id={`resume-model-${id}`}
-                    harnessKey={resuming.row.agent || ""}
-                    value={resuming.model}
-                    onChange={(model) => setResuming({ ...resuming, model })}
-                  />
-                </label>
-                <label>
-                  Reasoning effort
-                  <select
-                    id={`resume-effort-${id}`}
-                    aria-label="Reasoning effort"
-                    value={resuming.effort}
-                    onChange={(event) =>
-                      setResuming({ ...resuming, effort: event.target.value })
-                    }
-                  >
-                    {(
-                      harnesses?.find((h) => h.key === resuming.row.agent)
-                        ?.efforts ?? []
-                    ).map((value) => (
-                      <option key={value}>{value}</option>
-                    ))}
-                  </select>
-                </label>
-                <label
-                  className={`agent-yolo-toggle ${resuming.yolo ? "yolo-on" : ""}`}
-                >
-                  <input
-                    id={`resume-yolo-${id}`}
-                    type="checkbox"
-                    checked={resuming.yolo}
-                    onChange={(event) =>
-                      setResuming({ ...resuming, yolo: event.target.checked })
-                    }
-                  />{" "}
-                  YOLO mode
-                </label>
-                {resuming.yolo ? (
-                  <small className="yolo-warning" role="status">
-                    YOLO mode is on: this conversation resumes with no approval
-                    prompts and no sandbox restrictions.
-                  </small>
-                ) : (
-                  <small>
-                    These start as the previous run's settings. YOLO disables
-                    approval prompts and sandbox restrictions for this run.
-                  </small>
-                )}
-              </fieldset>
-              {error && (
-                <p className="error" role="alert">
-                  {error}
-                </p>
-              )}
-              <div className="dialog-footer">
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={!!pending}
-                  onClick={() => {
-                    setError("");
-                    setResuming(undefined);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={resuming.yolo ? "danger" : undefined}
-                  disabled={!!pending || !resuming.model}
-                >
-                  {pending
-                    ? "Resuming…"
-                    : resuming.yolo
-                      ? "Resume in YOLO mode"
-                      : "Resume"}
-                </button>
-              </div>
-            </form>
+              onSubmit={(settings) => void openConversation(resuming, settings)}
+            />
           ) : (
             <>
               <label className="directory-conversations-toggle">

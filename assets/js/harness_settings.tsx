@@ -34,7 +34,7 @@ async function configure(harness: Harness, input: Changes) {
 }
 
 // Settings → Harnesses: turn each agent CLI on or off, name it, color it, order
-// it in the New session menu, and point it at its program.
+// it (the first is a new session's default), and point it at its program.
 export function HarnessSettings() {
   const harnesses = useHarnesses();
   const usage = useHarnessUsage();
@@ -71,9 +71,10 @@ export function HarnessSettings() {
       <h2>Harnesses</h2>
       <p className="muted">
         The agent CLIs minions starts. Turn each on or off, set its label, color
-        and place in the <strong>New session</strong> menu, and the program
-        minions runs for it, in case yours isn&apos;t on the <code>PATH</code>{" "}
-        under its usual name. Saving checks again whether it is installed.
+        and position (the first is a new session&apos;s default), and the
+        program minions runs for it, in case yours isn&apos;t on the{" "}
+        <code>PATH</code> under its usual name. Saving checks again whether it
+        is installed.
       </p>
       {harnesses.isPending && <p role="status">Loading harnesses…</p>}
       {(harnesses.error || error) && (

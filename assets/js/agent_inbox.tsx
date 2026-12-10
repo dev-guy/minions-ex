@@ -14,7 +14,14 @@ import type { TerminalVisit } from "./terminal_history";
 import { agentSessionName } from "./workspace_session_switcher";
 import { harnessLabel, useHarnesses, type Harness } from "./harnesses";
 import { HarnessChip } from "./harness_chip";
-import { useSessionSnapshot } from "./workspace_sessions";
+import { useSessionSnapshot, workspaceSessionsKey } from "./workspace_sessions";
+import {
+  agentAction,
+  ResumeForm,
+  unavailable,
+  type Conversation,
+  type ResumeSettings,
+} from "./resume_conversation";
 import { useTopBarPopup, useTopBarPopupOpened } from "./top_bar_popups";
 import { SHOW_DIRECTORY_ROW } from "./directory_path";
 import { useTerminalPreview } from "./terminal_preview";
@@ -67,6 +74,7 @@ const historyKey = ["agent-inbox", "history"] as const;
 const HISTORY_PAGE_SIZE = 10;
 type HistoryPage = { results: InboxItem[]; count: number; hasMore: boolean };
 const healthKey = ["agent-inbox", "health"] as const;
+const conversationsKey = ["agent-inbox", "conversations"] as const;
 // The drainer runs every half second, so new items show within two seconds.
 const LIVE_POLL_MS = 1_500;
 const TOAST_MS = 20_000;
@@ -277,15 +285,64 @@ function useHistory(offset: number) {
   });
 }
 
+// An ended session's conversation as its newest launch, with the directory it
+// ran in.
+type ItemConversation = Conversation & {
+  for_session_id: string;
+  directory_id: string;
+};
+type ConversationLookup = {
+  find: (item: InboxItem) => ItemConversation | undefined;
+  pending: boolean;
+};
+
+// The conversations behind the items whose own terminal has ended, so each can
+// open its newest launch or resume.
+function useConversations(items: InboxItem[]): ConversationLookup {
+  const runs = useSessionSnapshot().data?.runs;
+  const ids = runs
+    ? [
+        ...new Set(
+          items
+            .map((item) => item.sessionId)
+            .filter(
+              (id): id is string =>
+                !!id &&
+                runs.find((run) => run.session_id === id)?.closed !== false,
+            ),
+        ),
+      ].sort()
+    : [];
+  const query = useQuery({
+    queryKey: [...conversationsKey, ids],
+    queryFn: () =>
+      agentAction<{ rows: ItemConversation[] }>("session_conversations", {
+        session_ids: ids,
+      }),
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  return {
+    find: (item) =>
+      query.data?.rows.find((row) => row.for_session_id === item.sessionId),
+    pending: !runs || (ids.length > 0 && query.isPending),
+  };
+}
+
 // The agent session an item came from, its directory, ticket, branch and PR,
-// and whether its terminal can still open or be previewed.
+// and whether its terminal can still open or be previewed. An ended session
+// whose conversation runs in a newer launch stands for that launch.
 function useItemSession() {
   const harnesses = useHarnesses().data;
   const snapshot = useSessionSnapshot();
   const openSession = useOpenSession();
-  return (item: InboxItem) => {
+  return (item: InboxItem, conversation?: ItemConversation) => {
+    const sessionId =
+      conversation?.conversation_action === "open"
+        ? conversation.session_id
+        : item.sessionId;
     const run: Run | undefined = snapshot.data?.runs.find(
-      (r) => r.session_id === item.sessionId,
+      (r) => r.session_id === sessionId,
     );
     const directory = run && openSession?.directory(run.directory_id);
     const visit = (): TerminalVisit | undefined =>
@@ -455,6 +512,9 @@ function InboxDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   // The inbox sits at the window's right edge, so previews open to its left.
   const preview = useTerminalPreview(dialog, "left");
+  const conversations = useConversations(attention);
+  // The ended conversation whose run settings are being chosen.
+  const [resuming, setResuming] = useState<ItemConversation>();
   useEffect(() => {
     const current = dialog.current;
     if (!current?.open) current?.show();
@@ -484,60 +544,162 @@ function InboxDialog({
           ×
         </button>
       </div>
-      <HealthNote health={health} />
-      {health?.enabled && <NotificationOptIn id="agent-inbox-notify" />}
-      {loadError && (
-        <p role="alert" className="error">
-          {loadError}
-        </p>
+      {resuming && (
+        <ResumeItem
+          conversation={resuming}
+          cancel={() => setResuming(undefined)}
+          done={close}
+        />
       )}
-      <section
-        className="agent-inbox-section"
-        aria-labelledby="agent-inbox-attention-title"
-      >
-        <h3 id="agent-inbox-attention-title">
-          Needs attention
-          <span className="agent-inbox-section-count">
-            {unseenCount(attention)}
-          </span>
-        </h3>
-        <ul id="agent-inbox-attention" className="agent-inbox-list">
-          {byUnreadThenTime(attention).map((item) => (
-            <InboxRow
-              key={item.id}
-              item={item}
-              onOpen={close}
-              preview={preview}
-            />
-          ))}
-          {!loading && attention.length === 0 && (
-            <li className="agent-inbox-empty muted">
-              No agent is waiting on you.
-            </li>
-          )}
-        </ul>
-      </section>
-      <HistorySection onOpen={close} preview={preview} />
-      <p className="agent-inbox-footnote">
-        Opening an item marks it read; it stays in Needs attention until you
-        dismiss it or the agent moves on. Each session keeps only its newest
-        item. Dismissing sends nothing; approve or deny in the terminal.
-      </p>
+      {/* Hidden, not unmounted, so History keeps its page while settings show. */}
+      <div hidden={!!resuming}>
+        <HealthNote health={health} />
+        {health?.enabled && <NotificationOptIn id="agent-inbox-notify" />}
+        {loadError && (
+          <p role="alert" className="error">
+            {loadError}
+          </p>
+        )}
+        <section
+          className="agent-inbox-section"
+          aria-labelledby="agent-inbox-attention-title"
+        >
+          <h3 id="agent-inbox-attention-title">
+            Needs attention
+            <span className="agent-inbox-section-count">
+              {unseenCount(attention)}
+            </span>
+          </h3>
+          <ul id="agent-inbox-attention" className="agent-inbox-list">
+            {byUnreadThenTime(attention).map((item) => (
+              <InboxRow
+                key={item.id}
+                item={item}
+                onOpen={close}
+                preview={preview}
+                conversations={conversations}
+                onResume={setResuming}
+              />
+            ))}
+            {!loading && attention.length === 0 && (
+              <li className="agent-inbox-empty muted">
+                No agent is waiting on you.
+              </li>
+            )}
+          </ul>
+        </section>
+        <HistorySection
+          onOpen={close}
+          preview={preview}
+          onResume={setResuming}
+        />
+        <p className="agent-inbox-footnote">
+          Opening an item marks it read; it stays in Needs attention until you
+          dismiss it or the agent moves on. Each session keeps only its newest
+          item. Dismissing sends nothing; approve or deny in the terminal.
+          Resume reopens a conversation whose terminal has ended.
+        </p>
+      </div>
       {preview.element}
     </dialog>
+  );
+}
+
+// The run settings for resuming an ended conversation. Resuming opens its new
+// terminal and closes the inbox.
+function ResumeItem({
+  conversation,
+  cancel,
+  done,
+}: {
+  conversation: ItemConversation;
+  cancel: () => void;
+  done: () => void;
+}) {
+  const cache = useQueryClient();
+  const harnesses = useHarnesses().data;
+  const openSession = useOpenSession();
+  const directory = openSession?.directory(conversation.directory_id);
+  const [error, setError] = useState("");
+  const resume = useMutation({
+    mutationFn: (settings: ResumeSettings) =>
+      agentAction<Run>("resume_conversation", {
+        session_id: conversation.session_id,
+        ...settings,
+      }),
+    onSuccess: (run) => {
+      if (!openSession || !directory) return;
+      openSession.open({
+        kind: "agent",
+        sessionId: run.session_id,
+        directoryId: directory.id,
+        directoryName:
+          directory.title ||
+          directory.path.split("/").filter(Boolean).at(-1) ||
+          directory.path,
+        path: directory.path,
+        name:
+          run.name ||
+          conversation.name ||
+          harnessLabel(harnesses, conversation.agent || ""),
+        ticket: run.ticket || conversation.ticket || undefined,
+        visitedAt: Date.now(),
+      });
+      done();
+    },
+    onError: (e) =>
+      setError(e.message || "Unable to resume this conversation."),
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["agent-inbox"] });
+      void cache.invalidateQueries({ queryKey: workspaceSessionsKey });
+      void cache.invalidateQueries({
+        queryKey: ["directory-conversations", conversation.directory_id],
+      });
+    },
+  });
+  const blocked = !directory
+    ? "This conversation's directory isn't in your workspace."
+    : directory.branch != null && conversation.branch !== directory.branch
+      ? `Switch to ${conversation.branch} before resuming.`
+      : undefined;
+  // The form's settings start from the harness's, so it waits for them.
+  if (!harnesses) return <p role="status">Loading…</p>;
+  return (
+    <section className="agent-inbox-section agent-inbox-resume">
+      {directory && (
+        <p>
+          <code>{directory.path}</code>
+        </p>
+      )}
+      <ResumeForm
+        id="agent-inbox"
+        row={conversation}
+        pending={resume.isPending}
+        error={error}
+        blocked={blocked}
+        onCancel={cancel}
+        onSubmit={(settings) => {
+          setError("");
+          resume.mutate(settings);
+        }}
+      />
+    </section>
   );
 }
 
 function HistorySection({
   onOpen,
   preview,
+  onResume,
 }: {
   onOpen: () => void;
   preview: TerminalPreviewControl;
+  onResume: (conversation: ItemConversation) => void;
 }) {
   const [offset, setOffset] = useState(0);
   const history = useHistory(offset);
   const page = history.data;
+  const conversations = useConversations(page?.results ?? []);
   // Dismissing or a smaller total can leave this page past the end.
   useEffect(() => {
     if (page && offset > 0 && offset >= page.count)
@@ -561,6 +723,8 @@ function HistorySection({
             item={item}
             onOpen={onOpen}
             preview={preview}
+            conversations={conversations}
+            onResume={onResume}
             past
           />
         ))}
@@ -638,14 +802,19 @@ function InboxRow({
   item,
   onOpen,
   preview,
+  conversations,
+  onResume,
   past = false,
 }: {
   item: InboxItem;
   onOpen: () => void;
   preview: TerminalPreviewControl;
+  conversations: ConversationLookup;
+  onResume: (conversation: ItemConversation) => void;
   past?: boolean;
 }) {
-  const session = useItemSession()(item);
+  const conversation = conversations.find(item);
+  const session = useItemSession()(item, conversation);
   const { seen, unread, close } = useInboxActions();
   const [error, setError] = useState("");
   const approval = item.kind === "approval_requested";
@@ -782,11 +951,26 @@ function InboxRow({
               >
                 Open
               </button>
+            ) : conversation?.conversation_action === "resume" ? (
+              <button
+                id={`agent-inbox-resume-${item.id}`}
+                type="button"
+                title="Resume this conversation in a new terminal"
+                className="small"
+                onClick={() => onResume(conversation)}
+              >
+                Resume…
+              </button>
             ) : (
-              !session.loading && (
+              !session.loading &&
+              !conversations.pending && (
                 <span
                   id={`agent-inbox-unavailable-${item.id}`}
                   className="agent-inbox-unavailable"
+                  title={
+                    conversation &&
+                    unavailable[conversation.conversation_action]
+                  }
                 >
                   Session unavailable
                 </span>
