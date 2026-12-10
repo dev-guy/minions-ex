@@ -26,6 +26,7 @@
 - [Pull Request Assessments](#pull-request-assessments)
 - [Documents](#documents)
   - [Links](#links)
+- [Plans](#plans)
 - [Idle sign-out](#idle-sign-out)
 - [Browse directory sessions](#browse-directory-sessions)
 - [Inbox](#inbox)
@@ -621,6 +622,37 @@ this installation (see [Known issues and caveats](#known-issues-and-caveats)).
   connection) and GitHub (through `gh`, as the repository's
   [GitHub identity](#github-identities) when minions knows the repository).
   Links whose title can't be read show no hover text.
+
+## Plans
+
+**Plans** keeps ordered lists of tracked tickets.
+
+- **Create plan** names a new one. Optionally give it a **Linear cycle**: pick
+  one of the cycles your tracked tickets are in, or type any name, for example
+  a cycle minions hasn't synced a ticket from yet. **Set cycle** changes it
+  later without disturbing an edit in progress.
+- **Queue** shows the plan's tickets in order. The **Edit tickets** tab holds the
+  editor; your changes stay there while you switch tabs, until you save or cancel. Search Linear by ticket ID or keywords
+  and choose **Add**; a ticket minions doesn't track yet is tracked when you
+  add it, and one you archived in minions shows **Unarchive and add**. When the plan's cycle is a Linear cycle, **Only** *cycle* limits the
+  search to it; clear it to carry over a ticket from another one. Use the arrows to set the order, and **Add…** under
+  a ticket to make it wait for another ticket in the same plan. A plan holds at
+  most 100 tickets. **Save tickets** keeps the changes; **Cancel** drops them.
+- **A ticket can't be removed** while another ticket in the plan waits for it,
+  and prerequisites can't form a loop.
+- **Tickets in the plan's cycle that the plan leaves out** are listed above
+  the queue, so nothing in the cycle goes unnoticed.
+- **Each row shows** whether the ticket is Ready or Waiting and why, and every
+  work item on it, whether it's the ticket's own or linked from another
+  ticket, with its repository, branch, status and next step.
+- **Ready is a suggestion.** The queue doesn't reserve a directory, start an
+  agent or deploy anything. A merged pull request doesn't count as shipped,
+  and a ticket with prerequisites stays waiting, until minions can confirm
+  production deployments.
+- **To carry a ticket into another plan**, add it there. Its work items stay
+  with the ticket, so nothing is copied.
+- **If someone else saves the same plan first**, your save is refused rather
+  than overwriting theirs. Reload and make your changes again.
 
 ## Idle sign-out
 

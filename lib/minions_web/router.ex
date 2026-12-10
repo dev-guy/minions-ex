@@ -69,7 +69,8 @@ defmodule MinionsWeb.Router do
 
     # The single-page app's own paths. Each page, tab and linked row is a path;
     # the app reads it. Listed after the routes above, which keep priority.
-    for page <- ~w(documents workspace tickets directories pull-requests sessions settings guide) do
+    for page <-
+          ~w(documents plans workspace tickets directories pull-requests sessions settings guide) do
       get "/#{page}", PageController, :index
       get "/#{page}/*path", PageController, :index
     end

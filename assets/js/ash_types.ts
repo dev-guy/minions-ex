@@ -398,6 +398,165 @@ export type ModelAttributesOnlySchema = {
 };
 
 
+// Plan Schema
+export type PlanResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "cycle" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
+  cycle: string | null;
+  id: UUID;
+  insertedAt: UtcDateTimeUsec;
+  name: string;
+  updatedAt: UtcDateTimeUsec;
+  version: number;
+  entries: { __type: "Relationship"; __array: true; __resource: PlanEntryResourceSchema; };
+  queue: { __type: "Relationship"; __array: true; __resource: PlanQueueRowResourceSchema | null; };
+  unplanned: { __type: "Relationship"; __array: true; __resource: PlanTicketSummaryResourceSchema | null; };
+};
+
+
+
+export type PlanAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "cycle" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
+  cycle: string | null;
+  id: UUID;
+  insertedAt: UtcDateTimeUsec;
+  name: string;
+  updatedAt: UtcDateTimeUsec;
+  version: number;
+  entries: { __type: "Relationship"; __array: true; __resource: PlanEntryAttributesOnlySchema; };
+};
+
+
+// PlanQueueRow Schema
+export type PlanQueueRowResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "dependsOn" | "identifier" | "reason" | "state" | "ticketId" | "title" | "url";
+  dependsOn: Array<UUID>;
+  identifier: string | null;
+  reason: string;
+  state: "ready" | "waiting";
+  ticketId: UUID;
+  title: string | null;
+  url: string | null;
+  workItems: { __type: "Relationship"; __array: true; __resource: PlanQueueWorkItemResourceSchema; };
+};
+
+
+
+export type PlanQueueRowAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "dependsOn" | "identifier" | "reason" | "state" | "ticketId" | "title" | "url";
+  dependsOn: Array<UUID>;
+  identifier: string | null;
+  reason: string;
+  state: "ready" | "waiting";
+  ticketId: UUID;
+  title: string | null;
+  url: string | null;
+  workItems: { __type: "Relationship"; __array: true; __resource: PlanQueueWorkItemAttributesOnlySchema; };
+};
+
+
+export type PlanQueueRowInputSchema = {
+  dependsOn?: Array<UUID>;
+  identifier?: string | null;
+  reason: string;
+  state: "ready" | "waiting";
+  ticketId: UUID;
+  title?: string | null;
+  url?: string | null;
+  workItems?: Array<PlanQueueWorkItemInputSchema>;
+};
+
+
+// PlanQueueWorkItem Schema
+export type PlanQueueWorkItemResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "branch" | "id" | "nextStep" | "repository" | "status";
+  branch: string | null;
+  id: UUID;
+  nextStep: string | null;
+  repository: string;
+  status: string;
+};
+
+
+
+export type PlanQueueWorkItemAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "branch" | "id" | "nextStep" | "repository" | "status";
+  branch: string | null;
+  id: UUID;
+  nextStep: string | null;
+  repository: string;
+  status: string;
+};
+
+
+export type PlanQueueWorkItemInputSchema = {
+  branch?: string | null;
+  id: UUID;
+  nextStep?: string | null;
+  repository: string;
+  status: string;
+};
+
+
+// PlanTicketSummary Schema
+export type PlanTicketSummaryResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "id" | "identifier" | "title" | "url";
+  id: UUID;
+  identifier: string;
+  title: string;
+  url: string | null;
+};
+
+
+
+export type PlanTicketSummaryAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "id" | "identifier" | "title" | "url";
+  id: UUID;
+  identifier: string;
+  title: string;
+  url: string | null;
+};
+
+
+export type PlanTicketSummaryInputSchema = {
+  id: UUID;
+  identifier: string;
+  title: string;
+  url?: string | null;
+};
+
+
+// PlanEntry Schema
+export type PlanEntryResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "dependsOn" | "ticketId";
+  dependsOn: Array<UUID>;
+  ticketId: UUID;
+};
+
+
+
+export type PlanEntryAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "dependsOn" | "ticketId";
+  dependsOn: Array<UUID>;
+  ticketId: UUID;
+};
+
+
+export type PlanEntryInputSchema = {
+  dependsOn?: Array<UUID>;
+  ticketId: UUID;
+};
+
+
 // PrReport Schema
 export type PrReportResourceSchema = {
   __type: "Resource";
@@ -2039,6 +2198,335 @@ export type ModelFilterInput = {
   };
 
   harness?: HarnessFilterInput;
+
+};
+export type PlanFilterInput = {
+  and?: Array<PlanFilterInput>;
+  or?: Array<PlanFilterInput>;
+  not?: Array<PlanFilterInput>;
+
+  cycle?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  entries?: {
+    eq?: Array<PlanEntryResourceSchema>;
+    notEq?: Array<PlanEntryResourceSchema>;
+    in?: Array<Array<PlanEntryResourceSchema>>;
+    has?: PlanEntryResourceSchema;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  insertedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  name?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  updatedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  version?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+
+};
+export type PlanQueueRowFilterInput = {
+  and?: Array<PlanQueueRowFilterInput>;
+  or?: Array<PlanQueueRowFilterInput>;
+  not?: Array<PlanQueueRowFilterInput>;
+
+  dependsOn?: {
+    eq?: Array<UUID>;
+    notEq?: Array<UUID>;
+    in?: Array<Array<UUID>>;
+    has?: UUID;
+  };
+
+  identifier?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  reason?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  state?: {
+    eq?: "ready" | "waiting";
+    notEq?: "ready" | "waiting";
+    in?: Array<"ready" | "waiting">;
+    lessThan?: "ready" | "waiting";
+    greaterThan?: "ready" | "waiting";
+    lessThanOrEqual?: "ready" | "waiting";
+    greaterThanOrEqual?: "ready" | "waiting";
+  };
+
+  ticketId?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  title?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  url?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  workItems?: {
+    eq?: Array<PlanQueueWorkItemResourceSchema>;
+    notEq?: Array<PlanQueueWorkItemResourceSchema>;
+    in?: Array<Array<PlanQueueWorkItemResourceSchema>>;
+    has?: PlanQueueWorkItemResourceSchema;
+  };
+
+
+};
+export type PlanQueueWorkItemFilterInput = {
+  and?: Array<PlanQueueWorkItemFilterInput>;
+  or?: Array<PlanQueueWorkItemFilterInput>;
+  not?: Array<PlanQueueWorkItemFilterInput>;
+
+  branch?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  nextStep?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  repository?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  status?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+
+};
+export type PlanTicketSummaryFilterInput = {
+  and?: Array<PlanTicketSummaryFilterInput>;
+  or?: Array<PlanTicketSummaryFilterInput>;
+  not?: Array<PlanTicketSummaryFilterInput>;
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  identifier?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  title?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  url?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+
+};
+export type PlanEntryFilterInput = {
+  and?: Array<PlanEntryFilterInput>;
+  or?: Array<PlanEntryFilterInput>;
+  not?: Array<PlanEntryFilterInput>;
+
+  dependsOn?: {
+    eq?: Array<UUID>;
+    notEq?: Array<UUID>;
+    in?: Array<Array<UUID>>;
+    has?: UUID;
+  };
+
+  ticketId?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
 
 };
 export type PrReportFilterInput = {
@@ -3690,6 +4178,21 @@ export type IntegrationFilterField = (typeof integrationFilterFields)[number];
 export const modelFilterFields = ["harnessId", "id", "name", "harness"] as const;
 export type ModelFilterField = (typeof modelFilterFields)[number];
 
+export const planFilterFields = ["cycle", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
+export type PlanFilterField = (typeof planFilterFields)[number];
+
+export const planQueueRowFilterFields = ["dependsOn", "identifier", "reason", "state", "ticketId", "title", "url", "workItems"] as const;
+export type PlanQueueRowFilterField = (typeof planQueueRowFilterFields)[number];
+
+export const planQueueWorkItemFilterFields = ["branch", "id", "nextStep", "repository", "status"] as const;
+export type PlanQueueWorkItemFilterField = (typeof planQueueWorkItemFilterFields)[number];
+
+export const planTicketSummaryFilterFields = ["id", "identifier", "title", "url"] as const;
+export type PlanTicketSummaryFilterField = (typeof planTicketSummaryFilterFields)[number];
+
+export const planEntryFilterFields = ["dependsOn", "ticketId"] as const;
+export type PlanEntryFilterField = (typeof planEntryFilterFields)[number];
+
 export const prReportFilterFields = ["id", "insertedAt", "prHealthCheckedAt", "prHealthHeadSha", "reviewCheckActionable", "reviewCheckChecksPassed", "reviewCheckError", "reviewCheckFailedChecks", "reviewCheckHasMergeConflicts", "reviewCheckHeadSha", "reviewCheckLogin", "reviewCheckOutput", "reviewCheckReviewers", "reviewCheckStartedAt", "reviewCheckStatus", "reviewCheckText", "reviewCheckToken", "reviewCheckedAt", "updatedAt", "url"] as const;
 export type PrReportFilterField = (typeof prReportFilterFields)[number];
 
@@ -3757,6 +4260,21 @@ export type IntegrationSortField = (typeof integrationSortFields)[number];
 
 export const modelSortFields = ["harnessId", "id", "name"] as const;
 export type ModelSortField = (typeof modelSortFields)[number];
+
+export const planSortFields = ["cycle", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
+export type PlanSortField = (typeof planSortFields)[number];
+
+export const planQueueRowSortFields = ["dependsOn", "identifier", "reason", "state", "ticketId", "title", "url", "workItems"] as const;
+export type PlanQueueRowSortField = (typeof planQueueRowSortFields)[number];
+
+export const planQueueWorkItemSortFields = ["branch", "id", "nextStep", "repository", "status"] as const;
+export type PlanQueueWorkItemSortField = (typeof planQueueWorkItemSortFields)[number];
+
+export const planTicketSummarySortFields = ["id", "identifier", "title", "url"] as const;
+export type PlanTicketSummarySortField = (typeof planTicketSummarySortFields)[number];
+
+export const planEntrySortFields = ["dependsOn", "ticketId"] as const;
+export type PlanEntrySortField = (typeof planEntrySortFields)[number];
 
 export const prReportSortFields = ["id", "insertedAt", "prHealthCheckedAt", "prHealthHeadSha", "reviewCheckActionable", "reviewCheckChecksPassed", "reviewCheckError", "reviewCheckFailedChecks", "reviewCheckHasMergeConflicts", "reviewCheckHeadSha", "reviewCheckLogin", "reviewCheckOutput", "reviewCheckReviewers", "reviewCheckStartedAt", "reviewCheckStatus", "reviewCheckText", "reviewCheckToken", "reviewCheckedAt", "updatedAt", "url"] as const;
 export type PrReportSortField = (typeof prReportSortFields)[number];

@@ -84,7 +84,7 @@ mix usage_rules.docs Enum.zip/1
 
 ## Searching Documentation
 
-You should also consult the documentation of any tools you are using, early and often. The best
+You should also consult the documentation of any tools you are using, early and often. The best 
 way to accomplish this is to use the `usage_rules.search_docs` mix task. Once you have
 found what you are looking for, use the links in the search results to get more detail. For example:
 
@@ -740,7 +740,7 @@ end
 # 4. Add sign-in action to user
 actions do
   read :sign_in_with_api_key do
-    argument :api_key, :string, allow_nil?: false
+    argument :api_key, :string, allow_nil?: false, sensitive?: true
     prepare AshAuthentication.Strategy.ApiKey.SignInPreparation
   end
 end
@@ -967,9 +967,9 @@ When customizing generated authentication actions (register, sign_in, etc.):
 create :register_with_password do
   argument :password, :string, allow_nil?: false, sensitive?: true
   argument :first_name, :string, allow_nil?: false
-
+  
   accept [:email, :first_name]
-
+  
   change AshAuthentication.GenerateTokenChange
   change AshAuthentication.Strategy.Password.HashPasswordChange
 end

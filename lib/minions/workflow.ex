@@ -37,6 +37,14 @@ defmodule Minions.Workflow do
       rpc_action :get_tickets, :read
     end
 
+    resource Minions.Workflow.Plan do
+      rpc_action :list_plans, :list
+      rpc_action :get_plan, :read, get_by: [:id]
+      rpc_action :create_plan, :create
+      rpc_action :configure_plan, :configure
+      rpc_action :set_plan_cycle, :set_cycle
+    end
+
     resource Minions.Workflow.Repository do
       rpc_action :list_repositories, :read
     end
@@ -203,6 +211,15 @@ defmodule Minions.Workflow do
     resource Minions.Workflow.WorkingDirectory
     resource Minions.Workflow.WorkItem
     resource Minions.Workflow.WorkItemTicket
+
+    resource Minions.Workflow.Plan do
+      define :list_plans, action: :list
+      define :get_plan, action: :read, get_by: [:id]
+      define :create_plan, action: :create, args: [:name]
+      define :configure_plan, action: :configure, args: [:entries, :version]
+      define :set_plan_cycle, action: :set_cycle, args: [:cycle]
+    end
+
     resource Minions.Workflow.Reservation
     resource Minions.Workflow.PullRequest
     resource Minions.Workflow.PrReport

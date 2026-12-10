@@ -11,14 +11,17 @@ export type View =
   | "pullRequests"
   | "tmux"
   | "documents"
+  | "plans"
   | "settings"
   | "guide";
 
 export type TicketsTab = "tracked" | "search";
 export type DirectoriesTab = "directories" | "roots" | "removed";
+export type PlansTab = "queue" | "edit";
 
 export type Route =
   | { view: "documents" }
+  | { view: "plans"; tab?: PlansTab }
   | { view: "work"; ticket?: string; directoryId?: string }
   | { view: "tickets"; tab: TicketsTab; ticket?: string }
   | { view: "directories"; tab: DirectoriesTab; directoryId?: string }
@@ -29,6 +32,7 @@ export type Route =
 
 const VIEW_PATHS: Record<View, string> = {
   documents: "/documents",
+  plans: "/plans",
   work: "/workspace",
   tickets: "/tickets",
   directories: "/directories",
@@ -65,6 +69,8 @@ export function routePath(route: Route): string {
       if (route.directoryId)
         return `/workspace/directories/${segment(route.directoryId)}`;
       return "/workspace";
+    case "plans":
+      return route.tab === "edit" ? "/plans/tickets" : "/plans";
     case "tickets":
       if (route.ticket) return `/tickets/${segment(route.ticket)}`;
       return route.tab === "search" ? "/tickets/search" : "/tickets";
@@ -160,6 +166,10 @@ export function parseRoute(
   const parts = path.split("/").filter(Boolean).map(decodeSegment);
   const [first, second, third] = parts;
   switch (first) {
+    case "plans":
+      return second === "tickets"
+        ? { view: "plans", tab: "edit" }
+        : { view: "plans" };
     case "workspace":
       if (second === "tickets" && third) return { view: "work", ticket: third };
       if (second === "directories" && third)

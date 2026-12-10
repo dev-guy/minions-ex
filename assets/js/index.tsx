@@ -63,6 +63,12 @@ import { PromptSettings } from "./prompt_settings";
 import { SkillSettings } from "./skill_settings";
 import { useSkillDefinitions } from "./skills";
 import { DocumentsView } from "./documents";
+import { PlansView } from "./plans";
+import {
+  LinearTicketSearch,
+  LinearTicketLink,
+  useLinearTicketSearch,
+} from "./linear_ticket_search";
 import { ReminderAlerts, RemindersButton } from "./reminders";
 import { AgentInbox } from "./agent_inbox";
 import { TerminalSettings } from "./terminal_settings";
@@ -1299,9 +1305,7 @@ function ReserveExisting({
   const ref = useRef<HTMLDialogElement>(null);
   const guess = branchTicketId(branch ?? directory?.branch);
   const initialSearch = guess && guess !== currentTicket ? guess : "";
-  const [search, setSearch] = useState(initialSearch);
-  const [term, setTerm] = useState(initialSearch);
-  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  const linear = useLinearTicketSearch({ initial: initialSearch });
   const [issueId, setIssueId] = useState("");
   const [choiceOverride, setChoiceOverride] = useState<
     ReservationWorkItem[] | null
@@ -1314,24 +1318,7 @@ function ReserveExisting({
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => {
-    const timer = window.setTimeout(() => setTerm(search.trim()), 400);
-    return () => window.clearTimeout(timer);
-  }, [search]);
-  const tickets = useQuery({
-    queryKey: ["reservation-linear-search", term, cursors.at(-1)],
-    queryFn: () =>
-      unwrap(
-        rpc.searchLinear({
-          headers: headers(),
-          input: { term, afterCursor: cursors.at(-1) },
-        }),
-      ),
-    enabled: !!term && term === search.trim(),
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const searching = search.trim() !== term || tickets.isFetching;
+  const searching = linear.searching;
   const workItemCandidates = useQuery({
     queryKey: ["reservation-work-items", directory?.id, issueId],
     queryFn: () =>
@@ -1451,8 +1438,7 @@ function ReserveExisting({
                   name="primary-ticket"
                   checked={issueId === ticket.linearId}
                   onChange={() => {
-                    setSearch("");
-                    setTerm("");
+                    linear.clear();
                     selectTicket(ticket.linearId);
                   }}
                 />{" "}
@@ -1461,108 +1447,51 @@ function ReserveExisting({
             ))}
           </fieldset>
         )}
-        <label>
-          Find a ticket
-          <input
-            id="reserve-ticket-search"
-            value={search}
-            disabled={busy}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setCursors([undefined]);
-              selectTicket("");
-            }}
-            placeholder="Ticket ID or keywords"
-          />
-        </label>
-        {!search.trim() ? (
-          <p>
-            Enter a ticket ID or keywords to search cached tickets and Linear.
-          </p>
-        ) : searching ? (
-          <p role="status">Searching tickets…</p>
-        ) : tickets.error ? (
-          <p role="alert">
-            {tickets.error.message}{" "}
-            <button type="button" onClick={() => tickets.refetch()}>
-              Retry
-            </button>
-          </p>
-        ) : tickets.data ? (
-          <>
-            <label>
-              {tickets.data.source === "cache"
-                ? "Cached tickets"
-                : "Linear tickets"}
-              <select
+        <LinearTicketSearch
+          state={linear}
+          id="reserve-ticket-search"
+          disabled={busy}
+          onChange={() => selectTicket("")}
+        >
+          {(page) =>
+            page.nodes.length > 0 && (
+              <fieldset
+                className="reserve-ticket-results"
                 id="reserve-ticket-results"
-                required
-                size={6}
-                value={issueId}
                 disabled={busy}
-                onChange={(event) => selectTicket(event.target.value)}
               >
-                <option value="" disabled>
-                  Choose a ticket
-                </option>
-                {tickets.data.nodes.map(
-                  (ticket: {
-                    id: string;
-                    identifier: string;
-                    title: string;
-                  }) => (
-                    <option
-                      key={ticket.id}
-                      value={ticket.id}
-                      disabled={
-                        !primary &&
-                        workItem?.additionalTickets.some(
-                          (t) => t.linearId === ticket.id,
-                        )
-                      }
-                    >
-                      {ticket.identifier} · {ticket.title}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
-            {!tickets.data.nodes.length && (
-              <p>No tickets match in the cache or Linear.</p>
-            )}
-            <div className="actions">
-              <button
-                type="button"
-                className="secondary"
-                aria-busy={busy}
-                disabled={busy || cursors.length === 1}
-                onClick={() => {
-                  setCursors(cursors.slice(0, -1));
-                  selectTicket("");
-                }}
-              >
-                Previous
-              </button>
-              <span>Page {cursors.length}</span>
-              <button
-                type="button"
-                className="secondary"
-                aria-busy={busy}
-                disabled={
-                  busy ||
-                  !tickets.data.pageInfo.hasNextPage ||
-                  !tickets.data.pageInfo.endCursor
-                }
-                onClick={() => {
-                  setCursors([...cursors, tickets.data!.pageInfo.endCursor]);
-                  selectTicket("");
-                }}
-              >
-                Next
-              </button>
-            </div>
-          </>
-        ) : null}
+                <legend>
+                  {page.source === "cache"
+                    ? "Tracked tickets"
+                    : "Linear tickets"}
+                </legend>
+                <div className="reserve-ticket-list">
+                  {page.nodes.map((ticket) => (
+                    <label key={ticket.id} className="reserve-ticket-option">
+                      <input
+                        type="radio"
+                        name="reserve-ticket"
+                        value={ticket.id}
+                        required
+                        checked={issueId === ticket.id}
+                        disabled={
+                          !primary &&
+                          workItem?.additionalTickets.some(
+                            (t) => t.linearId === ticket.id,
+                          )
+                        }
+                        onChange={() => selectTicket(ticket.id)}
+                      />
+                      <span>
+                        <LinearTicketLink node={ticket} /> · {ticket.title}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )
+          }
+        </LinearTicketSearch>
         {checkingWorkItems && (
           <p role="status">Finding available workspaces…</p>
         )}
@@ -2368,6 +2297,7 @@ const SETTINGS_TAB_IDS = settingsTabs.map((tab) => tab.id);
 // What the top bar's title and the sidebar call each view.
 const VIEW_TITLES = {
   documents: "Documents",
+  plans: "Plans",
   directories: "Directories",
   pullRequests: "Pull Requests",
   tickets: "Tickets",
@@ -2786,7 +2716,12 @@ function App() {
     refetchOnWindowFocus: "always",
     refetchIntervalInBackground: false,
     refetchInterval: (query) => {
-      if (view === "settings" || view === "tmux" || view === "documents")
+      if (
+        view === "settings" ||
+        view === "tmux" ||
+        view === "documents" ||
+        view === "plans"
+      )
         return false;
       const data = query.state.data;
       const activeWork =
@@ -6495,6 +6430,11 @@ function App() {
             [
               ["documents", "✎", VIEW_TITLES.documents],
               [
+                "plans",
+                <span className="hero-queue-list size-4" />,
+                VIEW_TITLES.plans,
+              ],
+              [
                 "directories",
                 <LinkIcon kind="directory" />,
                 VIEW_TITLES.directories,
@@ -6587,21 +6527,24 @@ function App() {
                 )}
               </span>
             )}
-            {!sessionOpen && view !== "settings" && view !== "documents" && (
-              <button
-                id={`refresh-${view}`}
-                type="button"
-                className="secondary small"
-                disabled={manualRefreshing || query.isFetching}
-                aria-busy={manualRefreshing || query.isFetching}
-                onClick={() => void refreshDashboard()}
-              >
-                <span aria-hidden="true">↻</span>{" "}
-                {manualRefreshing || query.isFetching
-                  ? "Refreshing…"
-                  : "Refresh"}
-              </button>
-            )}
+            {!sessionOpen &&
+              view !== "settings" &&
+              view !== "documents" &&
+              view !== "plans" && (
+                <button
+                  id={`refresh-${view}`}
+                  type="button"
+                  className="secondary small"
+                  disabled={manualRefreshing || query.isFetching}
+                  aria-busy={manualRefreshing || query.isFetching}
+                  onClick={() => void refreshDashboard()}
+                >
+                  <span aria-hidden="true">↻</span>{" "}
+                  {manualRefreshing || query.isFetching
+                    ? "Refreshing…"
+                    : "Refresh"}
+                </button>
+              )}
             <AgentInbox />
             <RemindersButton />
             <button
@@ -6654,6 +6597,12 @@ function App() {
               {view === "pullRequests" && pullRequestsPanel()}
               {view === "tmux" && <TmuxSessions />}
               {view === "documents" && <DocumentsView />}
+              {view === "plans" && (
+                <PlansView
+                  tab={(route.view === "plans" && route.tab) || "queue"}
+                  onTab={(tab) => go({ view: "plans", tab })}
+                />
+              )}
               {view === "guide" && (
                 <React.Suspense
                   fallback={<p role="status">Loading the user guide…</p>}

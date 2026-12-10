@@ -152,6 +152,22 @@ cd assets && npm run typecheck
 Use `mix ash.migrate` (not `mix ecto.migrate`) for migrations. `AGENTS.md` has
 the coding conventions for this repository.
 
+### Updating AGENTS.md
+
+Most of `AGENTS.md` is generated from the usage rules that dependencies ship
+(Phoenix, Ash, and so on). The `usage_rules` function in `mix.exs` lists which
+packages are included. Regenerate the file after updating dependencies or
+changing that list:
+
+```sh
+mix usage_rules.sync --yes     # rewrite AGENTS.md from the installed dependencies
+mix usage_rules.sync --check   # exits 1 if AGENTS.md is out of date, without writing
+```
+
+The sync only rewrites the part between the `<!-- usage-rules-start -->` and
+`<!-- usage-rules-end -->` comments. Write project-specific guidelines above
+that block; edits inside it are overwritten.
+
 ## Why
 
 The [ultimate goal of minions](https://terrislinenbach.medium.com/teaching-codex-to-run-my-development-workflow-48bf26412963) is for it to be used by an AI software development manager. Humans should use more of their time to talk to other humans and discover novel ways to improve their lives.

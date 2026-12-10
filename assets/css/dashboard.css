@@ -7328,3 +7328,242 @@ button.agent-inbox-toast-inbox:hover {
   flex: 1 1 320px;
   margin: 0;
 }
+
+/* Plans */
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+}
+.plans > p,
+.plan-entry p {
+  margin: 0;
+}
+.plans-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plans-form input {
+  flex: 1 1 240px;
+}
+.plans-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.plan-entries,
+.plan-ticket-results,
+.plan-work-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-entries {
+  gap: 8px;
+  counter-reset: plan-entry;
+}
+.plan-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 10px 12px;
+  counter-increment: plan-entry;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.plan-entry:hover {
+  border-color: #c4d9f1;
+  box-shadow: 0 1px 3px rgb(38 79 128 / 8%);
+}
+.plan-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-entry-head::before {
+  content: counter(plan-entry) ".";
+  color: #7b8794;
+  font-variant-numeric: tabular-nums;
+}
+.plan-ticket-name {
+  flex: 1 1 auto;
+}
+.plan-ticket-name .external-jump-link,
+.plan-unplanned .external-jump-link {
+  margin-left: 4px;
+}
+.plan-entry-actions,
+.plan-entry-deps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plan-state {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+  background: #f3f6f8;
+  color: #4a5561;
+}
+.plan-state-ready {
+  background: #e6f4ea;
+  color: #1e6b37;
+}
+.plan-work-items {
+  gap: 4px;
+  font-size: 14px;
+}
+.plan-work-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.plan-ticket-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.plan-ticket-picker > label:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.plan-ticket-picker > label:first-child input {
+  font-weight: normal;
+}
+.plan-ticket-picker > p {
+  margin: 0;
+}
+.plan-ticket-results {
+  gap: 2px;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 4px;
+}
+.plan-ticket-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 4px 4px 4px 10px;
+  transition: background-color 120ms ease;
+}
+.plan-ticket-results li:hover {
+  background: #f3f6f8;
+}
+.reserve-ticket-results {
+  margin: 12px 0 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.reserve-ticket-results legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+/* Matches the results' legend. */
+dialog label:has(#reserve-ticket-search) {
+  font-size: 14px;
+}
+.reserve-ticket-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 4px;
+}
+.app-shell .reserve-ticket-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  margin: 0;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-weight: normal;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.app-shell .reserve-ticket-option:hover,
+.app-shell .reserve-ticket-option:has(input:checked) {
+  background: #f3f6f8;
+}
+.app-shell .reserve-ticket-option input[type="radio"] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  padding: 0;
+  flex-shrink: 0;
+  border: 2px solid #758575;
+  border-radius: 50%;
+  background: #fff;
+}
+.app-shell .reserve-ticket-option input[type="radio"]:checked {
+  border: 5px solid #12765e;
+}
+.app-shell .reserve-ticket-option:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* The list scrolls and clips above and below, so the tooltip opens beside
+   the link. */
+.app-shell .plan-ticket-results .external-link[data-tooltip]::after,
+.app-shell .reserve-ticket-list .external-link[data-tooltip]::after {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + 6px);
+  transform: translate(2px, -50%);
+}
+.app-shell .plan-ticket-results .external-link[data-tooltip]:hover::after,
+.app-shell .reserve-ticket-list .external-link[data-tooltip]:hover::after,
+.app-shell
+  .plan-ticket-results
+  .external-link[data-tooltip]:focus-visible::after,
+.app-shell
+  .reserve-ticket-list
+  .external-link[data-tooltip]:focus-visible::after {
+  transform: translate(0, -50%);
+}
+.plans-form input[list] {
+  flex: 0 1 220px;
+}
+.plan-in-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.plan-unplanned {
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #f5f8fb;
+  font-size: 14px;
+}
+.plan-unplanned summary {
+  cursor: pointer;
+}
+.plan-unplanned ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}

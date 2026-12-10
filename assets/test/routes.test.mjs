@@ -24,6 +24,8 @@ const parse = (path) => parseRoute(path, settingsTabs);
 test("each page and tab reads back from the path it writes", () => {
   const routes = [
     { view: "documents" },
+    { view: "plans" },
+    { view: "plans", tab: "edit" },
     { view: "work" },
     { view: "work", ticket: "REV-1206" },
     { view: "work", directoryId: "d1" },
