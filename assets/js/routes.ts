@@ -42,6 +42,7 @@ const VIEW_PATHS: Record<View, string> = {
 const SETTINGS_SEGMENTS: Record<string, string> = {
   git: "github",
   session: "sign-in",
+  prompt: "prompts",
 };
 const SETTINGS_IDS = Object.fromEntries(
   Object.entries(SETTINGS_SEGMENTS).map(([id, segment]) => [segment, id]),

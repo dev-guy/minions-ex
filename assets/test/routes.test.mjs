@@ -16,6 +16,7 @@ const settingsTabs = [
   "git",
   "terminal",
   "session",
+  "prompt",
   "refresh",
 ];
 const parse = (path) => parseRoute(path, settingsTabs);
@@ -50,6 +51,15 @@ test("settings tabs use their labels in the path", () => {
     routePath({ view: "settings", tab: "session" }),
     "/settings/sign-in",
   );
+  assert.equal(
+    routePath({ view: "settings", tab: "prompt" }),
+    "/settings/prompts",
+  );
+  // The path before the tab was renamed still opens it.
+  assert.deepEqual(parse("/settings/prompt"), {
+    view: "settings",
+    tab: "prompt",
+  });
   assert.equal(routePath({ view: "settings", tab: "linear" }), "/settings");
 });
 

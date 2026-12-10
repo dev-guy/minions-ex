@@ -119,6 +119,33 @@ defmodule Minions.Agents.Actions do
     %{rows: rows, has_more: length(entries) > 10}
   end
 
+  # The inbox's lookup: each session's conversation as its newest launch, which
+  # is the one that opens or resumes.
+  defp execute("session_conversations", %{"session_ids" => ids}, actor) when is_list(ids) do
+    owner_id = actor.id
+    ids = ids |> Enum.filter(&match?({:ok, _}, Ecto.UUID.cast(&1))) |> Enum.take(50)
+
+    rows =
+      Session
+      |> Ash.Query.filter(id in ^ids and owner_id == ^owner_id and not is_nil(directory_id))
+      |> Ash.read!()
+      |> Enum.group_by(& &1.directory_id)
+      |> Enum.flat_map(fn {directory_id, sessions} ->
+        directory = get(WorkingDirectory, directory_id)
+        launches = launches(directory_id, actor)
+        newest = Map.new(newest_launches(launches), &{conversation_key(&1), &1})
+
+        for session <- sessions,
+            launch = Enum.find(launches, fn {s, _, _, _} -> s.id == session.id end) do
+          directory
+          |> conversation_row({:agent, newest[conversation_key(launch)]})
+          |> Map.merge(%{for_session_id: session.id, directory_id: directory_id})
+        end
+      end)
+
+    %{rows: rows}
+  end
+
   defp execute("resume_conversation", %{"session_id" => id} = params, actor) do
     source = owned!(id, actor.id)
     # Serialize per checkout and owner, including double clicks from different tabs.
@@ -197,6 +224,53 @@ defmodule Minions.Agents.Actions do
           harness
         )
     }
+  end
+
+  # The command line a launch with the form's current settings would run, and
+  # what would then be typed into a harness that takes its prompt that way.
+  # Nothing starts and nothing is saved.
+  defp execute("preview_command", params, actor) do
+    {harness, skill, inputs} =
+      case params["key"] do
+        nil ->
+          {harness!(params), "plain", %{}}
+
+        key ->
+          harness = skill_harness!(params)
+          definition = key |> SkillDefinition.by_key!() |> allowed!(harness)
+          base = launch_target(params) |> launch_context() |> skill_context()
+          SkillContext.check_requirements!(definition, base)
+          {context, options, _} = SkillContext.prepare(definition, base, strict: true)
+          values = SkillForm.validate!(definition, params["values"], context, options)
+          arguments = SkillTemplate.render(definition.template, Map.merge(context, values))
+          {harness, definition.skill, %{"arguments" => arguments}}
+      end
+
+    settings = launch_settings(actor, harness, params["key"] || "plain", params)
+    {_item, _reservation, directory} = params |> launch_target() |> launch_context()
+
+    run =
+      Map.merge(settings, %{
+        agent: harness.key,
+        skill: skill,
+        inputs:
+          Map.put(
+            inputs,
+            "additional_prompt",
+            Minions.Agents.LaunchOptions.additional_prompt(params)
+          )
+      })
+
+    hooks = Minions.Agents.Notifications.launch(harness.key)
+    argv = Runtime.agent_argv(run, directory.path, (hooks && hooks.args) || [])
+
+    typed =
+      case Harnesses.adapter!(harness.key).prompt_delivery() do
+        :argv -> ""
+        {:typed, _} -> Runtime.invocation(run)
+      end
+
+    %{command: Enum.map_join(argv, " ", &shell_word/1), typed: typed}
   end
 
   defp execute("start_skill", params, actor) do
@@ -435,6 +509,24 @@ defmodule Minions.Agents.Actions do
   # Correlate only IDs already accepted by the launch-scoped hook ingester.
   # A resumed launch keeps its target even if it hasn't emitted a hook yet.
   defp conversations(directory_id, actor) do
+    directory_id
+    |> launches(actor)
+    |> newest_launches()
+    |> Enum.sort_by(
+      fn {session, _, _, last} ->
+        {DateTime.to_unix(last, :microsecond), session.id}
+      end,
+      :desc
+    )
+  end
+
+  defp conversation_key({session, run, id, _}), do: {run.agent, id || session.id}
+
+  # Takes launches newest first and keeps each conversation's first.
+  defp newest_launches(launches), do: Enum.uniq_by(launches, &conversation_key/1)
+
+  # Every launch in a directory with its conversation ID, newest first.
+  defp launches(directory_id, actor) do
     owner_id = actor.id
 
     sessions =
@@ -464,13 +556,6 @@ defmodule Minions.Agents.Actions do
     |> Enum.sort_by(
       fn {session, _, _, _} ->
         {DateTime.to_unix(session.inserted_at, :microsecond), session.id}
-      end,
-      :desc
-    )
-    |> Enum.uniq_by(fn {session, run, id, _} -> {run.agent, id || session.id} end)
-    |> Enum.sort_by(
-      fn {session, _, _, last} ->
-        {DateTime.to_unix(last, :microsecond), session.id}
       end,
       :desc
     )
@@ -580,23 +665,33 @@ defmodule Minions.Agents.Actions do
     end
   end
 
-  defp start_run(actor, item_id, skill, profile_base, params, inputs_for) do
-    harness = harness!(params)
-    agent = harness.key
-    configured = profile(profile_base, harness)
-
+  # The model, effort, YOLO and fullscreen choices a launch runs with.
+  defp launch_settings(actor, harness, profile_base, params) do
     settings =
       Minions.Agents.LaunchOptions.resolve(
         harness,
-        Map.put(configured, :fullscreen, fullscreen(actor, agent)),
+        Map.put(profile(profile_base, harness), :fullscreen, fullscreen(actor, harness.key)),
         params
       )
 
     # A harness that can't run inline always runs fullscreen.
-    settings =
-      if Harnesses.capabilities(agent).inline,
-        do: settings,
-        else: %{settings | fullscreen: true}
+    if Harnesses.capabilities(harness.key).inline,
+      do: settings,
+      else: %{settings | fullscreen: true}
+  end
+
+  # One argument as a shell would need it written.
+  defp shell_word(word) do
+    if Regex.match?(~r|^[A-Za-z0-9_@%+=:,./-]+$|, word),
+      do: word,
+      else: "'" <> String.replace(word, "'", ~S('\'')) <> "'"
+  end
+
+  defp start_run(actor, item_id, skill, profile_base, params, inputs_for) do
+    harness = harness!(params)
+    agent = harness.key
+    configured = profile(profile_base, harness)
+    settings = launch_settings(actor, harness, profile_base, params)
 
     additional_prompt = Minions.Agents.LaunchOptions.additional_prompt(params)
     Enum.each(["tmux", Runtime.agent_executable(agent)], &Runtime.executable!/1)

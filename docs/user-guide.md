@@ -106,12 +106,13 @@ sessions, and it assumes each one is installed and already set up with
 your credentials, skills, plugins, MCP servers and so on. minions works
 with your agent setup rather than replacing it.
 
-A harness whose CLI isn't installed still shows in the **New session**
-menu, greyed out, with a note to install it. After installing it, restart
-minions.
+**Harness** in the **New session** menu starts a plain agent session; its
+launch form has a row of **Harness** buttons, one for each enabled harness whose
+CLI is installed. When none is, the menu item is greyed out, with a note
+saying what to install. After installing a harness, restart minions.
 
 **Settings → Harnesses** turns each harness on or off, sets its label and
-its place in the **New session** menu, and sets the program minions runs
+which one a new session starts on until you pick another, and sets the program minions runs
 for it, in case yours isn't on the `PATH` under its usual name. Saving
 there checks again whether the program is installed.
 
@@ -458,7 +459,7 @@ places at once: the browser and your terminal send input to the same session.
 Open terminals pick up changes the next time they attach.
 
 **Scrollback and fullscreen.** An agent can run inline or fullscreen (see
-**Fullscreen mode** on the launch form). Inline, its output flows into tmux's
+**Fullscreen** on the launch form). Inline, its output flows into tmux's
 scrollback, so the terminal's history menu and text selection work. Fullscreen,
 the agent draws the whole screen and handles the mouse itself, so you can click
 its menus, and you scroll inside the agent instead.
@@ -701,6 +702,13 @@ marks it read, but it keeps waiting until you dismiss it or the agent moves on.
 - **History** lists items that no longer need you, most recent first, ten at
   a time, tagged **Dismissed**, **Agent moved on** or **Terminal closed**; use
   **Previous** and **Next** to page.
+- An item whose terminal has ended shows **Resume…** when its Codex, Claude or
+  Antigravity conversation can be resumed. It asks for the model, reasoning
+  effort and YOLO mode, as [Browse directory sessions](#browse-directory-sessions)
+  does, then opens the resumed conversation in a new terminal. If that
+  conversation is already running in a newer session, the item shows **Open**
+  for it instead. Otherwise it reads **Session unavailable**; hover over it for
+  the reason.
 - When an item arrives while minions is open, a notice appears in the upper
   right, under the inbox button, with the session's directory, ticket, branch
   and PR. **Open** opens the agent's terminal, **Dismiss** dismisses the item
@@ -898,7 +906,7 @@ agent down; the inbox reports it.
   launch form, **Add** copies a sample prompt into Additional instructions.
 - **Launch choices stick.** A skill's additional instructions and each agent's
   fullscreen choice are saved for the next launch; they are labelled "(Saved)".
-- **YOLO mode never sticks.** The **YOLO mode** checkbox on the launch form is
+- **YOLO mode never sticks.** The **YOLO** checkbox on the launch form is
   not saved: it starts off every time you start a harness, because running
   without approval prompts or a sandbox is too dangerous to do by accident.
   Resuming a conversation shows what its last run used, in red when YOLO was on,

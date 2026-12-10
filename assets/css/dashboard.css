@@ -1676,14 +1676,16 @@ dialog .dialog-radios input {
   gap: 9px;
   margin-top: 25px;
 }
-.directory-conversations-dialog code {
+.directory-conversations-dialog code,
+.agent-inbox-resume code {
   overflow-wrap: anywhere;
 }
 
 /* YOLO is dangerous, so wherever it's on it shows in red. */
 .agent-yolo-toggle.yolo-on,
 .directory-conversations-dialog .yolo-on,
-.directory-conversations-dialog .agent-run-settings > small.yolo-warning {
+.directory-conversations-dialog .agent-run-settings > small.yolo-warning,
+.agent-inbox-resume .agent-run-settings > small.yolo-warning {
   color: #c2414b;
   font-weight: 650;
 }
@@ -2246,6 +2248,11 @@ html:has(.agent-overlay) {
     grid-column: 2;
     grid-row: 1;
   }
+}
+/* The form follows its heading closely. */
+.agent-dialog-launch > .agent-heading {
+  margin-bottom: 0;
+  padding-bottom: 12px;
 }
 .agent-dialog-launch .agent-heading > .agent-heading-actions {
   grid-column: 2;
@@ -2977,6 +2984,20 @@ html:has(.agent-overlay) {
 .agent-run-settings input:not([type="checkbox"]):not([type="radio"]),
 .agent-run-settings select {
   width: 100%;
+}
+/* The launch form's settings sit in the form itself; only the harness choice
+   has a box. */
+.agent-form fieldset.agent-run-settings-plain {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.agent-run-settings > .agent-harness-group {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.agent-harness-group > p {
+  margin: 0;
 }
 .agent-run-settings > .agent-choice {
   grid-column: 1 / -1;
@@ -4303,6 +4324,24 @@ html:has(.agent-overlay) {
   box-shadow: 0 0 0 2px #245fa540;
 }
 
+.launch-preview-dialog {
+  width: min(720px, calc(100vw - 32px));
+}
+.launch-preview {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: #f3f6f8;
+  padding: 10px 12px;
+}
+.agent-footer > .agent-footer-aside {
+  margin-right: auto;
+}
 .agent-footer > .agent-launch-error {
   flex-basis: 100%;
   margin: 0;
@@ -5947,18 +5986,6 @@ dialog button.reminder-dismiss {
 .skill-values dd {
   margin: 0;
 }
-.skill-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.skill-preview code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  border-radius: 8px;
-  background: #f3f6f8;
-  padding: 8px 10px;
-}
 .skill-settings-heading {
   display: flex;
   align-items: flex-start;
@@ -6051,6 +6078,15 @@ dialog button.reminder-dismiss {
 }
 .app-shell button.danger:hover:not(:disabled) {
   background: #a3333c;
+}
+/* Starting without YOLO is the safe choice, so it shows in green. */
+.app-shell button.start {
+  border-color: #2f8f4e;
+  background: #2f8f4e;
+  color: #fff;
+}
+.app-shell button.start:hover:not(:disabled) {
+  background: #25733f;
 }
 .skill-editor .agent-review-mode label {
   flex-direction: row;
