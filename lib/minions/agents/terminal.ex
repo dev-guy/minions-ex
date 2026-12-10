@@ -80,6 +80,7 @@ defmodule Minions.Agents.Terminal do
        start_gated: not match?(%ShellSession{}, session),
        ended: false,
        exit_check: false,
+       redraw_timer: nil,
        usage_timer: nil,
        pending_usage_at: nil
      }}
@@ -215,7 +216,7 @@ defmodule Minions.Agents.Terminal do
       when writer in [nil, pid] do
     if Map.has_key?(state.viewers, pid) do
       broadcast(state, {:terminal_control, pid})
-      {:reply, :ok, %{state | writer: pid}}
+      {:reply, :ok, schedule_redraw(%{state | writer: pid})}
     else
       {:reply, {:error, "Attach first."}, state}
     end
@@ -234,7 +235,7 @@ defmodule Minions.Agents.Terminal do
   def handle_call({:take_control, pid}, _from, %{ended: false} = state) do
     if Map.has_key?(state.viewers, pid) do
       broadcast(state, {:terminal_control, pid})
-      {:reply, :ok, %{state | writer: pid}}
+      {:reply, :ok, schedule_redraw(%{state | writer: pid})}
     else
       {:reply, {:error, "Attach first."}, state}
     end
@@ -265,7 +266,7 @@ defmodule Minions.Agents.Terminal do
       when is_integer(cols) and is_integer(rows) and cols in 2..500 and rows in 2..500 do
     :exec.winsz(state.os_pid, rows, cols)
     if state.start_gated, do: send(self(), {:release_start, cols, rows, 25})
-    {:reply, :ok, %{state | rows: rows, start_gated: false}}
+    {:reply, :ok, schedule_redraw(%{state | rows: rows, start_gated: false})}
   end
 
   def handle_call({:resize, _, _, _}, _from, state), do: {:reply, :ok, state}
@@ -274,6 +275,11 @@ defmodule Minions.Agents.Terminal do
   def handle_info(:flush_terminal_usage, state) do
     flush_usage(state)
     {:noreply, %{state | usage_timer: nil, pending_usage_at: nil}}
+  end
+
+  def handle_info(:redraw, state) do
+    unless state.ended, do: Runtime.redraw_clients(state.session.tmux_name)
+    {:noreply, %{state | redraw_timer: nil}}
   end
 
   # The tmux client applies a resize asynchronously; release once the window has it.
@@ -471,6 +477,15 @@ defmodule Minions.Agents.Terminal do
     broadcast(state, {:terminal_automation, false, false})
     Map.put(state, :automation, nil)
   end
+
+  # tmux repaints only when the size changes. The browser's screen can drift from
+  # tmux's with no net change, e.g. a row lost and regained, or a replay after a
+  # reconnect, so the controller's resize or takeover always repaints. One repaint
+  # covers a burst of resizes.
+  defp schedule_redraw(%{redraw_timer: nil} = state),
+    do: %{state | redraw_timer: Process.send_after(self(), :redraw, 50)}
+
+  defp schedule_redraw(state), do: state
 
   defp write_input(state, data), do: :exec.send(state.os_pid, data)
 

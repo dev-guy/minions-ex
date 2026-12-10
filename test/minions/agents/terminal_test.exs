@@ -251,6 +251,21 @@ defmodule Minions.Agents.TerminalTest do
     assert {:error, _} = Terminal.input(terminal, "old-writer\r")
   end
 
+  test "the controller's resize repaints the screen even when the size is unchanged", ctx do
+    terminal = start_supervised!({Terminal, ctx.session})
+    Terminal.subscribe(terminal)
+    assert :ok = Terminal.control(terminal)
+    assert_output("TEST_AGENT_READY", "", ctx.session.tmux_name)
+    assert :ok = Terminal.resize(terminal, 90, 28)
+    assert :ok = Terminal.input(terminal, "hello\r")
+    assert_output("TEST_AGENT_REPLY:hello")
+    drain_output()
+
+    assert :ok = Terminal.resize(terminal, 90, 28)
+    # tmux repaints for other reasons within a few seconds, so only a prompt one counts.
+    assert repainted?("TEST_AGENT_REPLY:hello", "", System.monotonic_time(:millisecond) + 1000)
+  end
+
   test "a real PTY supports input, resize, writer exclusivity and reconnect without restarting Codex",
        ctx do
     terminal = start_supervised!({Terminal, ctx.session}, id: :first_attachment)
@@ -404,6 +419,26 @@ defmodule Minions.Agents.TerminalTest do
             "Terminal did not output #{inspect(expected)}. Exit code #{inspect(tmux_name && Runtime.exit_code(tmux_name))}. Got #{inspect(output)}"
           )
       end
+    end
+  end
+
+  defp repainted?(expected, output, deadline) do
+    receive do
+      {:terminal_output, encoded} ->
+        output = output <> Base.decode64!(encoded)
+        String.contains?(output, expected) or repainted?(expected, output, deadline)
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) -> false
+    end
+  end
+
+  # Waits for the terminal to go quiet, so later output is new.
+  defp drain_output do
+    receive do
+      {:terminal_output, _} -> drain_output()
+      {:terminal_control, _} -> drain_output()
+    after
+      500 -> :ok
     end
   end
 

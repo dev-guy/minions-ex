@@ -1681,6 +1681,7 @@ dialog .dialog-radios input {
 }
 
 /* YOLO is dangerous, so wherever it's on it shows in red. */
+.agent-yolo-toggle.yolo-on,
 .directory-conversations-dialog .yolo-on,
 .directory-conversations-dialog .agent-run-settings > small.yolo-warning {
   color: #c2414b;
@@ -3021,7 +3022,7 @@ html:has(.agent-overlay) {
   justify-content: flex-end;
   flex-wrap: wrap;
   margin-left: auto;
-  gap: 20px;
+  gap: 10px;
 }
 .app-shell details.user-account-menu {
   position: relative;
@@ -3115,19 +3116,13 @@ html:has(.agent-overlay) {
 }
 @media (max-width: 1100px) {
   .topbar-account {
-    gap: 12px;
+    gap: 8px;
   }
   /* Outranks the base .workspace-topbar gap, which is declared later. */
   .topbar.workspace-topbar {
     column-gap: 16px;
   }
 }
-@media (max-width: 600px) {
-  .topbar-account {
-    gap: 10px;
-  }
-}
-
 @media (max-width: 1100px) {
   .directory-sort-controls {
     padding-inline: 16px;

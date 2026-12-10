@@ -121,6 +121,21 @@ defmodule Minions.Agents.Runtime do
     end
   end
 
+  @doc "Makes tmux repaint the whole screen for every client attached to a session."
+  def redraw_clients(name) do
+    with {output, 0} <-
+           Command.run(
+             "tmux",
+             ["-L", socket(), "list-clients", "-t", name, "-F", ~S(#{client_name})],
+             timeout: 1000
+           ) do
+      for client <- String.split(output, "\n", trim: true),
+          do: Command.run("tmux", ["-L", socket(), "refresh-client", "-t", client], timeout: 1000)
+    end
+
+    :ok
+  end
+
   @doc "The command line that starts a run's agent, from its harness's adapter."
   def agent_argv(run, cwd, hook_args) do
     harness = Minions.Agents.Harnesses.get!(run.agent)

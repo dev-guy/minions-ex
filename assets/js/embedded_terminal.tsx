@@ -801,7 +801,7 @@ export function EmbeddedTerminal({
               aria-label={
                 clearingHistory ? "Clearing scrollback" : "Clear scrollback"
               }
-              title="Clear scrollback. The current screen and running process stay active."
+              title="Clear scrollback buffer"
               aria-busy={clearingHistory}
               onClick={() => {
                 setClearingHistory(true);

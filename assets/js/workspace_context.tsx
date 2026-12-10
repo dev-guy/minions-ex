@@ -1,6 +1,7 @@
 import React from "react";
 import { PullRequestLink } from "./pull_request_link";
-import { BranchName } from "./branch_name";
+import { BranchName, refreshDirectory } from "./branch_name";
+import { RefreshIconButton } from "./refresh_icon_button";
 import { DirectoryPath } from "./directory_path";
 import { TicketLink, type TicketLinkTicket } from "./ticket_link";
 import { IconLabeled } from "./link_icons";
@@ -65,13 +66,27 @@ export function WorkspaceContextHeader({
         )}
         <span className="workspace-context-pr">
           {prUrl ? (
-            <PullRequestLink href={prUrl} icon refreshable={refreshable}>
+            <PullRequestLink
+              href={prUrl}
+              icon
+              refreshable={refreshable}
+              directoryId={directory?.id}
+            >
               {prNumber ? `#${prNumber}` : "PR"}
             </PullRequestLink>
           ) : (
-            <IconLabeled kind="pr">
-              <span className="muted">No PR</span>
-            </IconLabeled>
+            <span className="pull-request-link-actions">
+              <IconLabeled kind="pr">
+                <span className="muted">No PR</span>
+              </IconLabeled>
+              {/* Finds a PR opened since the last scan. */}
+              {refreshable && directory?.id && directory.repositoryId && (
+                <RefreshIconButton
+                  label="Refresh PR"
+                  refresh={refreshDirectory(directory.id)}
+                />
+              )}
+            </span>
           )}
         </span>
         {trailing}
