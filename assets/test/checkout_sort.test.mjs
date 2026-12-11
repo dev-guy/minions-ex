@@ -94,7 +94,7 @@ test("last terminal use sorts chronologically in both directions with unused ter
 test("column sorting applies each sort in order and ties at zero", () => {
   const sessions = [
     { user: "b", status: "Running", key: "1" },
-    { user: "a", status: "Ended", key: "2" },
+    { user: "a", status: "Stopped", key: "2" },
     { user: "a", status: "Running", key: "3" },
     { user: null, status: "Running", key: "4" },
   ];
@@ -106,7 +106,7 @@ test("column sorting applies each sort in order and ties at zero", () => {
     [...sessions]
       .sort((a, b) => compareColumns(a, b, sorts))
       .map((session) => session.key),
-    ["3", "2", "1", "4"],
+    ["2", "3", "1", "4"],
   );
   assert.equal(compareColumns(sessions[0], sessions[0], sorts), 0);
 });

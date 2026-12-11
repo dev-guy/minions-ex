@@ -452,6 +452,16 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
+    action :clone_workspace_checkout, :map do
+      argument :parent, :string, allow_nil?: false
+      argument :name, :string, allow_nil?: false
+      argument :repository_id, :uuid, allow_nil?: false
+
+      run fn input, context ->
+        Minions.Workflow.Actions.run(:clone_workspace_checkout, input.arguments, context.actor)
+      end
+    end
+
     action :prepare_workspace_checkout, :map do
       argument :path, :string, allow_nil?: false
       argument :repository_id, :uuid

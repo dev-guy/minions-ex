@@ -35,7 +35,7 @@ defmodule Minions.Agents.TmuxSessionsTest do
     assert work.attached
     assert work.status == "Running"
     assert work.last_activity_at == "2023-11-14T22:13:20Z"
-    assert Enum.find(sessions, &(&1.name == "old")).status == "Ended"
+    assert Enum.find(sessions, &(&1.name == "old")).status == "Stopped"
   end
 
   test "discovers all users' socket checkouts instead of filtering by the current uid" do

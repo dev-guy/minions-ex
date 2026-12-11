@@ -100,6 +100,45 @@ defmodule Minions.WorkspaceCheckoutsTest do
     end
   end
 
+  test "cloning into a new folder refuses unsafe targets and leaves nothing behind", %{
+    root: root,
+    actor: actor
+  } do
+    unsupported =
+      Store.create(Repository, %{name: "example/other", remote: "https://example.test/other.git"})
+
+    assert {:error, %{code: "unsupported_remote"}} =
+             Actions.run(
+               :clone_workspace_checkout,
+               %{parent: root, name: "other", repository_id: unsupported.id},
+               actor
+             )
+
+    refute File.exists?(Path.join(root, "other"))
+
+    File.mkdir!(Path.join(root, "taken"))
+
+    assert_raise Minions.Workflow.Error, ~r/already exists/, fn ->
+      WorkspaceCheckouts.clone_into(root, "taken", unsupported.id)
+    end
+
+    assert_raise Minions.Workflow.Error, ~r/Choose a repository/, fn ->
+      WorkspaceCheckouts.clone_into(root, "missing-repo", nil)
+    end
+
+    refute File.exists?(Path.join(root, "missing-repo"))
+
+    repo = Path.join(root, "repo")
+    File.mkdir_p!(Path.join(repo, "nested"))
+    {_, 0} = Command.run("git", ["init", "-q", repo])
+
+    assert_raise Minions.Workflow.Error, ~r/inside a Git checkout/, fn ->
+      WorkspaceCheckouts.clone_into(Path.join(repo, "nested"), "clone", unsupported.id)
+    end
+
+    refute File.exists?(Path.join([repo, "nested", "clone"]))
+  end
+
   test "root boundaries reject traversal, symlink escapes and disabled roots", %{root: root} do
     File.ln_s!(Path.dirname(root), Path.join(root, "escape"))
 

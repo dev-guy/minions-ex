@@ -2004,6 +2004,74 @@ export async function validateChooseCheckoutPullRequest(
 }
 
 
+export type CloneWorkspaceCheckoutInput = {
+  parent: string;
+  name: string;
+  repositoryId: UUID;
+};
+
+export type InferCloneWorkspaceCheckoutResult = Record<string, any>;
+
+export type CloneWorkspaceCheckoutResult = | { success: true; data: InferCloneWorkspaceCheckoutResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Commands
+ *
+ * @ashActionType :action
+ */
+export async function cloneWorkspaceCheckout(
+  config: {
+  tenant?: string;
+  input: CloneWorkspaceCheckoutInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<CloneWorkspaceCheckoutResult> {
+  const payload = {
+    action: "clone_workspace_checkout",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<CloneWorkspaceCheckoutResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Commands
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateCloneWorkspaceCheckout(
+  config: {
+  tenant?: string;
+  input: CloneWorkspaceCheckoutInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "clone_workspace_checkout",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type ConfigureLinearInput = {
   clientId: string;
   clientSecret: string;

@@ -155,7 +155,7 @@ PRs are welcome.
   choose to scan.
 - **Pull Requests** lists the pull requests found for your checkouts.
 - **Sessions** shows every tmux session on the machine, including ones minions
-  didn't start, and lets you stop stale ones.
+  didn't start, and lets you stop sessions and remove stopped ones.
 - **Documents** holds shared rich-text notes.
 - **Settings** connects Linear, GitHub, the terminal and tmux, turns harnesses
   on and off, shows how much of each harness's plan is left, and defines the
@@ -662,7 +662,7 @@ bookmark or share it; `/plans/<id>/tickets` opens it on **Edit tickets**.
   tracked tickets and their work.
 - **Tickets in the plan's cycles that the plan leaves out** are listed above
   the queue, so nothing in a cycle goes unnoticed.
-- **Each row shows** whether the ticket is Ready or Waiting and why, and every
+- **Each row shows** whether the ticket is Ready, Waiting or Done and why, and every
   work item on it, whether it's the ticket's own or linked from another
   ticket, with its repository, branch, status and next step. **Ready: Next
   step available** links to the work item's row in **Workspace**, where the
@@ -671,6 +671,8 @@ bookmark or share it; `/plans/<id>/tickets` opens it on **Edit tickets**.
   agent or deploy anything. A merged pull request doesn't count as shipped,
   and a ticket with prerequisites stays waiting, until minions can confirm
   production deployments.
+- **Done** means you set every work item on the ticket to the **Done** workflow
+  status. Use it once the work has shipped.
 - **To carry a ticket into another plan**, add it there. Its work items stay
   with the ticket, so nothing is copied.
 - **If someone else saves the same plan first**, your save is refused rather

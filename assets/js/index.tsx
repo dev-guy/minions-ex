@@ -8,6 +8,7 @@ import { TicketWorkspace } from "./ticket_workspace";
 import { appName } from "./app_name";
 import { scrollToWorkspaceCheckout } from "./workspace_scroll";
 import { statusLabels } from "./work_item_status";
+import { RowCount } from "./row_count";
 import { ScanRootPicker } from "./scan_root_picker";
 import {
   SessionNavButton,
@@ -3799,9 +3800,12 @@ function App() {
       <section className="panel checkout-panel pull-requests-panel">
         <div className="toolbar toolbar-start">
           <h2>
-            <span className="muted row-count">
-              {filtering ? `${filtered.length} of ${rows.length}` : rows.length}
-            </span>
+            <RowCount
+              shown={filtered.length}
+              total={rows.length}
+              filtering={!!filtering}
+              noun="pull request"
+            />
           </h2>
           <div className="filters">
             <FilterCountChip
@@ -4574,19 +4578,24 @@ function App() {
           {view !== "work" && (
             <div className="toolbar toolbar-start">
               <h2>
-                <span className="muted row-count">
-                  {nameFilter ||
-                  ticketFilter ||
-                  descriptionFilter ||
-                  prFilter ||
-                  branchFilter ||
-                  repositoryFilter ||
-                  reservationFilter ||
-                  gitFilter ||
-                  statusFilter.length > 0
-                    ? `${checkouts.length} of ${d.checkouts.length}`
-                    : d.checkouts.length}
-                </span>
+                <RowCount
+                  shown={checkouts.length}
+                  total={d.checkouts.length}
+                  filtering={
+                    !!(
+                      nameFilter ||
+                      ticketFilter ||
+                      descriptionFilter ||
+                      prFilter ||
+                      branchFilter ||
+                      repositoryFilter ||
+                      reservationFilter ||
+                      gitFilter ||
+                      statusFilter.length > 0
+                    )
+                  }
+                  noun="checkout"
+                />
               </h2>
               <div className="filters">
                 <FilterCountChip
@@ -4728,11 +4737,12 @@ function App() {
             >
               <div className="workspace-filters-heading">
                 <h2 id="workspace-row-count">
-                  <span className="muted row-count">
-                    {activeFilterCount
-                      ? `${checkouts.length} of ${d.checkouts.length}`
-                      : checkouts.length}
-                  </span>
+                  <RowCount
+                    shown={checkouts.length}
+                    total={d.checkouts.length}
+                    filtering={activeFilterCount > 0}
+                    noun="item"
+                  />
                 </h2>
                 {activeFilterCount > 0 && (
                   <FilterCountChip
@@ -6985,16 +6995,21 @@ function App() {
                     <section className="panel checkout-panel">
                       <div className="toolbar toolbar-start">
                         <h2>
-                          <span className="muted row-count">
-                            {search ||
-                            ticketIdentifier ||
-                            ticketLinearStatus ||
-                            ticketCycle ||
-                            ticketArchived ||
-                            ticketHasCheckout
-                              ? `${d.ticketPage.count} of ${d.ticketPage.total}`
-                              : d.ticketPage.count}
-                          </span>
+                          <RowCount
+                            shown={d.ticketPage.count ?? 0}
+                            total={d.ticketPage.total ?? 0}
+                            filtering={
+                              !!(
+                                search ||
+                                ticketIdentifier ||
+                                ticketLinearStatus ||
+                                ticketCycle ||
+                                ticketArchived ||
+                                ticketHasCheckout
+                              )
+                            }
+                            noun="ticket"
+                          />
                         </h2>
                         <div className="filters">
                           <FilterCountChip
@@ -7338,12 +7353,12 @@ function App() {
                         Add checkout
                       </button>
                       <button
-                        id="create-checkout"
+                        id="clone-repository"
                         type="button"
                         className="secondary create-checkout-button"
                         onClick={() => setCreatingCheckout(true)}
                       >
-                        + Create checkout
+                        + Clone repository
                       </button>
                     </div>
                   </div>

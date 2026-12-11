@@ -72,7 +72,8 @@ defmodule Minions.Workflow.Plan.Queue do
 
   defp readiness(false, [], items) do
     cond do
-      Enum.all?(items, &(&1.status == "merged")) -> {:waiting, "production_unverified"}
+      Enum.all?(items, &(&1.status == "done")) -> {:done, "work_done"}
+      Enum.all?(items, &(&1.status in ["merged", "done"])) -> {:waiting, "production_unverified"}
       Enum.any?(items, &(&1.next_step != nil)) -> {:ready, "work_item_ready"}
       Enum.any?(items, &(&1.status == "awaiting_human_approval")) -> {:waiting, "human_approval"}
       Enum.any?(items, &(&1.status == "awaiting_reviews")) -> {:waiting, "review_pending"}
@@ -92,7 +93,7 @@ defmodule Minions.Workflow.Plan.Queue do
     }
   end
 
-  defp next_step("new", _), do: "prepare_implementation"
+  defp next_step(status, _) when status in ["new", "ready"], do: "prepare_implementation"
   defp next_step("awaiting_testing", _), do: "verify"
   defp next_step("ready_for_review", "passed"), do: "request_review"
   defp next_step("reviews_returned", _), do: "triage_review"

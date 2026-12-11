@@ -22,6 +22,7 @@ import { ticketUrlPrefix } from "./linear_workspace";
 import { ticketUrl } from "./ticket_link";
 import { JumpToFilters } from "./jump_to_filters";
 import { FilterCountChip } from "./filter_count_chip";
+import { RowCount } from "./row_count";
 import { useDocumentEvents } from "./document_events";
 
 type Kind = "edit" | "created";
@@ -553,11 +554,12 @@ export function DocumentsView() {
       <section className="panel document-picker" aria-label="Documents">
         <div className="toolbar toolbar-start document-picker-toolbar">
           <h2 id="documents-heading">
-            <span className="muted row-count">
-              {typeFilter !== "all" || search
-                ? `${matchingDocuments.length} of ${rows.length}`
-                : rows.length}
-            </span>
+            <RowCount
+              shown={matchingDocuments.length}
+              total={rows.length}
+              filtering={typeFilter !== "all" || !!search}
+              noun="document"
+            />
           </h2>
           <FilterCountChip
             id="clear-document-filters"

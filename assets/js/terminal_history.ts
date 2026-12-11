@@ -12,6 +12,15 @@ export type TerminalVisit = {
 const storageKey = "minions.terminal-history";
 export const historyChanged = "minions:terminal-history";
 
+// Visits saved before Directories were renamed Checkouts name the checkout
+// directoryId and directoryName.
+function fromBeforeCheckouts(entry: any) {
+  if (!entry || typeof entry !== "object" || "checkoutId" in entry)
+    return entry;
+  const { directoryId, directoryName, ...rest } = entry;
+  return { ...rest, checkoutId: directoryId, checkoutName: directoryName };
+}
+
 export function readTerminalHistory(): TerminalVisit[] {
   try {
     const entries: unknown = JSON.parse(
@@ -19,6 +28,7 @@ export function readTerminalHistory(): TerminalVisit[] {
     );
     if (!Array.isArray(entries)) return [];
     return entries
+      .map(fromBeforeCheckouts)
       .filter(
         (entry): entry is TerminalVisit =>
           entry &&

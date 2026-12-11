@@ -506,7 +506,7 @@ export type PlanQueueRowResourceSchema = {
   dependsOn: Array<UUID>;
   identifier: string | null;
   reason: string;
-  state: "ready" | "waiting";
+  state: "done" | "ready" | "waiting";
   ticketId: UUID;
   title: string | null;
   url: string | null;
@@ -521,7 +521,7 @@ export type PlanQueueRowAttributesOnlySchema = {
   dependsOn: Array<UUID>;
   identifier: string | null;
   reason: string;
-  state: "ready" | "waiting";
+  state: "done" | "ready" | "waiting";
   ticketId: UUID;
   title: string | null;
   url: string | null;
@@ -533,7 +533,7 @@ export type PlanQueueRowInputSchema = {
   dependsOn?: Array<UUID>;
   identifier?: string | null;
   reason: string;
-  state: "ready" | "waiting";
+  state: "done" | "ready" | "waiting";
   ticketId: UUID;
   title?: string | null;
   url?: string | null;
@@ -2640,13 +2640,13 @@ export type PlanQueueRowFilterInput = {
   };
 
   state?: {
-    eq?: "ready" | "waiting";
-    notEq?: "ready" | "waiting";
-    in?: Array<"ready" | "waiting">;
-    lessThan?: "ready" | "waiting";
-    greaterThan?: "ready" | "waiting";
-    lessThanOrEqual?: "ready" | "waiting";
-    greaterThanOrEqual?: "ready" | "waiting";
+    eq?: "done" | "ready" | "waiting";
+    notEq?: "done" | "ready" | "waiting";
+    in?: Array<"done" | "ready" | "waiting">;
+    lessThan?: "done" | "ready" | "waiting";
+    greaterThan?: "done" | "ready" | "waiting";
+    lessThanOrEqual?: "done" | "ready" | "waiting";
+    greaterThanOrEqual?: "done" | "ready" | "waiting";
   };
 
   ticketId?: {

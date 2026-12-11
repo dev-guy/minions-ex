@@ -155,6 +155,7 @@ defmodule Minions.Workflow do
       rpc_action :restore_checkout, :restore_checkout
       rpc_action :browse_workspace_checkout, :browse_workspace_checkout
       rpc_action :create_workspace_checkout, :create_workspace_checkout
+      rpc_action :clone_workspace_checkout, :clone_workspace_checkout
       rpc_action :prepare_workspace_checkout, :prepare_workspace_checkout
       rpc_action :add_workspace_checkout, :add_workspace_checkout
       rpc_action :start_ticket_workspace, :start_ticket_workspace
