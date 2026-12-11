@@ -248,20 +248,33 @@ function gitStatusRank(checkout: Dashboard["checkouts"][number]) {
         (checkout.dirty ? 2 : 0)
     : null;
 }
-// Whether a checkout matches a gitStatusFilterOptions value; "" matches all.
+// Whether a checkout matches any of a comma-separated list of
+// gitStatusFilterOptions values; "" matches all. Unknown values are ignored.
 function matchesGitFilter(
   checkout: Dashboard["checkouts"][number],
   filter: string,
 ) {
-  if (!filter) return true;
+  const chosen = knownGitFilter(filter).split(",").filter(Boolean);
+  if (!chosen.length) return true;
   // Unavailable checkouts and plain folders have no Git status to match.
   if (!checkout.available || !checkout.repositoryId) return false;
-  if (filter === "uncommitted") return checkout.dirty;
-  if (filter === "local") return unpushedCommits(checkout) > 0;
-  if (filter === "gone") return checkout.upstreamGone;
-  return (
-    !checkout.dirty && !unpushedCommits(checkout) && !checkout.upstreamGone
-  );
+  return chosen.some((value) => {
+    if (value === "uncommitted") return checkout.dirty;
+    if (value === "local") return unpushedCommits(checkout) > 0;
+    if (value === "gone") return checkout.upstreamGone;
+    return (
+      !checkout.dirty && !unpushedCommits(checkout) && !checkout.upstreamGone
+    );
+  });
+}
+// A saved git status filter without the values that are no longer choices.
+function knownGitFilter(filter: string) {
+  return filter
+    .split(",")
+    .filter((value) =>
+      gitStatusFilterOptions.some((option) => option.value === value),
+    )
+    .join(",");
 }
 function GitStatus({ checkout }: { checkout: Dashboard["checkouts"][number] }) {
   if (!checkout.available) return <span className="muted">Unavailable</span>;
@@ -3410,7 +3423,7 @@ function App() {
     },
     {
       id: "linear_status",
-      header: ticketSortHeader("linear_status", "Ticket status"),
+      header: ticketSortHeader("linear_status", "Status"),
       cell: (row) => <Badge>{row.ticket.linearStatus || "Unknown"}</Badge>,
     },
     {
@@ -3688,11 +3701,7 @@ function App() {
     const nameFilter = pullRequestsCheckoutFilter.trim().toLowerCase();
     const branchFilter = pullRequestsBranchFilter.trim().toLowerCase();
     // A saved value that is no longer a choice is ignored.
-    const gitFilter = gitStatusFilterOptions.some(
-      (option) => option.value === pullRequestsGitFilter,
-    )
-      ? pullRequestsGitFilter
-      : "";
+    const gitFilter = knownGitFilter(pullRequestsGitFilter);
     const prStatusFilter = prStatusFilterOptions.some(
       (option) => option.value === pullRequestsStatusFilter,
     )
@@ -3895,6 +3904,7 @@ function App() {
               value={gitFilter}
               onChange={setPullRequestsGitFilter}
               options={gitStatusFilterOptions}
+              multiple
             />
             <WorkspaceChoiceFilter
               idPrefix="pull-requests"
@@ -3921,7 +3931,7 @@ function App() {
             <table id="pull-requests-table">
               <thead>
                 <tr className="table-reset-sorting-row">
-                  <th colSpan={13}>
+                  <th colSpan={14}>
                     {pullRequestSorts.length > 0 && (
                       <button
                         id="reset-pull-requests-sorting"
@@ -3945,13 +3955,16 @@ function App() {
                   {sortHeader("checkout", "Checkout")}
                   <th>Checkout notes</th>
                   {sortHeader("ticket", "Tickets")}
-                  {sortHeader("repository", "Repository")}
                   {sortHeader("branch", "Branch")}
                   {sortHeader("gitStatus", "Git status")}
                   {sortHeader("status", "Status")}
                   {sortHeader("approval", "Approvals")}
+                  <th title="Current GitHub approvers and approval dates">
+                    Approved by
+                  </th>
                   {sortHeader("checks", "Checks passed")}
                   {sortHeader("conflicts", "Merge conflicts")}
+                  <th>Assessment</th>
                 </tr>
               </thead>
               <tbody>
@@ -4056,21 +4069,6 @@ function App() {
                         )}
                       </td>
                       <td>
-                        {row.values.repository ? (
-                          <a
-                            className="external-link"
-                            href={githubRepositoryUrl(row.values.repository)}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open repository ${row.values.repository} on GitHub`}
-                          >
-                            {row.values.repository}
-                          </a>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                      <td>
                         {row.dir.repositoryId && row.dir.branch ? (
                           <IconLabeled kind="branch">
                             <BranchName
@@ -4095,6 +4093,9 @@ function App() {
                           reviewCheck={row.health}
                         />
                       </td>
+                      <td className="reviewed-by-cell">
+                        <ApprovedBy checkout={row.dir} />
+                      </td>
                       <td>
                         <ChecksPassed
                           item={row.health}
@@ -4110,10 +4111,49 @@ function App() {
                           headSha={row.headSha}
                         />
                       </td>
+                      <td className="review-check-cell">
+                        <ReviewAnalysis
+                          key={`analysis-${row.health.id}`}
+                          item={row.health}
+                          context={{
+                            checkout: row.dir,
+                            ticket: row.ticket,
+                            prUrl: row.url,
+                          }}
+                          prUrl={row.url}
+                          reviewDecision={
+                            !row.dir.prError && row.dir.prApprovalSyncedAt
+                              ? row.dir.prReviewDecision
+                              : null
+                          }
+                          headSha={row.headSha}
+                        />
+                        <ReviewCheckCell
+                          key={row.health.id}
+                          item={row.health}
+                          // The work item's PR is the one shown only on its
+                          // branch; otherwise the row checks the checkout's PR.
+                          target={
+                            row.item && row.item.branch === row.dir.branch
+                              ? { workItemId: row.item.id }
+                              : { checkoutId: row.dir.id }
+                          }
+                          context={{
+                            checkout: row.dir,
+                            ticket: row.ticket,
+                            prUrl: row.url,
+                          }}
+                          reviewDecision={
+                            !row.dir.prError && row.dir.prApprovalSyncedAt
+                              ? row.dir.prReviewDecision
+                              : null
+                          }
+                        />
+                      </td>
                     </tr>
                     {historyOpen(`pull-request-${row.dir.id}`) && (
                       <tr>
-                        <td className="checkout-detail-cell" colSpan={13}>
+                        <td className="checkout-detail-cell" colSpan={14}>
                           {workItemHistory(
                             pullRequestItemIds(row.dir, row.url),
                             "Work items associated with this pull request",
@@ -4494,7 +4534,7 @@ function App() {
     const columnHeaders = {
       priority: sortHeader("priority", "Priority"),
       checkout: sortHeader("checkout", "Checkout"),
-      root: sortHeader("root", "Root"),
+      root: sortHeader("root", "Directory"),
       repository: sortHeader("repository", "Repository"),
       ticket: sortHeader("ticket", "Tickets"),
       status: sortHeader("status", "Workflow status"),
@@ -4542,8 +4582,8 @@ function App() {
           ]
         : [
             "actions",
-            "root",
             "checkout",
+            "root",
             "next",
             "ticket",
             "gitStatus",
@@ -4554,7 +4594,7 @@ function App() {
           ];
     const cardLabels: Record<keyof typeof columnHeaders, string> = {
       checkout: "Checkout",
-      root: "Root",
+      root: "Directory",
       repository: "Repository",
       ticket: "Tickets",
       priority: "Priority",
@@ -4721,6 +4761,7 @@ function App() {
                   value={checkoutsGitFilter}
                   onChange={setCheckoutsGitFilter}
                   options={gitStatusFilterOptions}
+                  multiple
                 />
               </div>
             </div>
@@ -4885,6 +4926,7 @@ function App() {
                     value={workspaceGitFilter}
                     onChange={setWorkspaceGitFilter}
                     options={gitStatusFilterOptions}
+                    multiple
                   />
                   <WorkspaceChoiceFilter
                     field="pr-status"
@@ -5444,6 +5486,21 @@ function App() {
                                   : null
                               }
                             />
+                            <ReviewCheckCell
+                              key={health.id}
+                              item={health}
+                              target={checkTarget}
+                              context={{
+                                checkout: dir,
+                                ticket,
+                                prUrl: dir.prUrl || pr?.url,
+                              }}
+                              reviewDecision={
+                                !dir.prError && dir.prApprovalSyncedAt
+                                  ? dir.prReviewDecision
+                                  : null
+                              }
+                            />
                           </>
                         ) : (
                           <span className="muted">No PR</span>
@@ -5490,25 +5547,6 @@ function App() {
                             >
                               {dir.prUrl || pr ? "Change PR" : "Choose PR"}
                             </button>
-                          ) : null}
-                          {/* Only Workspace has the PR assessment column the
-                              button fills. */}
-                          {prUrl && view === "work" ? (
-                            <ReviewCheckCell
-                              key={health.id}
-                              item={health}
-                              target={checkTarget}
-                              context={{
-                                checkout: dir,
-                                ticket,
-                                prUrl: dir.prUrl || pr?.url,
-                              }}
-                              reviewDecision={
-                                !dir.prError && dir.prApprovalSyncedAt
-                                  ? dir.prReviewDecision
-                                  : null
-                              }
-                            />
                           ) : null}
                         </div>
                       </td>

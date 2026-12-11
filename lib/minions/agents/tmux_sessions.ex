@@ -152,7 +152,8 @@ defmodule Minions.Agents.TmuxSessions do
     |> then(&%{closed: &1})
   end
 
-  defp live_minions_names do
+  @doc "The names of the sessions on the application's tmux server."
+  def live_minions_names do
     case command("tmux", ["-L", Runtime.socket(), "list-sessions", "-F", ~S(#{session_name})]) do
       {output, 0} ->
         output |> String.split("\n", trim: true) |> MapSet.new()

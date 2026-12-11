@@ -1,8 +1,13 @@
 import { useSessionSnapshot, workspaceSessionsKey } from "./workspace_sessions";
 import { agentSessionName } from "./workspace_session_switcher";
 import { harnessLabel, useHarnesses } from "./harnesses";
-import React, { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { rpc, headers, unwrap } from "./api";
 import { TableScroll } from "./table_scroll";
 import { JumpToFilters } from "./jump_to_filters";
@@ -20,6 +25,10 @@ import { WorkspaceChoiceFilter, WorkspaceSearchFilter } from "./choice_filter";
 import { TicketLink, type TicketLinkTicket } from "./ticket_link";
 import { PullRequestLink } from "./pull_request_link";
 import {
+  ResumeCheckoutConversation,
+  type Conversation,
+} from "./resume_conversation";
+import {
   compareColumns,
   ticketSortKey,
   toggleCheckoutSort,
@@ -28,7 +37,8 @@ import {
 
 type TmuxSession = {
   key: string;
-  token: string;
+  // Signs a stop; null on a closed session, which has nothing to stop.
+  token: string | null;
   name: string;
   socket: string;
   user: string;
@@ -49,6 +59,8 @@ type TmuxSession = {
     checkout_id: string;
     name: string | null;
   } | null;
+  // The conversation to resume, when this is a harness session that has ended.
+  conversation: (Conversation & { checkout_id: string }) | null;
 };
 type SessionSortKey =
   | "user"
@@ -92,18 +104,18 @@ function useStoredFilter(key: string) {
   return [value, change] as const;
 }
 const sessionColumns: [SessionSortKey, string][] = [
-  ["user", "User"],
   ["checkout", "Checkout"],
+  ["terminal", "Name"],
   ["ticket", "Ticket"],
   ["pullRequest", "Pull request"],
   ["branch", "Branch"],
-  ["terminal", "Name"],
   ["status", "Status"],
   ["command", "Command"],
   ["lastUsed", "Last used"],
   ["checkoutLastUsed", "Checkout last used"],
   ["session", "tmux session"],
   ["socket", "tmux socket"],
+  ["user", "User"],
 ];
 // A time with how long ago it was beneath; a dash when there is none.
 function LastUsed({ at }: { at: string | null | undefined }) {
@@ -115,6 +127,46 @@ function LastUsed({ at }: { at: string | null | undefined }) {
         <ElapsedTime since={Date.parse(at)} />
       </small>
     </div>
+  );
+}
+// Asks for a closed session's run settings, then resumes it in a new terminal.
+function ResumeSessionDialog({
+  conversation,
+  onClose,
+}: {
+  conversation: NonNullable<TmuxSession["conversation"]>;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return createPortal(
+    <div className="app-shell stop-session-dialog-host">
+      <dialog
+        ref={ref}
+        id="resume-tmux-session-dialog"
+        aria-labelledby="resume-tmux-session-dialog-title"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") event.stopPropagation();
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
+      >
+        <h2 id="resume-tmux-session-dialog-title">Resume session</h2>
+        <ResumeCheckoutConversation
+          id="tmux-session"
+          conversation={conversation}
+          cancel={onClose}
+          done={onClose}
+        />
+      </dialog>
+    </div>,
+    document.body,
   );
 }
 function ActionIcon({ name, busy = false }: { name: "stop"; busy?: boolean }) {
@@ -195,6 +247,82 @@ export function TmuxSessions() {
         ? 5_000
         : 60_000,
   });
+  // Closed sessions load a page at a time, only while the Closed filter is on.
+  // The server applies the filters so a later match still fills the page: it
+  // gets the workspace checkouts matching the checkout, pull request and ticket
+  // filters, since those come from this page's dashboard. Each page's cursor is
+  // kept so Previous can go back; changing a filter starts over.
+  const showingClosed = statusFilter === "Closed";
+  const closedFilters = (() => {
+    const lower = (text: string) => text.trim().toLowerCase();
+    const checkout = lower(checkoutFilter);
+    const pullRequest = pullRequestFilter.trim().replace(/^#/, "");
+    const ticket = lower(ticketFilter);
+    const ticketText = lower(ticketTextFilter);
+    const checkouts = openSession?.dashboard.checkouts ?? [];
+    return {
+      checkout_ids:
+        checkout || pullRequest
+          ? checkouts
+              .filter(
+                (dir) =>
+                  (!checkout ||
+                    [dir.path, dir.title || ""].some((name) =>
+                      name.toLowerCase().includes(checkout),
+                    )) &&
+                  (!pullRequest ||
+                    String(
+                      openSession?.pullRequest(dir.id)?.number ?? "",
+                    ).includes(pullRequest)),
+              )
+              .map((dir) => dir.id)
+          : undefined,
+      name: lower(nameFilter) || undefined,
+      ticket: ticket || undefined,
+      ticket_text: ticketText || undefined,
+      ticket_checkout_ids:
+        ticket || ticketText
+          ? checkouts
+              .filter((dir) => {
+                const found = openSession?.ticket(dir.id);
+                return (
+                  !!found &&
+                  found.identifier.toLowerCase().includes(ticket) &&
+                  (!ticketText ||
+                    [found.title, found.description].some((text) =>
+                      text?.toLowerCase().includes(ticketText),
+                    ))
+                );
+              })
+              .map((dir) => dir.id)
+          : undefined,
+    };
+  })();
+  const closedKey = JSON.stringify(closedFilters);
+  const [closedPaging, setClosedPaging] = useState({
+    key: closedKey,
+    cursors: [0],
+  });
+  const closedCursors =
+    closedPaging.key === closedKey ? closedPaging.cursors : [0];
+  const setClosedCursors = (cursors: number[]) =>
+    setClosedPaging({ key: closedKey, cursors });
+  const closedPage = closedCursors.length - 1;
+  const closedQuery = useQuery({
+    queryKey: ["tmux-sessions", "closed", closedKey, closedCursors[closedPage]],
+    queryFn: async () =>
+      (await action("closed_sessions", {
+        ...closedFilters,
+        cursor: closedCursors[closedPage],
+      })) as { sessions: TmuxSession[]; next_cursor: number | null },
+    enabled: showingClosed,
+    placeholderData: keepPreviousData,
+  });
+  const changeStatus = (next: string) => {
+    setClosedCursors([0]);
+    changeStatusFilter(next);
+  };
+  const shown = showingClosed ? closedQuery : query;
   const [sorts, setSorts] = useState<ColumnSort<SessionSortKey>[]>([]);
   // The workspace checkouts a session runs in, matched by path, falling back
   // to the checkout Minions started it in.
@@ -216,11 +344,10 @@ export function TmuxSessions() {
       app?.kind === "agent"
         ? snapshot.data?.runs.find((r) => r.session_id === app.session_id)
         : undefined;
+    // A closed session's own ticket comes with its conversation.
+    const own = run?.ticket || session.conversation?.ticket;
     // The snapshot's ticket has no description; the dashboard's copy does.
-    if (run?.ticket)
-      return [
-        openSession?.ticketByIdentifier(run.ticket.identifier) || run.ticket,
-      ];
+    if (own) return [openSession?.ticketByIdentifier(own.identifier) || own];
     const tickets = sessionCheckouts(session)
       .map((dir) => openSession?.ticket(dir.id))
       .filter((ticket) => !!ticket);
@@ -318,7 +445,7 @@ export function TmuxSessions() {
     !!ticketTextNeedle ||
     !!pullRequestNeedle ||
     !!statusFilter;
-  const scopedSessions = (query.data?.sessions || []).filter(
+  const scopedSessions = (shown.data?.sessions || []).filter(
     (session) => scope === "all" || session.mine,
   );
   const sessions = scopedSessions
@@ -398,6 +525,7 @@ export function TmuxSessions() {
   }
 
   const [stopping, setStopping] = useState<TmuxSession | null>(null);
+  const [resuming, setResuming] = useState<TmuxSession["conversation"]>(null);
   async function stop(session: TmuxSession) {
     setBusy(session.key);
     setError("");
@@ -410,7 +538,7 @@ export function TmuxSessions() {
       setBusy(null);
     }
   }
-  const total = query.data?.sessions.length ?? 0;
+  const total = shown.data?.sessions.length ?? 0;
   return (
     <section className="panel">
       <div
@@ -432,7 +560,7 @@ export function TmuxSessions() {
               type="button"
               className="table-icon-button table-icon-button-small help-tip"
               aria-label="About sessions"
-              data-tooltip="Machine-wide tmux sessions across all users. Protected servers are listed separately when OS permissions prevent access. Click a row to open running sessions."
+              data-tooltip="Machine-wide tmux sessions across all users, Set Status to Closed to page through your ended harness sessions that can resume. Protected servers are listed separately when OS permissions prevent access. Click a row to open running sessions."
             >
               <span
                 className="hero-question-mark-circle size-3.5"
@@ -461,7 +589,7 @@ export function TmuxSessions() {
               changeTicketFilter("");
               changeTicketTextFilter("");
               changePullRequestFilter("");
-              changeStatusFilter("");
+              changeStatus("");
             }}
           />
         </div>
@@ -529,17 +657,24 @@ export function TmuxSessions() {
               field="status"
               label="Status"
               value={statusFilter}
-              onChange={changeStatusFilter}
+              onChange={changeStatus}
               options={[
                 {
                   value: "Running",
                   label: "Running",
-                  title: "Show sessions with a running pane",
+                  title: "At least one pane still has a live process",
                 },
                 {
                   value: "Stopped",
                   label: "Stopped",
-                  title: "Show sessions whose panes have all exited",
+                  title:
+                    "tmux still has the session, but every pane's process has exited",
+                },
+                {
+                  value: "Closed",
+                  label: "Closed",
+                  title:
+                    "tmux no longer has the session. Lists your ended harness sessions that can resume, a page at a time",
                 },
               ]}
             />
@@ -547,9 +682,9 @@ export function TmuxSessions() {
         </div>
       </div>
       <JumpToFilters id="tmux-sessions-jump-to-filters" />
-      {(error || query.isError) && (
+      {(error || shown.isError) && (
         <p role="alert" className="error">
-          {error || query.error?.message}
+          {error || shown.error?.message}
         </p>
       )}
       {scope === "all" && !!query.data?.unavailable_servers?.length && (
@@ -564,8 +699,12 @@ export function TmuxSessions() {
           </ul>
         </div>
       )}
-      {query.isPending ? (
-        <p role="status">Loading terminal sessions…</p>
+      {shown.isPending ? (
+        <p role="status">
+          {showingClosed
+            ? "Loading closed sessions…"
+            : "Loading terminal sessions…"}
+        </p>
       ) : sessions.length ? (
         <>
           <TableScroll>
@@ -594,7 +733,7 @@ export function TmuxSessions() {
                   {sessionColumns.map(([key, label]) => (
                     <React.Fragment key={key}>
                       {sortHeader(key, label)}
-                      {key === "checkout" && <th>Checkout notes</th>}
+                      {key === "terminal" && <th>Checkout notes</th>}
                     </React.Fragment>
                   ))}
                 </tr>
@@ -689,28 +828,47 @@ export function TmuxSessions() {
                             aria-hidden="true"
                           />
                         </button>
-                        <button
-                          id={`stop-tmux-session-${session.key}`}
-                          type="button"
-                          className="table-icon-button table-icon-button-danger"
-                          aria-label={
-                            busy === session.key
-                              ? "Stopping session"
-                              : "Stop session"
-                          }
-                          data-tooltip={
-                            busy === session.key ? "Stopping…" : "Stop session"
-                          }
-                          aria-busy={busy === session.key}
-                          disabled={busy !== null}
-                          onClick={() => setStopping(session)}
-                        >
-                          <ActionIcon name="stop" busy={busy === session.key} />
-                        </button>
-                      </td>
-                      <td>
-                        {session.user}
-                        <small>OS user: {session.os_user}</small>
+                        {session.conversation && (
+                          <button
+                            id={`resume-tmux-session-${session.key}`}
+                            type="button"
+                            className="table-icon-button"
+                            aria-label="Resume session"
+                            data-tooltip="Resume session"
+                            disabled={busy !== null}
+                            onClick={() => setResuming(session.conversation)}
+                          >
+                            <span
+                              className="hero-play size-4"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                        {session.token && (
+                          <button
+                            id={`stop-tmux-session-${session.key}`}
+                            type="button"
+                            className="table-icon-button table-icon-button-danger"
+                            aria-label={
+                              busy === session.key
+                                ? "Stopping session"
+                                : "Stop session"
+                            }
+                            data-tooltip={
+                              busy === session.key
+                                ? "Stopping…"
+                                : "Stop session"
+                            }
+                            aria-busy={busy === session.key}
+                            disabled={busy !== null}
+                            onClick={() => setStopping(session)}
+                          >
+                            <ActionIcon
+                              name="stop"
+                              busy={busy === session.key}
+                            />
+                          </button>
+                        )}
                       </td>
                       <td>
                         {session.checkout
@@ -731,6 +889,16 @@ export function TmuxSessions() {
                                 />
                               ))
                           : "Unknown"}
+                      </td>
+                      <td>
+                        {(session.app_session &&
+                          terminalName(session.app_session)) || (
+                          <span className="muted">
+                            {session.app_session
+                              ? "Unnamed"
+                              : "Not from the application"}
+                          </span>
+                        )}
                       </td>
                       <td>
                         {dir ? (
@@ -798,21 +966,13 @@ export function TmuxSessions() {
                         )}
                       </td>
                       <td>
-                        {(session.app_session &&
-                          terminalName(session.app_session)) || (
-                          <span className="muted">
-                            {session.app_session
-                              ? "Unnamed"
-                              : "Not from the application"}
-                          </span>
-                        )}
-                      </td>
-                      <td>
                         {session.status}
-                        <small>
-                          {session.attached ? "Attached" : "Detached"} ·{" "}
-                          {session.panes} pane(s)
-                        </small>
+                        {session.status !== "Closed" && (
+                          <small>
+                            {session.attached ? "Attached" : "Detached"} ·{" "}
+                            {session.panes} pane(s)
+                          </small>
+                        )}
                       </td>
                       <td>{session.command}</td>
                       <td>
@@ -827,6 +987,10 @@ export function TmuxSessions() {
                       <td className="tmux-session-socket">
                         <code>{session.socket}</code>
                       </td>
+                      <td>
+                        {session.user}
+                        <small>OS user: {session.os_user}</small>
+                      </td>
                     </tr>
                   );
                 })}
@@ -835,16 +999,52 @@ export function TmuxSessions() {
           </TableScroll>
         </>
       ) : (
-        !query.isError && (
+        !shown.isError && (
           <p className="empty">
             {filtering && scopedSessions.length
               ? "No sessions match the filters."
-              : scope === "mine"
-                ? "You have no readable terminal sessions."
-                : "No readable terminal sessions found."}
+              : showingClosed
+                ? "You have no closed sessions to resume."
+                : scope === "mine"
+                  ? "You have no readable terminal sessions."
+                  : "No readable terminal sessions found."}
           </p>
         )
       )}
+      {showingClosed &&
+        (closedPage > 0 || closedQuery.data?.next_cursor != null) && (
+          <div
+            id="tmux-sessions-closed-pagination"
+            className="actions checkout-conversations-pagination"
+          >
+            <button
+              id="tmux-sessions-closed-previous"
+              type="button"
+              className="secondary small"
+              disabled={!closedPage || closedQuery.isFetching}
+              onClick={() => setClosedCursors(closedCursors.slice(0, -1))}
+            >
+              Previous
+            </button>
+            <span>Page {closedPage + 1}</span>
+            <button
+              id="tmux-sessions-closed-next"
+              type="button"
+              className="secondary small"
+              disabled={
+                closedQuery.data?.next_cursor == null || closedQuery.isFetching
+              }
+              onClick={() =>
+                setClosedCursors([
+                  ...closedCursors,
+                  closedQuery.data!.next_cursor!,
+                ])
+              }
+            >
+              Next
+            </button>
+          </div>
+        )}
       <div className="tmux-sessions-footer">
         {cleanupResult !== null && (
           <p className="notice" role="status">
@@ -868,6 +1068,12 @@ export function TmuxSessions() {
         </button>
       </div>
       {terminalPreview.element}
+      {resuming && (
+        <ResumeSessionDialog
+          conversation={resuming}
+          onClose={() => setResuming(null)}
+        />
+      )}
       {stopping && (
         <StopSessionDialog
           id="stop-tmux-session-dialog"

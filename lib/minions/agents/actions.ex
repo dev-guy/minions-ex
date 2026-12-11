@@ -122,28 +122,8 @@ defmodule Minions.Agents.Actions do
   # The inbox's lookup: each session's conversation as its newest launch, which
   # is the one that opens or resumes.
   defp execute("session_conversations", %{"session_ids" => ids}, actor) when is_list(ids) do
-    owner_id = actor.id
     ids = ids |> Enum.filter(&match?({:ok, _}, Ecto.UUID.cast(&1))) |> Enum.take(50)
-
-    rows =
-      Session
-      |> Ash.Query.filter(id in ^ids and owner_id == ^owner_id and not is_nil(checkout_id))
-      |> Ash.read!()
-      |> Enum.group_by(& &1.checkout_id)
-      |> Enum.flat_map(fn {checkout_id, sessions} ->
-        checkout = get(Checkout, checkout_id)
-        launches = launches(checkout_id, actor)
-        newest = Map.new(newest_launches(launches), &{conversation_key(&1), &1})
-
-        for session <- sessions,
-            launch = Enum.find(launches, fn {s, _, _, _} -> s.id == session.id end) do
-          checkout
-          |> conversation_row({:agent, newest[conversation_key(launch)]})
-          |> Map.merge(%{for_session_id: session.id, checkout_id: checkout_id})
-        end
-      end)
-
-    %{rows: rows}
+    %{rows: session_conversations(ids, actor)}
   end
 
   defp execute("resume_conversation", %{"session_id" => id} = params, actor) do
@@ -154,7 +134,53 @@ defmodule Minions.Agents.Actions do
     end)
   end
 
-  defp execute("list_tmux_sessions", _, actor), do: Minions.Agents.TmuxSessions.list(actor.id)
+  # Each live tmux session, with its conversation when it's the actor's ended
+  # harness session and can resume. A running pane means the harness is still
+  # going, so only stopped sessions are looked up.
+  defp execute("list_tmux_sessions", _, actor) do
+    listing = Minions.Agents.TmuxSessions.list(actor.id)
+
+    ids =
+      for %{status: "Stopped", app_session: %{kind: "agent", session_id: id}} <- listing.sessions,
+          do: id
+
+    resumable =
+      for row <- session_conversations(ids, actor),
+          row.conversation_action == "resume",
+          into: %{},
+          do: {row.for_session_id, row}
+
+    sessions =
+      Enum.map(listing.sessions, fn session ->
+        id = session.app_session && session.app_session.session_id
+        Map.put(session, :conversation, resumable[id])
+      end)
+
+    %{listing | sessions: sessions}
+  end
+
+  # A page of the actor's harness sessions that tmux no longer lists and that
+  # can resume, newest first. The cursor counts the launches scanned so far, so
+  # each page reads only as much history as it needs. The Sessions table's
+  # filters apply here, so a match on a later page still fills this one: the
+  # page matches checkout, pull request and the reserving ticket by the
+  # checkout IDs it sends, and session name and the session's own ticket here.
+  defp execute("closed_sessions", params, actor) do
+    cursor = params["cursor"] || 0
+    unless is_integer(cursor) and cursor >= 0, do: fail("invalid_cursor", "Invalid session page.")
+
+    filters = %{
+      checkout_ids: uuid_list(params["checkout_ids"]),
+      name: needle(params["name"]),
+      ticket: needle(params["ticket"]),
+      ticket_text: needle(params["ticket_text"]),
+      ticket_checkout_ids: uuid_list(params["ticket_checkout_ids"]) || []
+    }
+
+    live = Minions.Agents.TmuxSessions.live_minions_names()
+    {rows, next} = closed_page(actor, live, filters, cursor, [], %{})
+    %{sessions: Enum.map(rows, &closed_session(&1, actor)), next_cursor: next}
+  end
 
   defp execute("close_stale_sessions", _, _), do: Minions.Agents.TmuxSessions.close_stale()
 
@@ -518,6 +544,185 @@ defmodule Minions.Agents.Actions do
       end,
       :desc
     )
+  end
+
+  @closed_page_size 25
+  @closed_scan_size 100
+
+  # Scans the actor's launches newest first from the cursor until a page and one
+  # more row are found, caching each checkout's launches along the way.
+  defp closed_page(actor, live, filters, cursor, found, checkouts) do
+    owner_id = actor.id
+
+    query =
+      Session
+      |> Ash.Query.filter(owner_id == ^owner_id and not is_nil(checkout_id))
+
+    query =
+      if ids = filters.checkout_ids,
+        do: Ash.Query.filter(query, checkout_id in ^ids),
+        else: query
+
+    chunk =
+      query
+      |> Ash.Query.sort(inserted_at: :desc, id: :desc)
+      |> Ash.Query.offset(cursor)
+      |> Ash.Query.limit(@closed_scan_size)
+      |> Ash.read!()
+
+    {found, checkouts} =
+      chunk
+      |> Enum.with_index(cursor)
+      |> Enum.reduce_while({found, checkouts}, fn {session, index}, {found, checkouts} ->
+        if length(found) > @closed_page_size do
+          {:halt, {found, checkouts}}
+        else
+          {row, checkouts} = closed_row(session, actor, live, checkouts)
+          keep = row && closed_match?(row, filters)
+          {:cont, {if(keep, do: [{index, row} | found], else: found), checkouts}}
+        end
+      end)
+
+    cond do
+      length(found) > @closed_page_size ->
+        [_extra | rest] = found
+        [{last, _} | _] = rest
+        {rest |> Enum.reverse() |> Enum.map(&elem(&1, 1)), last + 1}
+
+      length(chunk) < @closed_scan_size ->
+        {found |> Enum.reverse() |> Enum.map(&elem(&1, 1)), nil}
+
+      true ->
+        closed_page(actor, live, filters, cursor + @closed_scan_size, found, checkouts)
+    end
+  end
+
+  defp closed_match?(row, filters) do
+    contains?([row.name, row.tmux_name], filters.name) and
+      ticket_match?(row, filters)
+  end
+
+  # The session's own ticket, or the ticket reserving its checkout, which the
+  # page matched into ticket_checkout_ids.
+  defp ticket_match?(_row, %{ticket: nil, ticket_text: nil}), do: true
+
+  defp ticket_match?(row, filters) do
+    own =
+      case row.ticket do
+        nil ->
+          false
+
+        ticket ->
+          contains?([ticket.identifier], filters.ticket) and
+            contains?([ticket.title], filters.ticket_text)
+      end
+
+    own or row.checkout_id in filters.ticket_checkout_ids
+  end
+
+  defp contains?(_values, nil), do: true
+
+  defp contains?(values, needle) do
+    Enum.any?(values, &(is_binary(&1) and String.contains?(String.downcase(&1), needle)))
+  end
+
+  defp needle(text) when is_binary(text) do
+    case text |> String.trim() |> String.downcase() do
+      "" -> nil
+      needle -> needle
+    end
+  end
+
+  defp needle(_), do: nil
+
+  defp uuid_list(ids) when is_list(ids),
+    do: ids |> Enum.filter(&match?({:ok, _}, Ecto.UUID.cast(&1))) |> Enum.take(1000)
+
+  defp uuid_list(_), do: nil
+
+  # The session's conversation row when tmux no longer lists it, it's its
+  # conversation's newest launch, and that conversation can resume.
+  defp closed_row(session, actor, live, checkouts) do
+    if MapSet.member?(live, session.tmux_name) do
+      {nil, checkouts}
+    else
+      {checkout, launches} =
+        checkouts[session.checkout_id] ||
+          case Ash.get!(Checkout, session.checkout_id, error?: false) do
+            nil -> {nil, []}
+            checkout -> {checkout, launches(checkout.id, actor)}
+          end
+
+      checkouts = Map.put(checkouts, session.checkout_id, {checkout, launches})
+
+      row =
+        with %{removed_at: nil} <- checkout,
+             {_, run, id, _} = launch <-
+               Enum.find(newest_launches(launches), fn {s, _, _, _} -> s.id == session.id end),
+             "resume" <- conversation_action(checkout, session, run, id) do
+          checkout
+          |> conversation_row({:agent, launch})
+          |> Map.merge(%{
+            checkout_id: checkout.id,
+            checkout_path: checkout.path,
+            tmux_name: session.tmux_name
+          })
+        else
+          _ -> nil
+        end
+
+      {row, checkouts}
+    end
+  end
+
+  # Each session's conversation as its newest launch, which is the one that
+  # opens or resumes, for the sessions the actor owns.
+  defp session_conversations(ids, actor) do
+    owner_id = actor.id
+
+    Session
+    |> Ash.Query.filter(id in ^ids and owner_id == ^owner_id and not is_nil(checkout_id))
+    |> Ash.read!()
+    |> Enum.group_by(& &1.checkout_id)
+    |> Enum.flat_map(fn {checkout_id, sessions} ->
+      checkout = get(Checkout, checkout_id)
+      launches = launches(checkout_id, actor)
+      newest = Map.new(newest_launches(launches), &{conversation_key(&1), &1})
+
+      for session <- sessions,
+          launch = Enum.find(launches, fn {s, _, _, _} -> s.id == session.id end) do
+        checkout
+        |> conversation_row({:agent, newest[conversation_key(launch)]})
+        |> Map.merge(%{for_session_id: session.id, checkout_id: checkout_id})
+      end
+    end)
+  end
+
+  # A Sessions table row for an ended harness session that tmux no longer lists.
+  defp closed_session(row, actor) do
+    %{
+      key: "closed:" <> row.session_id,
+      token: nil,
+      name: row.tmux_name,
+      socket: Runtime.socket(),
+      user: to_string(actor.email),
+      os_user: System.get_env("USER"),
+      mine: true,
+      checkout: row.checkout_path,
+      command: "",
+      status: "Closed",
+      attached: false,
+      panes: 0,
+      last_activity_at: row.last_interaction_at,
+      app_session: %{
+        session_id: row.session_id,
+        kind: "agent",
+        agent: row.agent,
+        checkout_id: row.checkout_id,
+        name: row.name
+      },
+      conversation: row
+    }
   end
 
   defp conversation_key({session, run, id, _}), do: {run.agent, id || session.id}

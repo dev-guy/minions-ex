@@ -1,7 +1,10 @@
 import React, { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
 import type { Run } from "./agent_actions";
 import { harnessLabel, useHarnesses } from "./harnesses";
+import { useOpenSession } from "./terminal_history_menu";
+import { workspaceSessionsKey } from "./workspace_sessions";
 import { ModelPicker } from "./models";
 
 export type Conversation = Pick<
@@ -159,5 +162,90 @@ export function ResumeForm({
         </button>
       </div>
     </form>
+  );
+}
+
+// Resumes an ended conversation in its checkout with the chosen run settings,
+// then opens its new terminal and calls done.
+export function ResumeCheckoutConversation({
+  id,
+  conversation,
+  cancel,
+  done,
+}: {
+  id: string;
+  conversation: Conversation & { checkout_id: string };
+  cancel: () => void;
+  done: () => void;
+}) {
+  const cache = useQueryClient();
+  const harnesses = useHarnesses().data;
+  const openSession = useOpenSession();
+  const checkout = openSession?.checkout(conversation.checkout_id);
+  const [error, setError] = useState("");
+  const resume = useMutation({
+    mutationFn: (settings: ResumeSettings) =>
+      agentAction<Run>("resume_conversation", {
+        session_id: conversation.session_id,
+        ...settings,
+      }),
+    onSuccess: (run) => {
+      if (!openSession || !checkout) return;
+      openSession.open({
+        kind: "agent",
+        sessionId: run.session_id,
+        checkoutId: checkout.id,
+        checkoutName:
+          checkout.title ||
+          checkout.path.split("/").filter(Boolean).at(-1) ||
+          checkout.path,
+        path: checkout.path,
+        name:
+          run.name ||
+          conversation.name ||
+          harnessLabel(harnesses, conversation.agent || ""),
+        ticket: run.ticket || conversation.ticket || undefined,
+        visitedAt: Date.now(),
+      });
+      done();
+    },
+    onError: (e) =>
+      setError(e.message || "Unable to resume this conversation."),
+    onSettled: () => {
+      void cache.invalidateQueries({ queryKey: ["agent-inbox"] });
+      void cache.invalidateQueries({ queryKey: ["tmux-sessions"] });
+      void cache.invalidateQueries({ queryKey: workspaceSessionsKey });
+      void cache.invalidateQueries({
+        queryKey: ["checkout-conversations", conversation.checkout_id],
+      });
+    },
+  });
+  const blocked = !checkout
+    ? "This conversation's checkout isn't in your workspace."
+    : checkout.branch != null && conversation.branch !== checkout.branch
+      ? `Switch to ${conversation.branch} before resuming.`
+      : undefined;
+  // The form's settings start from the harness's, so it waits for them.
+  if (!harnesses) return <p role="status">Loading…</p>;
+  return (
+    <>
+      {checkout && (
+        <p>
+          <code>{checkout.path}</code>
+        </p>
+      )}
+      <ResumeForm
+        id={id}
+        row={conversation}
+        pending={resume.isPending}
+        error={error}
+        blocked={blocked}
+        onCancel={cancel}
+        onSubmit={(settings) => {
+          setError("");
+          resume.mutate(settings);
+        }}
+      />
+    </>
   );
 }

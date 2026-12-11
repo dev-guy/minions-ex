@@ -282,8 +282,8 @@ export function WorkspaceTerminals({
             <button
               id={`workspace-sessions-${checkout.id}`}
               className="secondary small session-count-button"
-              title="Open sessions"
-              aria-label={`Open sessions for ${checkout.title || checkout.path}`}
+              title={`Open the last used session in the checkout ${checkout.title || checkout.path}`}
+              aria-label={`Open the last used session in the checkout ${checkout.title || checkout.path}`}
               onClick={() => {
                 const sessions = workspaceSessions.sessions;
                 selectSession(

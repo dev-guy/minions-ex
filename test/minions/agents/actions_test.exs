@@ -269,6 +269,54 @@ defmodule Minions.Agents.ActionsTest do
 
     assert {:ok, %{rows: []}} =
              Actions.run("session_conversations", %{"session_ids" => [older]}, ctx.other)
+
+    # The Sessions table pages through each ended conversation's newest launch
+    # to resume, even though tmux no longer has it.
+    Application.put_env(:minions, :tmux_command, fn "tmux", _, _ ->
+      {"no server running on x", 1}
+    end)
+
+    on_exit(fn -> Application.delete_env(:minions, :tmux_command) end)
+
+    assert {:ok, %{sessions: listed, next_cursor: nil}} =
+             Actions.run("closed_sessions", %{}, ctx.owner)
+
+    closed = Map.new(listed, &{&1.app_session.session_id, &1})
+
+    assert %{
+             status: "Closed",
+             conversation: %{conversation_action: "resume", checkout_id: ^checkout_id},
+             mine: true
+           } = closed[newer]
+
+    assert closed[different]
+    refute closed[older]
+
+    assert {:ok, %{sessions: [], next_cursor: nil}} =
+             Actions.run("closed_sessions", %{}, ctx.other)
+
+    assert {:error, %{code: "invalid_cursor"}} =
+             Actions.run("closed_sessions", %{"cursor" => -1}, ctx.owner)
+
+    # The table's filters apply on the server, so matches fill the page.
+    assert {:ok, %{sessions: []}} =
+             Actions.run("closed_sessions", %{"name" => "no such session"}, ctx.owner)
+
+    assert {:ok, %{sessions: []}} =
+             Actions.run("closed_sessions", %{"checkout_ids" => []}, ctx.owner)
+
+    assert {:ok, %{sessions: [_ | _]}} =
+             Actions.run("closed_sessions", %{"checkout_ids" => [checkout_id]}, ctx.owner)
+
+    assert {:ok, %{sessions: []}} =
+             Actions.run("closed_sessions", %{"ticket" => "NOPE-1"}, ctx.owner)
+
+    assert {:ok, %{sessions: [_ | _]}} =
+             Actions.run(
+               "closed_sessions",
+               %{"ticket" => "NOPE-1", "ticket_checkout_ids" => [checkout_id]},
+               ctx.owner
+             )
   end
 
   test "workspace snapshot combines runs and open shells without exposing other owners", ctx do

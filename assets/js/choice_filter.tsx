@@ -7,7 +7,8 @@ export type WorkspaceFilterProps = {
   onChange: (value: string) => void;
 };
 
-// A labelled row of toggle buttons; pressing the selected one clears it.
+// A labelled row of toggle buttons; pressing the selected one clears it. With
+// multiple, several can be pressed at once, saved as a comma-separated list.
 export function WorkspaceChoiceFilter({
   field,
   label,
@@ -15,12 +16,28 @@ export function WorkspaceChoiceFilter({
   onChange,
   options,
   idPrefix = "workspace",
+  multiple = false,
 }: WorkspaceFilterProps & {
   options: { value: string; label: string; title?: string }[];
   idPrefix?: string;
+  multiple?: boolean;
 }) {
   const id = `${idPrefix}-${field}`;
-  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selected = value.split(",").filter(Boolean);
+  const pressed = (option: string) =>
+    multiple ? selected.includes(option) : value === option;
+  const toggle = (option: string) =>
+    multiple
+      ? // Keep the options' order so the saved value doesn't depend on clicks.
+        options
+          .map((o) => o.value)
+          .filter((o) =>
+            o === option ? !selected.includes(o) : selected.includes(o),
+          )
+          .join(",")
+      : value === option
+        ? ""
+        : option;
   return (
     <div className="workspace-filter-choice">
       <span className="workspace-filter-label" id={`${id}-label`}>
@@ -37,11 +54,10 @@ export function WorkspaceChoiceFilter({
             key={option.value}
             id={`${id}-${option.value.replace(" ", "-")}`}
             type="button"
-            aria-pressed={selectedIndex === index}
-            title={option.title}
-            onClick={() =>
-              onChange(selectedIndex === index ? "" : option.value)
-            }
+            aria-pressed={pressed(option.value)}
+            data-tooltip={option.title}
+            aria-description={option.title}
+            onClick={() => onChange(toggle(option.value))}
             onKeyDown={(event) => {
               const directions: Record<string, number> = {
                 ArrowRight: 1,
@@ -54,7 +70,9 @@ export function WorkspaceChoiceFilter({
               event.preventDefault();
               const next =
                 options[(index + step + options.length) % options.length];
-              onChange(next.value);
+              // Arrows pick the next choice; with several allowed they only
+              // move focus, and Space or Enter toggles.
+              if (!multiple) onChange(next.value);
               document
                 .getElementById(`${id}-${next.value.replace(" ", "-")}`)
                 ?.focus();
