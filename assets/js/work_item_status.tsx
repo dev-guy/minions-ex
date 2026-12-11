@@ -4,6 +4,7 @@ import { headers, rpc, unwrap } from "./api";
 
 export const statusLabels: Record<string, string> = {
   new: "New",
+  ready: "Ready",
   in_development: "In development",
   awaiting_testing: "Awaiting testing",
   ready_for_review: "Ready for review",
@@ -15,6 +16,7 @@ export const statusLabels: Record<string, string> = {
   ready_for_qa: "Ready for QA",
   in_qa: "In QA",
   merged: "Merged",
+  done: "Done",
 };
 
 // The work item's status as a chip-styled select that changes it in place.

@@ -70,3 +70,15 @@ test("history survives reloads, rejects invalid entries and tolerates unavailabl
   };
   assert.doesNotThrow(() => recordTerminalVisit(visit("shell")));
 });
+
+test("visits saved before the Checkouts rename keep their checkout", () => {
+  const { checkoutId, checkoutName, ...rest } = visit("old");
+  globalThis.localStorage = {
+    getItem: () =>
+      JSON.stringify([
+        { ...rest, directoryId: checkoutId, directoryName: checkoutName },
+      ]),
+    setItem: () => {},
+  };
+  assert.deepEqual(readTerminalHistory(), [visit("old")]);
+});

@@ -30,7 +30,7 @@ defmodule Minions.Workflow.Recommendations do
 
     {text, owner, target} =
       cond do
-        item.status == "merged" ->
+        item.status in ["merged", "done"] ->
           {if(reservation,
              do: "Unreserve the checkout when you are finished",
              else: "Work complete"
@@ -66,13 +66,13 @@ defmodule Minions.Workflow.Recommendations do
           {"Expected approvals recorded. Assess branch requirements and approve", "You",
            "approved"}
 
-        item.status == "new" && is_nil(reservation) ->
+        item.status in ["new", "ready"] && is_nil(reservation) ->
           {"Reserve a checkout", "You", nil}
 
-        item.status == "new" && is_nil(item.branch) ->
+        item.status in ["new", "ready"] && is_nil(item.branch) ->
           {"Prepare the ticket branch", "You", nil}
 
-        item.status == "new" ->
+        item.status in ["new", "ready"] ->
           {"Open development instructions, then mark Development Started", item.owner,
            "in_development"}
 
@@ -112,7 +112,7 @@ defmodule Minions.Workflow.Recommendations do
     allowed = Actions.allowed_transitions(item)
 
     allowed =
-      if pr && pr.state == "MERGED" && item.status != "merged",
+      if pr && pr.state == "MERGED" && item.status not in ["merged", "done"],
         do: Enum.uniq(allowed ++ ["merged"]),
         else: allowed
 
@@ -134,7 +134,8 @@ defmodule Minions.Workflow.Recommendations do
     report = Minions.Workflow.ReviewCheck.report(pr.url)
 
     is_nil(pr.error) && pr.state == "OPEN" &&
-      pr.review_decision == "CHANGES_REQUESTED" && item.status != "merged" && !is_nil(report) &&
+      pr.review_decision == "CHANGES_REQUESTED" && item.status not in ["merged", "done"] &&
+      !is_nil(report) &&
       report.review_check_actionable == false && not is_nil(report.review_check_text) &&
       report.review_check_status != "running"
   end

@@ -1157,9 +1157,24 @@ dialog button.small {
   margin-left: 8px;
 }
 /* A heading that is only a row count reads at heading size. */
-.toolbar h2 span.row-count {
+.toolbar h2 span.row-count,
+.toolbar h2 .row-count span {
   font-size: inherit;
   margin-left: 0;
+}
+.row-count {
+  white-space: nowrap;
+}
+.row-count-chip {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 0.5em;
+  border: 1px solid #bfdbfe;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 .filters {
   display: flex;
@@ -1192,6 +1207,12 @@ dialog textarea {
 }
 .toolbar-start .filters {
   justify-content: flex-start;
+}
+/* The row count sits on its own line so the filters below use the full width. */
+.toolbar-start:not(.document-picker-toolbar):has(> h2 > .row-count) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
 }
 .table-scroll {
   overflow: auto;
@@ -3231,6 +3252,11 @@ html:has(.agent-overlay) {
   margin-top: 10px;
 }
 
+.workflow-status-chip[data-status="ready"] {
+  --status-color: #0369a1;
+  --status-bg: #f0f9ff;
+  --status-border: #bae6fd;
+}
 .workflow-status-chip[data-status="in_development"] {
   --status-color: #1d4ed8;
   --status-bg: #eff6ff;
@@ -3285,6 +3311,11 @@ html:has(.agent-overlay) {
   --status-color: #047857;
   --status-bg: #ecfdf5;
   --status-border: #6ee7b7;
+}
+.workflow-status-chip[data-status="done"] {
+  --status-color: #1e293b;
+  --status-bg: #e2e8f0;
+  --status-border: #94a3b8;
 }
 
 .workspace-terminal-tabs {
@@ -6272,7 +6303,12 @@ dialog button.reminder-dismiss {
   cursor: pointer;
   transition: background 0.15s;
 }
-.app-shell #tmux-sessions-table tr.tmux-session-openable:hover {
+/* No row highlight while the pointer is on one of the row's own controls. */
+.app-shell
+  #tmux-sessions-table
+  tr.tmux-session-openable:hover:not(
+    :has(button:hover, a:hover, input:hover, select:hover)
+  ) {
   background: #eef5fd;
 }
 .app-shell #tmux-sessions-table td.tmux-session-branch {
@@ -7481,6 +7517,10 @@ a.plan-state:focus-visible {
 .plan-state-ready {
   background: #e6f4ea;
   color: #1e6b37;
+}
+.plan-state-done {
+  background: #f1f5f9;
+  color: #334155;
 }
 .plan-work-items {
   gap: 4px;

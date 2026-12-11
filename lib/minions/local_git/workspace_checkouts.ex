@@ -75,6 +75,27 @@ defmodule Minions.LocalGit.WorkspaceCheckouts do
     end)
   end
 
+  # Clones the repository into a new folder named `name` beneath `parent`.
+  def clone_into(parent, name, repository_id) do
+    parent = directory!(parent)
+
+    if Command.git(parent, ["rev-parse", "--is-inside-work-tree"]) == {"true", 0},
+      do: fail("inside_checkout", "Choose a folder that isn't inside a Git checkout.")
+
+    if is_nil(repository_id), do: fail("repository_required", "Choose a repository to clone.")
+
+    %{path: path} = create_directory(parent, name)
+
+    try do
+      :global.trans({{__MODULE__, path}, self()}, fn -> clone!(path, repository_id) end)
+    rescue
+      error ->
+        # Only removes the folder if the failed clone left it empty.
+        File.rmdir(path)
+        reraise error, __STACKTRACE__
+    end
+  end
+
   def add(path) do
     path = directory!(path)
     entries!(path)

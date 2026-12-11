@@ -537,8 +537,8 @@ export function TmuxSessions() {
                   title: "Show sessions with a running pane",
                 },
                 {
-                  value: "Ended",
-                  label: "Ended",
+                  value: "Stopped",
+                  label: "Stopped",
                   title: "Show sessions whose panes have all exited",
                 },
               ]}
@@ -648,7 +648,9 @@ export function TmuxSessions() {
                     <tr
                       key={session.key}
                       className={reason ? undefined : "tmux-session-openable"}
-                      title={reason || "Open this session"}
+                      // Open rows rely on the pointer and highlight; a row-wide
+                      // tooltip would stack on the cells' own tooltips.
+                      title={reason || undefined}
                       // Clicks on the row's own controls and links do their own thing.
                       onClick={(event) =>
                         !(event.target as Element).closest(
@@ -847,22 +849,22 @@ export function TmuxSessions() {
         {cleanupResult !== null && (
           <p className="notice" role="status">
             {cleanupResult === 0
-              ? "No stale sessions to close."
-              : `Closed ${cleanupResult} stale ${cleanupResult === 1 ? "session" : "sessions"}.`}
+              ? "No stopped sessions to remove."
+              : `Removed ${cleanupResult} stopped ${cleanupResult === 1 ? "session" : "sessions"}.`}
           </p>
         )}
         <button
-          id="close-stale-sessions"
+          id="remove-stopped-sessions"
           type="button"
           className="secondary"
-          title="Close application sessions missing from tmux across all accounts"
+          title="Remove sessions that are no longer running in tmux, across all accounts"
           aria-busy={busy === "cleanup"}
           disabled={busy !== null}
           onClick={() => void closeStaleSessions()}
         >
           {busy === "cleanup"
-            ? "Closing stale sessions…"
-            : "Close stale sessions"}
+            ? "Removing stopped sessions…"
+            : "Remove stopped sessions"}
         </button>
       </div>
       {terminalPreview.element}

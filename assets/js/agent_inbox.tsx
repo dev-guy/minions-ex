@@ -165,7 +165,7 @@ function NotificationOptIn({ id }: { id: string }) {
   if (permission === "granted")
     return (
       <p id={id} className="agent-inbox-notify">
-        Browser notifications are on when this tab isn't in front.
+        Browser notifications are on when minions isn't in front.
       </p>
     );
   if (permission === "denied")
@@ -489,7 +489,7 @@ function HealthNote({ health }: { health?: Health }) {
       <span className="agent-inbox-health-dot" aria-hidden="true" />
       {health.degraded
         ? health.message || "Ingestion is degraded."
-        : "Receiving agent events"}
+        : "Receiving harness events"}
       {health.backlog > 0 && ` · ${health.backlog} waiting`}
       {health.quarantined > 0 && ` · ${health.quarantined} rejected`}
     </p>

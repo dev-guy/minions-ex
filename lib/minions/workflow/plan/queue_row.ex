@@ -18,7 +18,7 @@ defmodule Minions.Workflow.Plan.QueueRow do
     attribute :state, :atom,
       public?: true,
       allow_nil?: false,
-      constraints: [one_of: [:ready, :waiting]]
+      constraints: [one_of: [:ready, :waiting, :done]]
 
     attribute :reason, :string, public?: true, allow_nil?: false
 

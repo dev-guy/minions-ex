@@ -120,6 +120,22 @@ defmodule Minions.Workflow.PlanTest do
     assert {api_id, frontend_id} == {api.id, frontend.id}
   end
 
+  test "a ticket is done only when every work item is Done", %{actor: actor} do
+    finished = ticket("CORE-30", "Finished ticket")
+    shipping = ticket("CORE-40", "Shipping ticket")
+    work_item(finished, "frontend", "done")
+    work_item(finished, "api", "done")
+    work_item(shipping, "web", "done")
+    work_item(shipping, "worker", "merged")
+
+    plan = Workflow.create_plan!("Week 2", actor: actor)
+    plan = Workflow.configure_plan!(plan, [entry(finished), entry(shipping)], 1, actor: actor)
+
+    assert [finished_row, shipping_row] = queue(plan, actor)
+    assert %{state: :done, reason: "work_done"} = finished_row
+    assert %{state: :waiting, reason: "production_unverified"} = shipping_row
+  end
+
   test "a queued work item names its reserved checkout", %{actor: actor} do
     ticket = ticket("CORE-10", "Ticket")
     item = work_item(ticket, "frontend", "new")

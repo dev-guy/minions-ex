@@ -38,6 +38,7 @@ const REASONS: Record<string, string> = {
   review_pending: "Reviews pending",
   qa_pending: "QA pending",
   work_item_in_progress: "Waiting on existing work",
+  work_done: "All work items are Done",
 };
 const readable = (value: string) => value.replaceAll("_", " ");
 const label = (entries: Entry[], id: string) =>
@@ -249,9 +250,9 @@ function PlanState({
     workItems: { nextStep: string | null; checkoutId: string | null }[];
   };
 }) {
-  const text = `${row.state === "ready" ? "Ready" : "Waiting"}: ${
-    REASONS[row.reason] ?? readable(row.reason)
-  }`;
+  const stateLabel =
+    row.state === "ready" ? "Ready" : row.state === "done" ? "Done" : "Waiting";
+  const text = `${stateLabel}: ${REASONS[row.reason] ?? readable(row.reason)}`;
   const checkoutId =
     row.reason === "work_item_ready"
       ? row.workItems.find((item) => item.nextStep && item.checkoutId)

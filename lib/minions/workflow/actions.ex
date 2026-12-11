@@ -15,7 +15,7 @@ defmodule Minions.Workflow.Actions do
     Event
   }
 
-  @statuses ~w(new in_development awaiting_testing ready_for_review awaiting_reviews reviews_returned addressing_reviews awaiting_human_approval approved ready_for_qa in_qa merged)
+  @statuses ~w(new ready in_development awaiting_testing ready_for_review awaiting_reviews reviews_returned addressing_reviews awaiting_human_approval approved ready_for_qa in_qa merged done)
   def statuses, do: @statuses
   def transitions, do: Map.new(@statuses, &{&1, @statuses -- [&1]})
   def allowed_transitions(item), do: @statuses -- [item.status]
@@ -52,6 +52,19 @@ defmodule Minions.Workflow.Actions do
   def run(:add_workspace_checkout, args, _actor) do
     safely(fn ->
       checkout = Minions.LocalGit.WorkspaceCheckouts.add(args.path)
+      %{id: checkout.id, path: checkout.path}
+    end)
+  end
+
+  def run(:clone_workspace_checkout, args, _actor) do
+    safely(fn ->
+      checkout =
+        Minions.LocalGit.WorkspaceCheckouts.clone_into(
+          args.parent,
+          args.name,
+          args.repository_id
+        )
+
       %{id: checkout.id, path: checkout.path}
     end)
   end

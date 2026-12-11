@@ -79,7 +79,7 @@ defmodule Minions.Agents.TmuxSessions do
                   checkout: panes |> Enum.map(&Enum.at(&1, 7)) |> Enum.uniq() |> Enum.join(", "),
                   command: panes |> Enum.map(&Enum.at(&1, 6)) |> Enum.uniq() |> Enum.join(", "),
                   status:
-                    if(Enum.all?(panes, &(Enum.at(&1, 5) == "1")), do: "Ended", else: "Running"),
+                    if(Enum.all?(panes, &(Enum.at(&1, 5) == "1")), do: "Stopped", else: "Running"),
                   attached: attached != "0",
                   panes: length(panes),
                   created: created,
