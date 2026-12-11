@@ -1649,7 +1649,7 @@ function DocumentEditor({
           title={`Start a new ${type} with this content and its own history`}
           onClick={() => void copy(copyTitle)}
         >
-          Create a Copy
+          Duplicate
         </button>
         <span id="document-save-status" className="muted" role="status">
           {status === "saving"

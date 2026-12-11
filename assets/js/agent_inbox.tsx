@@ -14,13 +14,12 @@ import type { TerminalVisit } from "./terminal_history";
 import { agentSessionName } from "./workspace_session_switcher";
 import { harnessLabel, useHarnesses, type Harness } from "./harnesses";
 import { HarnessChip } from "./harness_chip";
-import { useSessionSnapshot, workspaceSessionsKey } from "./workspace_sessions";
+import { useSessionSnapshot } from "./workspace_sessions";
 import {
   agentAction,
-  ResumeForm,
+  ResumeCheckoutConversation,
   unavailable,
   type Conversation,
-  type ResumeSettings,
 } from "./resume_conversation";
 import { useTopBarPopup, useTopBarPopupOpened } from "./top_bar_popups";
 import { SHOW_CHECKOUT_ROW } from "./checkout_path";
@@ -616,72 +615,13 @@ function ResumeItem({
   cancel: () => void;
   done: () => void;
 }) {
-  const cache = useQueryClient();
-  const harnesses = useHarnesses().data;
-  const openSession = useOpenSession();
-  const checkout = openSession?.checkout(conversation.checkout_id);
-  const [error, setError] = useState("");
-  const resume = useMutation({
-    mutationFn: (settings: ResumeSettings) =>
-      agentAction<Run>("resume_conversation", {
-        session_id: conversation.session_id,
-        ...settings,
-      }),
-    onSuccess: (run) => {
-      if (!openSession || !checkout) return;
-      openSession.open({
-        kind: "agent",
-        sessionId: run.session_id,
-        checkoutId: checkout.id,
-        checkoutName:
-          checkout.title ||
-          checkout.path.split("/").filter(Boolean).at(-1) ||
-          checkout.path,
-        path: checkout.path,
-        name:
-          run.name ||
-          conversation.name ||
-          harnessLabel(harnesses, conversation.agent || ""),
-        ticket: run.ticket || conversation.ticket || undefined,
-        visitedAt: Date.now(),
-      });
-      done();
-    },
-    onError: (e) =>
-      setError(e.message || "Unable to resume this conversation."),
-    onSettled: () => {
-      void cache.invalidateQueries({ queryKey: ["agent-inbox"] });
-      void cache.invalidateQueries({ queryKey: workspaceSessionsKey });
-      void cache.invalidateQueries({
-        queryKey: ["checkout-conversations", conversation.checkout_id],
-      });
-    },
-  });
-  const blocked = !checkout
-    ? "This conversation's checkout isn't in your workspace."
-    : checkout.branch != null && conversation.branch !== checkout.branch
-      ? `Switch to ${conversation.branch} before resuming.`
-      : undefined;
-  // The form's settings start from the harness's, so it waits for them.
-  if (!harnesses) return <p role="status">Loading…</p>;
   return (
     <section className="agent-inbox-section agent-inbox-resume">
-      {checkout && (
-        <p>
-          <code>{checkout.path}</code>
-        </p>
-      )}
-      <ResumeForm
+      <ResumeCheckoutConversation
         id="agent-inbox"
-        row={conversation}
-        pending={resume.isPending}
-        error={error}
-        blocked={blocked}
-        onCancel={cancel}
-        onSubmit={(settings) => {
-          setError("");
-          resume.mutate(settings);
-        }}
+        conversation={conversation}
+        cancel={cancel}
+        done={done}
       />
     </section>
   );
@@ -955,11 +895,12 @@ function InboxRow({
               <button
                 id={`agent-inbox-resume-${item.id}`}
                 type="button"
-                title="Resume this conversation in a new terminal"
-                className="small"
+                className="table-icon-button table-icon-button-small agent-inbox-resume-button"
+                aria-label="Resume session"
+                data-tooltip="Resume session"
                 onClick={() => onResume(conversation)}
               >
-                Resume…
+                <span className="hero-play size-3.5" aria-hidden="true" />
               </button>
             ) : (
               !session.loading &&

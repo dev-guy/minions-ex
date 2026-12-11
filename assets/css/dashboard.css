@@ -1242,6 +1242,12 @@ dialog textarea {
   background: #eaf3ff;
   border-bottom: 1px solid #c4d9f1;
 }
+/* Sort buttons line their names up with the plain headings: pulled left by
+   their 6px padding and 1px border, wrapped lines left-aligned. */
+.app-shell th > button.quiet {
+  margin-left: -7px;
+  text-align: left;
+}
 .app-shell .table-reset-sorting-row th {
   padding-block: 8px 0;
   border-bottom: 0;
@@ -3439,6 +3445,13 @@ html:has(.agent-overlay) {
   padding: 12px 24px;
   background: #fff;
 }
+/* The trash can is a square as tall as the text buttons beside it. */
+.app-shell .document-save-bar .table-icon-button {
+  /* Text buttons are one 12px line plus 9px padding and a 1px border, top and bottom. */
+  font-size: 12px;
+  width: calc(1lh + 20px);
+  height: calc(1lh + 20px);
+}
 /* Save status sits just left of Save version; the other actions stay left. */
 #document-copy {
   margin-right: auto;
@@ -5214,7 +5227,7 @@ input[id^="rename-terminal-name-"]::selection {
 /* JumpToFilters' arrows blink so what lies beneath them stays visible; they
    hold still while hovered or focused. */
 .app-shell .workspace-jump-to-top {
-  top: 50%;
+  top: calc(50% + 2px);
   width: 32px;
   height: 32px;
   box-shadow: none;
@@ -5300,6 +5313,42 @@ input[id^="rename-terminal-name-"]::selection {
   background: #245fa5;
   color: #fff;
 }
+/* Each choice explains itself on hover. Filters sit at the right of their
+   row, so the tooltip opens leftward from the button's right edge. */
+.app-shell .workspace-segmented-filter button[data-tooltip] {
+  position: relative;
+}
+.app-shell .workspace-segmented-filter button[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  width: max-content;
+  max-width: 260px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #1f2937;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 120ms ease,
+    transform 120ms ease;
+}
+.app-shell .workspace-segmented-filter button[data-tooltip]:hover::after,
+.app-shell
+  .workspace-segmented-filter
+  button[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  transform: translateY(0);
+}
 
 .app-shell .terminal-icon-button[data-copied="true"] {
   color: #2f7d4f;
@@ -5370,18 +5419,11 @@ input[id^="rename-terminal-name-"]::selection {
     animation: none;
   }
 }
-/* Trash cans: no box, just the icon, tinted red on hover. */
-.app-shell .table-icon-button-danger,
-.app-shell
-  .table-icon-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
-  border-color: transparent;
-}
-.app-shell .table-icon-button-danger {
-  background: transparent;
-}
+/* Trash cans and stop buttons: same box as the other icon buttons, tinted red on hover. */
 .app-shell
   .table-icon-button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
   background: #fdecea;
+  border-color: #f1a7a0;
   color: #b42318;
 }
 .app-shell .table-icon-button:disabled,
@@ -7721,4 +7763,11 @@ dialog label:has(#reserve-ticket-search) {
 .plan-unplanned ul {
   margin: 8px 0 0;
   padding-left: 18px;
+}
+
+/* The inbox's resume button is the last action on the right, so its tooltip
+   opens leftward. */
+.app-shell .agent-inbox-resume-button[data-tooltip]::after {
+  left: auto;
+  right: 0;
 }
