@@ -3,7 +3,7 @@ defmodule Minions.Agents.ActionsTest do
   import Phoenix.ChannelTest
   @endpoint MinionsWeb.Endpoint
   alias Minions.Agents.{Actions, ActionRun, Session}
-  alias Minions.Workflow.{Repository, Reservation, Store, Ticket, WorkingDirectory, WorkItem}
+  alias Minions.Workflow.{Repository, Reservation, Store, Ticket, Checkout, WorkItem}
 
   setup do
     alias Minions.SampleSkills
@@ -32,15 +32,15 @@ defmodule Minions.Agents.ActionsTest do
 
     item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: repo.id})
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/agent-test",
         kind: "clone",
         repository_id: repo.id,
         branch: "TEST-44"
       })
 
-    reservation = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    reservation = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     session =
       Store.create(Session, %{
@@ -71,12 +71,12 @@ defmodule Minions.Agents.ActionsTest do
   end
 
   test "session listing and terminal tokens are owner scoped", ctx do
-    directory_id = ctx.reservation.directory_id
+    checkout_id = ctx.reservation.checkout_id
 
-    assert {:ok, %{runs: [], occupied_directories: [^directory_id]}} =
+    assert {:ok, %{runs: [], occupied_checkouts: [^checkout_id]}} =
              Actions.run("list", %{}, ctx.other)
 
-    assert {:ok, %{runs: [%{session_id: id}], occupied_directories: []}} =
+    assert {:ok, %{runs: [%{session_id: id}], occupied_checkouts: []}} =
              Actions.run("list", %{}, ctx.owner)
 
     assert id == ctx.session.id
@@ -94,7 +94,7 @@ defmodule Minions.Agents.ActionsTest do
 
     assert {:error, %{code: "forbidden"}} = Actions.run("stop", %{"session_id" => id}, ctx.other)
     Store.update(ctx.session, %{closed_at: Store.now()})
-    assert {:ok, %{runs: [], occupied_directories: []}} = Actions.run("list", %{}, ctx.other)
+    assert {:ok, %{runs: [], occupied_checkouts: []}} = Actions.run("list", %{}, ctx.other)
   end
 
   test "command preview shows the launch's command line and typed prompt without starting", ctx do
@@ -109,7 +109,7 @@ defmodule Minions.Agents.ActionsTest do
 
     params = %{
       "harness" => "codex",
-      "directory_id" => ctx.reservation.directory_id,
+      "checkout_id" => ctx.reservation.checkout_id,
       "model" => "test-model",
       "effort" => "medium",
       "yolo" => true,
@@ -131,14 +131,14 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run("preview_command", Map.put(params, "effort", "nope"), ctx.owner)
   end
 
-  test "directory browser paginates newest first and hides manually stopped sessions", ctx do
-    directory_id = ctx.reservation.directory_id
+  test "checkout browser paginates newest first and hides manually stopped sessions", ctx do
+    checkout_id = ctx.reservation.checkout_id
 
     for n <- 1..12 do
       session =
         Store.create(Session, %{
           owner_id: ctx.owner.id,
-          directory_id: directory_id,
+          checkout_id: checkout_id,
           tmux_name: "agent-#{Ash.UUID.generate()}"
         })
         |> Store.update(%{name: "Session #{n}", closed_at: Store.now()})
@@ -154,34 +154,34 @@ defmodule Minions.Agents.ActionsTest do
       })
     end
 
-    params = %{"directory_id" => directory_id}
+    params = %{"checkout_id" => checkout_id}
 
     assert {:ok, %{rows: rows, has_more: true}} =
-             Actions.run("directory_conversations", params, ctx.owner)
+             Actions.run("checkout_conversations", params, ctx.owner)
 
     assert Enum.map(rows, & &1.name) == Enum.map(11..2//-1, &"Session #{&1}")
     assert Enum.all?(rows, &(&1.status == "interrupted" and is_nil(&1.ticket)))
 
     assert {:ok, %{rows: [%{name: "Session 1"}, %{session_id: original}], has_more: false}} =
-             Actions.run("directory_conversations", Map.put(params, "offset", 10), ctx.owner)
+             Actions.run("checkout_conversations", Map.put(params, "offset", 10), ctx.owner)
 
     assert original == ctx.session.id
 
     assert {:ok, %{rows: [%{name: "Session 12", status: "stopped"} | _]}} =
              Actions.run(
-               "directory_conversations",
+               "checkout_conversations",
                Map.put(params, "include_stopped", true),
                ctx.owner
              )
 
     assert {:ok, %{rows: [], has_more: false}} =
-             Actions.run("directory_conversations", params, ctx.other)
+             Actions.run("checkout_conversations", params, ctx.other)
 
     assert {:error, %{code: "forbidden"}} =
              Actions.run("resume_conversation", %{"session_id" => original}, ctx.other)
   end
 
-  test "directory browser groups repeated launches, not distinct conversations", ctx do
+  test "checkout browser groups repeated launches, not distinct conversations", ctx do
     previous = Application.get_env(:minions, :agent_executables)
     Application.put_env(:minions, :agent_executables, %{"codex" => "/bin/sh"})
 
@@ -197,7 +197,7 @@ defmodule Minions.Agents.ActionsTest do
       session =
         Store.create(Session, %{
           owner_id: ctx.owner.id,
-          directory_id: ctx.session.directory_id,
+          checkout_id: ctx.session.checkout_id,
           tmux_name: "agent-#{Ash.UUID.generate()}",
           launch_id: Ash.UUID.generate()
         })
@@ -234,8 +234,8 @@ defmodule Minions.Agents.ActionsTest do
 
     assert {:ok, %{rows: rows}} =
              Actions.run(
-               "directory_conversations",
-               %{"directory_id" => ctx.session.directory_id},
+               "checkout_conversations",
+               %{"checkout_id" => ctx.session.checkout_id},
                ctx.owner
              )
 
@@ -251,7 +251,7 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run("resume_conversation", %{"session_id" => older}, ctx.owner)
 
     # The inbox resolves any launch to its conversation's newest one.
-    directory_id = ctx.session.directory_id
+    checkout_id = ctx.session.checkout_id
 
     assert {:ok, %{rows: lookup}} =
              Actions.run(
@@ -262,7 +262,7 @@ defmodule Minions.Agents.ActionsTest do
 
     assert [
              %{session_id: ^different, conversation_action: "resume"},
-             %{session_id: ^newer, directory_id: ^directory_id, conversation_action: "resume"}
+             %{session_id: ^newer, checkout_id: ^checkout_id, conversation_action: "resume"}
            ] = Enum.sort_by(lookup, &(&1.for_session_id != different))
 
     assert Enum.map(lookup, & &1.for_session_id) |> Enum.sort() == Enum.sort([older, different])
@@ -272,13 +272,13 @@ defmodule Minions.Agents.ActionsTest do
   end
 
   test "workspace snapshot combines runs and open shells without exposing other owners", ctx do
-    directory_id = ctx.reservation.directory_id
+    checkout_id = ctx.reservation.checkout_id
 
     shell =
       Store.create(Minions.Agents.ShellSession, %{
         name: "Owner shell",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: directory_id,
+        checkout_id: checkout_id,
         owner_id: ctx.owner.id
       })
 
@@ -286,11 +286,11 @@ defmodule Minions.Agents.ActionsTest do
       Store.create(Minions.Agents.ShellSession, %{
         name: "Other shell",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: directory_id,
+        checkout_id: checkout_id,
         owner_id: ctx.other.id
       })
 
-    assert {:ok, %{runs: [run], terminals: [terminal], occupied_directories: []}} =
+    assert {:ok, %{runs: [run], terminals: [terminal], occupied_checkouts: []}} =
              Minions.Workflow.Commands
              |> Ash.ActionInput.for_action(
                :agent_action,
@@ -301,9 +301,9 @@ defmodule Minions.Agents.ActionsTest do
 
     assert run.session_id == ctx.session.id
     assert terminal.session_id == shell.id
-    assert terminal.directory_id == directory_id
+    assert terminal.checkout_id == checkout_id
 
-    assert {:ok, %{runs: [], terminals: [other_terminal], occupied_directories: [^directory_id]}} =
+    assert {:ok, %{runs: [], terminals: [other_terminal], occupied_checkouts: [^checkout_id]}} =
              Actions.run("workspace_sessions", %{}, ctx.other)
 
     assert other_terminal.session_id == other_shell.id
@@ -338,7 +338,7 @@ defmodule Minions.Agents.ActionsTest do
 
     assert Store.get(Session, ctx.session.id).closed_at
     assert Store.get(ActionRun, ctx.run.id).status == "stopped"
-    assert {:ok, %{occupied_directories: []}} = Actions.run("list", %{}, ctx.other)
+    assert {:ok, %{occupied_checkouts: []}} = Actions.run("list", %{}, ctx.other)
   end
 
   test "stale cleanup closes missing records and keeps live and newly created sessions", ctx do
@@ -349,7 +349,7 @@ defmodule Minions.Agents.ActionsTest do
         Store.create(ShellSession, %{
           name: name,
           tmux_name: "shell-#{Ash.UUID.generate()}",
-          directory_id: ctx.reservation.directory_id,
+          checkout_id: ctx.reservation.checkout_id,
           owner_id: ctx.other.id
         })
       end
@@ -380,7 +380,7 @@ defmodule Minions.Agents.ActionsTest do
     assert Store.get(ShellSession, stale.id).closed_at
     refute Store.get(ShellSession, live.id).closed_at
     refute Store.get(ShellSession, recent.id).closed_at
-    refute Minions.Agents.DirectorySessions.open_agent?(ctx.reservation.directory_id)
+    refute Minions.Agents.CheckoutSessions.open_agent?(ctx.reservation.checkout_id)
     assert {:ok, %{closed: 0}} = Actions.run("close_stale_sessions", %{}, ctx.other)
     assert {:error, %{code: "unauthorized"}} = Actions.run("close_stale_sessions", %{}, nil)
   end
@@ -406,7 +406,7 @@ defmodule Minions.Agents.ActionsTest do
 
     refute Store.get(Session, ctx.session.id).closed_at
 
-    simulate_tmux_error.("No such file or directory")
+    simulate_tmux_error.("No such file or checkout")
     assert {:ok, %{closed: 1}} = Actions.run("close_stale_sessions", %{}, ctx.owner)
     assert Store.get(Session, ctx.session.id).closed_at
   end
@@ -446,7 +446,7 @@ defmodule Minions.Agents.ActionsTest do
        ctx do
     assert {:ok, %{requires_session_confirmation: true, open_sessions: 1}} =
              Minions.Workflow.Actions.run(
-               :release_directory,
+               :release_checkout,
                %{work_item_id: ctx.item.id},
                ctx.owner
              )
@@ -497,19 +497,19 @@ defmodule Minions.Agents.ActionsTest do
              Actions.run("update_session", Map.put(params, "name", "Late"), ctx.owner)
   end
 
-  test "new sessions prefer colors unused in their directory" do
+  test "new sessions prefer colors unused in their checkout" do
     palette = Minions.Agents.SessionColor.palette()
     [last | used] = Enum.shuffle(palette)
     assert Minions.Agents.SessionColor.pick(used) == last
     assert Minions.Agents.SessionColor.pick(palette) in palette
 
     sessions =
-      [%{directory_id: "a", color: nil}, %{directory_id: "a", color: nil}] ++
-        Enum.map(used, &%{directory_id: "b", color: &1}) ++ [%{directory_id: "b", color: nil}]
+      [%{checkout_id: "a", color: nil}, %{checkout_id: "a", color: nil}] ++
+        Enum.map(used, &%{checkout_id: "b", color: &1}) ++ [%{checkout_id: "b", color: nil}]
 
-    open_colors = fn directory ->
+    open_colors = fn checkout ->
       sessions
-      |> Enum.filter(&(&1.directory_id == directory and &1.color))
+      |> Enum.filter(&(&1.checkout_id == checkout and &1.color))
       |> Enum.map(& &1.color)
     end
 
@@ -521,7 +521,7 @@ defmodule Minions.Agents.ActionsTest do
     assert List.last(assigned).color == last
   end
 
-  test "several open sessions can share a directory and reservation", ctx do
+  test "several open sessions can share a checkout and reservation", ctx do
     assert is_nil(ctx.session.closed_at)
 
     for owner <- [ctx.owner, ctx.other] do
@@ -533,10 +533,10 @@ defmodule Minions.Agents.ActionsTest do
                })
     end
 
-    assert Minions.Agents.DirectorySessions.open_count(ctx.reservation.directory_id) == 3
+    assert Minions.Agents.CheckoutSessions.open_count(ctx.reservation.checkout_id) == 3
   end
 
-  test "a session on an old reservation still prevents branch preparation in that directory",
+  test "a session on an old reservation still prevents branch preparation in that checkout",
        ctx do
     Store.update(ctx.reservation, %{released_at: Store.now()})
 
@@ -548,13 +548,13 @@ defmodule Minions.Agents.ActionsTest do
 
     Store.create(Reservation, %{
       work_item_id: another.id,
-      directory_id: ctx.reservation.directory_id
+      checkout_id: ctx.reservation.checkout_id
     })
 
     assert {:error, %{code: "agent_active"}} =
              Minions.Workflow.Actions.run(:prepare_branch, %{work_item_id: another.id}, ctx.owner)
 
-    assert Minions.Agents.DirectorySessions.open_agent?(ctx.reservation.directory_id)
+    assert Minions.Agents.CheckoutSessions.open_agent?(ctx.reservation.checkout_id)
   end
 
   test "a PR stored on another branch is refreshed, or unlinked, before the branch check",
@@ -564,11 +564,11 @@ defmodule Minions.Agents.ActionsTest do
     File.mkdir_p!(root)
     on_exit(fn -> File.rm_rf!(root) end)
     root = Paths.canonical!(root)
-    checkout = Path.join(root, "checkout")
-    File.mkdir_p!(checkout)
-    Command.git!(checkout, ["init", "-b", "TEST-44"])
+    repo_path = Path.join(root, "checkout")
+    File.mkdir_p!(repo_path)
+    Command.git!(repo_path, ["init", "-b", "TEST-44"])
 
-    Command.git!(checkout, [
+    Command.git!(repo_path, [
       "remote",
       "add",
       "origin",
@@ -576,8 +576,8 @@ defmodule Minions.Agents.ActionsTest do
     ])
 
     Store.create(Minions.Workflow.ScanRoot, %{path: root})
-    directory = Store.get(WorkingDirectory, ctx.reservation.directory_id)
-    Store.update(directory, %{path: checkout})
+    checkout = Store.get(Checkout, ctx.reservation.checkout_id)
+    Store.update(checkout, %{path: repo_path})
 
     pr =
       Store.create(Minions.Workflow.PullRequest, %{
@@ -590,8 +590,8 @@ defmodule Minions.Agents.ActionsTest do
       })
 
     github_head = fn head ->
-      # The checkout's directory sync lists PR 1 only under its current branch.
-      Application.put_env(:minions, :directory_pr_lookup, fn _, branch ->
+      # The checkout's checkout sync lists PR 1 only under its current branch.
+      Application.put_env(:minions, :checkout_pr_lookup, fn _, branch ->
         if branch == head,
           do: [
             %{
@@ -640,7 +640,7 @@ defmodule Minions.Agents.ActionsTest do
 
     on_exit(fn ->
       Application.delete_env(:minions, :github_command)
-      Application.delete_env(:minions, :directory_pr_lookup)
+      Application.delete_env(:minions, :checkout_pr_lookup)
     end)
 
     preview = %{
@@ -678,11 +678,11 @@ defmodule Minions.Agents.ActionsTest do
     root = Path.join(System.tmp_dir!(), "minions-action-#{Ash.UUID.generate()}")
     File.mkdir_p!(root)
     root = Paths.canonical!(root)
-    checkout = Path.join(root, "checkout")
-    File.mkdir_p!(checkout)
-    Command.git!(checkout, ["init", "-b", "TEST-44"])
+    repo_path = Path.join(root, "checkout")
+    File.mkdir_p!(repo_path)
+    Command.git!(repo_path, ["init", "-b", "TEST-44"])
 
-    Command.git!(checkout, [
+    Command.git!(repo_path, [
       "remote",
       "add",
       "origin",
@@ -690,8 +690,8 @@ defmodule Minions.Agents.ActionsTest do
     ])
 
     Minions.Workflow.Store.create(Minions.Workflow.ScanRoot, %{path: root})
-    directory = Store.get(WorkingDirectory, ctx.reservation.directory_id)
-    Store.update(directory, %{path: checkout, pr_number: 1})
+    checkout = Store.get(Checkout, ctx.reservation.checkout_id)
+    Store.update(checkout, %{path: repo_path, pr_number: 1})
 
     # The reserved work item's linked PR is the one its skills see.
     item_pr =
@@ -946,7 +946,7 @@ defmodule Minions.Agents.ActionsTest do
              )
 
     # Implementation needs a reserved Linear ticket, not a PR or review recipients.
-    Store.update(Store.get(WorkingDirectory, directory.id), %{pr_number: nil, pr_url: nil})
+    Store.update(Store.get(Checkout, checkout.id), %{pr_number: nil, pr_url: nil})
 
     assert {:ok, implementation} =
              Actions.run(
@@ -1003,7 +1003,7 @@ defmodule Minions.Agents.ActionsTest do
     refute "--sandbox" in launch.argv
     refute "--ask-for-approval" in launch.argv
     refute implementation_prompt in launch.argv
-    assert launch.cwd == checkout
+    assert launch.cwd == repo_path
 
     assert {:error, %{code: "forbidden"}} =
              Actions.run("attach", %{"session_id" => implementation.session_id}, ctx.other)
@@ -1083,7 +1083,7 @@ defmodule Minions.Agents.ActionsTest do
 
     assert {:ok, _} =
              Minions.Workflow.Actions.run(
-               :release_directory,
+               :release_checkout,
                %{work_item_id: ctx.item.id},
                ctx.owner
              )
@@ -1091,20 +1091,20 @@ defmodule Minions.Agents.ActionsTest do
     plain_path = Path.join(root, "plain notes")
     File.mkdir!(plain_path)
     File.write!(Path.join(plain_path, "notes.txt"), "Existing notes")
-    plain_directory = Minions.LocalGit.WorkspaceDirectories.add(plain_path)
+    plain_checkout = Minions.LocalGit.WorkspaceCheckouts.add(plain_path)
     reservation_count = length(Store.all(Reservation))
     item_count = length(Store.all(WorkItem))
 
-    for target <- [Store.get(WorkingDirectory, directory.id), plain_directory] do
+    for target <- [Store.get(Checkout, checkout.id), plain_checkout] do
       params = %{
         "harness" => "codex",
-        "directory_id" => target.id,
-        "additional_prompt" => "Inspect this directory."
+        "checkout_id" => target.id,
+        "additional_prompt" => "Inspect this checkout."
       }
 
       assert {:error, %{code: "unauthorized"}} = Actions.run("start_harness", params, nil)
       assert {:ok, independent} = Actions.run("start_harness", params, ctx.owner)
-      assert independent.directory_id == target.id
+      assert independent.checkout_id == target.id
       assert is_nil(independent.reservation_id)
       assert is_nil(independent.work_item_id)
       assert is_nil(independent.ticket)
@@ -1112,8 +1112,8 @@ defmodule Minions.Agents.ActionsTest do
       independent_session = Store.get(Session, independent.session_id)
       on_exit(fn -> Runtime.stop(independent_session.tmux_name) end)
       await_preparation(independent_session, independent.id)
-      assert Minions.Agents.DirectorySessions.open_agent?(target.id)
-      assert Minions.Agents.DirectorySessions.open_count(target.id) == 1
+      assert Minions.Agents.CheckoutSessions.open_agent?(target.id)
+      assert Minions.Agents.CheckoutSessions.open_count(target.id) == 1
 
       assert last_launch(root).cwd == target.path
 
@@ -1125,24 +1125,24 @@ defmodule Minions.Agents.ActionsTest do
       assert {:error, %{code: "forbidden"}} =
                Actions.run("attach", %{"session_id" => independent_session.id}, ctx.other)
 
-      assert {:ok, %{occupied_directories: occupied}} = Actions.run("list", %{}, ctx.other)
+      assert {:ok, %{occupied_checkouts: occupied}} = Actions.run("list", %{}, ctx.other)
       assert target.id in occupied
       assert {:ok, %{runs: own_runs}} = Actions.run("workspace_sessions", %{}, ctx.owner)
-      assert Enum.any?(own_runs, &(&1.id == independent.id && &1.directory_id == target.id))
+      assert Enum.any?(own_runs, &(&1.id == independent.id && &1.checkout_id == target.id))
 
       Minions.Agents.TerminalUsage.record(independent_session, Store.now())
-      assert Store.get(WorkingDirectory, target.id).last_terminal_used_at
+      assert Store.get(Checkout, target.id).last_terminal_used_at
 
       assert {:ok, _} = Actions.run("retry", %{"session_id" => independent_session.id}, ctx.owner)
       await_preparation(independent_session, independent.id)
       assert {:ok, _} = Actions.run("stop", %{"session_id" => independent_session.id}, ctx.owner)
-      refute Minions.Agents.DirectorySessions.open_agent?(target.id)
+      refute Minions.Agents.CheckoutSessions.open_agent?(target.id)
 
       assert {:error, %{code: "session_closed"}} =
                Actions.run("attach", %{"session_id" => independent_session.id}, ctx.owner)
 
       # Resume starts from the conversation's own settings; the operator's choices win.
-      if target.id == plain_directory.id do
+      if target.id == plain_checkout.id do
         conversation = Ash.UUID.generate()
         stopped = Store.get(ActionRun, independent.id)
         launches = length(records(root, "launches.log"))
@@ -1180,7 +1180,7 @@ defmodule Minions.Agents.ActionsTest do
     end
 
     # Skill actions also run on an unreserved checkout, without a ticket.
-    unreserved = %{"directory_id" => directory.id, "harness" => "codex"}
+    unreserved = %{"checkout_id" => checkout.id, "harness" => "codex"}
 
     reviews_in_values = %{"reviews_are_in" => true, "channel" => "#code-reviews"}
 
@@ -1198,7 +1198,7 @@ defmodule Minions.Agents.ActionsTest do
                ctx.owner
              )
 
-    Store.update(Store.get(WorkingDirectory, directory.id), %{pr_number: 7})
+    Store.update(Store.get(Checkout, checkout.id), %{pr_number: 7})
 
     for {params, expected} <- [
           {%{"harness" => "codex", "key" => "implement"}, "$my-skills:implement"},
@@ -1234,13 +1234,13 @@ defmodule Minions.Agents.ActionsTest do
     rc_session = Store.get(Session, rc.session_id)
     on_exit(fn -> Runtime.stop(rc_session.tmux_name) end)
     await_preparation(rc_session, rc.id)
-    Command.git!(checkout, ["checkout", "-q", "-b", "TEST-45"])
+    Command.git!(repo_path, ["checkout", "-q", "-b", "TEST-45"])
 
     assert {:error, %{code: "target_changed"}} =
              Actions.run("retry", %{"session_id" => rc_session.id}, ctx.owner)
 
     assert {:ok, _} = Actions.run("stop", %{"session_id" => rc_session.id}, ctx.owner)
-    Command.git!(checkout, ["checkout", "-q", "-b", "main"])
+    Command.git!(repo_path, ["checkout", "-q", "-b", "main"])
 
     assert {:error, %{code: "invalid_branch"}} =
              Actions.run("start_skill", Map.put(unreserved, "key", "branch_task"), ctx.owner)

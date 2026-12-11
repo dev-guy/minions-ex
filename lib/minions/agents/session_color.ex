@@ -19,23 +19,22 @@ defmodule Minions.Agents.SessionColor do
 
   @doc """
   Assigns colors to sessions without one. Colors already used by any open session
-  in the same directory, shell or agent, are avoided first.
+  in the same checkout, shell or agent, are avoided first.
   """
   def assign_missing(
         sessions,
         persist,
-        open_colors \\ &Minions.Agents.DirectorySessions.open_colors/1
+        open_colors \\ &Minions.Agents.CheckoutSessions.open_colors/1
       ) do
     {sessions, _} =
       Enum.map_reduce(sessions, %{}, fn
         %{color: nil} = session, used ->
-          directory_used =
-            Map.get_lazy(used, session.directory_id, fn -> open_colors.(session.directory_id) end)
+          checkout_used =
+            Map.get_lazy(used, session.checkout_id, fn -> open_colors.(session.checkout_id) end)
 
-          color = pick(directory_used)
+          color = pick(checkout_used)
 
-          {persist.(session, color),
-           Map.put(used, session.directory_id, [color | directory_used])}
+          {persist.(session, color), Map.put(used, session.checkout_id, [color | checkout_used])}
 
         session, used ->
           {session, used}

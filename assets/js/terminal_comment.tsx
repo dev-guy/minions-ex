@@ -1,26 +1,26 @@
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { loadWorkspace } from "./api";
-import { DirectoryCommentCell } from "./rich_comment";
+import { CheckoutCommentCell } from "./rich_comment";
 
-// The session header's directory notes. Clicking or hovering them shows them
+// The session header's checkout notes. Clicking or hovering them shows them
 // whole, where the pencil edits them; with none, Add notes opens the editor.
-export function TerminalComment({ directoryId }: { directoryId: string }) {
+export function TerminalComment({ checkoutId }: { checkoutId: string }) {
   const workspace = useQuery({
     queryKey: ["dashboard", "workspace"],
     queryFn: loadWorkspace,
     staleTime: 5_000,
   });
-  const directory = workspace.data?.directories.find(
-    (entry) => entry.id === directoryId,
+  const checkout = workspace.data?.checkouts.find(
+    (entry) => entry.id === checkoutId,
   );
   return (
     <div className="terminal-comment">
-      {directory ? (
-        <DirectoryCommentCell
-          id={`terminal-comment-${directory.id}-add`}
-          directoryId={directory.id}
-          comment={directory.comment}
+      {checkout ? (
+        <CheckoutCommentCell
+          id={`terminal-comment-${checkout.id}-add`}
+          checkoutId={checkout.id}
+          comment={checkout.comment}
           className="terminal-comment-text"
           addClassName="terminal-comment-add"
         />
@@ -31,7 +31,7 @@ export function TerminalComment({ directoryId }: { directoryId: string }) {
           disabled
           title={
             workspace.isError
-              ? "Could not load the directory's notes"
+              ? "Could not load the checkout's notes"
               : "Loading notes…"
           }
         >

@@ -478,6 +478,7 @@ defmodule Minions.Integrations.Linear do
                 %{
                   "id" => ticket.linear_id,
                   "trackedTicketId" => ticket.id,
+                  "trackedArchived" => ticket.archived,
                   "identifier" => ticket.identifier,
                   "title" => ticket.title,
                   "url" => ticket.url,
@@ -561,12 +562,18 @@ defmodule Minions.Integrations.Linear do
           Ticket
           |> Ash.Query.filter(linear_id in ^ids)
           |> Ash.read!()
-          |> Map.new(&{&1.linear_id, &1.id})
+          |> Map.new(&{&1.linear_id, &1})
 
         results
         |> Map.put("source", "linear")
         |> Map.update!("nodes", fn nodes ->
-          Enum.map(nodes, &Map.put(&1, "trackedTicketId", Map.get(tracked, &1["id"])))
+          Enum.map(nodes, fn node ->
+            ticket = Map.get(tracked, node["id"])
+
+            node
+            |> Map.put("trackedTicketId", ticket && ticket.id)
+            |> Map.put("trackedArchived", !!(ticket && ticket.archived))
+          end)
         end)
 
       _ ->

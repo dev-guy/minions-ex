@@ -1,7 +1,7 @@
 defmodule Minions.Integrations.PrHealthTest do
   use Minions.DataCase, async: false
   alias Minions.Integrations.{PrHealth, SyncWorker}
-  alias Minions.Workflow.{PullRequest, Repository, Store, Ticket, WorkingDirectory, WorkItem}
+  alias Minions.Workflow.{PullRequest, Repository, Store, Ticket, Checkout, WorkItem}
 
   setup do
     ticket =
@@ -101,18 +101,18 @@ defmodule Minions.Integrations.PrHealthTest do
     item: item,
     url: url
   } do
-    previous_lookup = Application.fetch_env(:minions, :directory_pr_lookup)
-    Application.delete_env(:minions, :directory_pr_lookup)
+    previous_lookup = Application.fetch_env(:minions, :checkout_pr_lookup)
+    Application.delete_env(:minions, :checkout_pr_lookup)
 
     on_exit(fn ->
       case previous_lookup do
-        {:ok, lookup} -> Application.put_env(:minions, :directory_pr_lookup, lookup)
-        :error -> Application.delete_env(:minions, :directory_pr_lookup)
+        {:ok, lookup} -> Application.put_env(:minions, :checkout_pr_lookup, lookup)
+        :error -> Application.delete_env(:minions, :checkout_pr_lookup)
       end
     end)
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         repository_id: item.repository_id,
         path: "/tmp/pr-approvals",
         kind: "clone",
@@ -161,7 +161,7 @@ defmodule Minions.Integrations.PrHealthTest do
       end)
 
       assert :ok = SyncWorker.perform(%Oban.Job{args: %{"kind" => "github"}})
-      updated = Store.get(WorkingDirectory, directory.id)
+      updated = Store.get(Checkout, checkout.id)
       assert updated.pr_approval_synced_at
       assert updated.pr_error == nil
 
@@ -221,11 +221,11 @@ defmodule Minions.Integrations.PrHealthTest do
 
   defp report, do: Minions.Workflow.ReviewCheck.report("https://github.com/example/app/pull/42")
 
-  test "a directory's open PR is refreshed without a work item or ticket" do
+  test "a checkout's open PR is refreshed without a work item or ticket" do
     repo = Store.find(Repository, name: "example/app")
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/pr-health-ticketless",
         kind: "clone",
         repository_id: repo.id,
@@ -243,7 +243,7 @@ defmodule Minions.Integrations.PrHealthTest do
       end
     end)
 
-    assert PrHealth.sync([], [directory]) == 0
+    assert PrHealth.sync([], [checkout]) == 0
     health = Minions.Workflow.ReviewCheck.report("https://github.com/example/app/pull/77")
     assert health.pr_health_head_sha == "f77"
     assert health.review_check_has_merge_conflicts == false

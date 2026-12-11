@@ -4,7 +4,7 @@ import type { Run } from "./agent_actions";
 
 export type Shell = {
   session_id: string;
-  directory_id: string;
+  checkout_id: string;
   name: string;
   status: string;
   color?: string | null;
@@ -14,7 +14,7 @@ export type Shell = {
 };
 export type WorkspaceSessions = {
   runs: Run[];
-  occupied_directories: string[];
+  occupied_checkouts: string[];
   terminals: Shell[];
 };
 export const workspaceSessionsKey = ["workspace-sessions"];

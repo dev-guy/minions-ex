@@ -1,8 +1,8 @@
 export type TerminalVisit = {
   sessionId: string;
   kind: "agent" | "shell";
-  directoryId: string;
-  directoryName: string;
+  checkoutId: string;
+  checkoutName: string;
   path: string;
   name: string;
   ticket?: { identifier: string; url?: string | null };
@@ -24,8 +24,8 @@ export function readTerminalHistory(): TerminalVisit[] {
           entry &&
           typeof entry.sessionId === "string" &&
           ["agent", "shell"].includes(entry.kind) &&
-          typeof entry.directoryId === "string" &&
-          typeof entry.directoryName === "string" &&
+          typeof entry.checkoutId === "string" &&
+          typeof entry.checkoutName === "string" &&
           typeof entry.path === "string" &&
           typeof entry.name === "string" &&
           Number.isFinite(entry.visitedAt) &&
@@ -70,12 +70,12 @@ export function recordTerminalVisit(visit: Omit<TerminalVisit, "visitedAt">) {
   }
 }
 
-// The directory's most recently visited session among the given open ones.
+// The checkout's most recently visited session among the given open ones.
 export function lastVisitedSession<
   T extends { sessionId: string; kind: string },
->(directoryId: string, sessions: T[]): T | undefined {
+>(checkoutId: string, sessions: T[]): T | undefined {
   for (const visit of readTerminalHistory()) {
-    if (visit.directoryId !== directoryId) continue;
+    if (visit.checkoutId !== checkoutId) continue;
     const session = sessions.find(
       (session) =>
         session.sessionId === visit.sessionId && session.kind === visit.kind,

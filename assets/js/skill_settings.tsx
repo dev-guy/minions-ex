@@ -28,7 +28,7 @@ const workspaceValues: [string, string][] = [
   ["pr.branch", "That PR's branch"],
   ["branch", "Checkout's current branch"],
   ["repository", "GitHub repository, owner/name"],
-  ["directory.path", "Checkout's path"],
+  ["checkout.path", "Checkout's path"],
   ["release.latest.tag", "Latest published GitHub release's tag"],
   ["release.latest.name", "Latest published GitHub release's title"],
   ["release.latest.url", "Latest published GitHub release's page"],

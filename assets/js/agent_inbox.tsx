@@ -23,7 +23,7 @@ import {
   type ResumeSettings,
 } from "./resume_conversation";
 import { useTopBarPopup, useTopBarPopupOpened } from "./top_bar_popups";
-import { SHOW_DIRECTORY_ROW } from "./directory_path";
+import { SHOW_CHECKOUT_ROW } from "./checkout_path";
 import { useTerminalPreview } from "./terminal_preview";
 
 type TerminalPreviewControl = ReturnType<typeof useTerminalPreview>;
@@ -285,11 +285,11 @@ function useHistory(offset: number) {
   });
 }
 
-// An ended session's conversation as its newest launch, with the directory it
+// An ended session's conversation as its newest launch, with the checkout it
 // ran in.
 type ItemConversation = Conversation & {
   for_session_id: string;
-  directory_id: string;
+  checkout_id: string;
 };
 type ConversationLookup = {
   find: (item: InboxItem) => ItemConversation | undefined;
@@ -329,7 +329,7 @@ function useConversations(items: InboxItem[]): ConversationLookup {
   };
 }
 
-// The agent session an item came from, its directory, ticket, branch and PR,
+// The agent session an item came from, its checkout, ticket, branch and PR,
 // and whether its terminal can still open or be previewed. An ended session
 // whose conversation runs in a newer launch stands for that launch.
 function useItemSession() {
@@ -344,18 +344,18 @@ function useItemSession() {
     const run: Run | undefined = snapshot.data?.runs.find(
       (r) => r.session_id === sessionId,
     );
-    const directory = run && openSession?.directory(run.directory_id);
+    const checkout = run && openSession?.checkout(run.checkout_id);
     const visit = (): TerminalVisit | undefined =>
-      run && directory
+      run && checkout
         ? {
             sessionId: run.session_id,
             kind: "agent",
-            directoryId: directory.id,
-            directoryName:
-              directory.title ||
-              directory.path.split("/").filter(Boolean).at(-1) ||
-              directory.path,
-            path: directory.path,
+            checkoutId: checkout.id,
+            checkoutName:
+              checkout.title ||
+              checkout.path.split("/").filter(Boolean).at(-1) ||
+              checkout.path,
+            path: checkout.path,
             name: run.name || agentSessionName(run, harnesses),
             ticket: run.ticket || undefined,
             visitedAt: Date.now(),
@@ -415,11 +415,11 @@ export function AgentInbox() {
     () => setOpen(false),
     "#agent-inbox-dialog, #open-agent-inbox, .terminal-preview",
   );
-  // Following an item's directory link leaves the inbox for that row.
+  // Following an item's checkout link leaves the inbox for that row.
   useEffect(() => {
     const close = () => setOpen(false);
-    window.addEventListener(SHOW_DIRECTORY_ROW, close);
-    return () => window.removeEventListener(SHOW_DIRECTORY_ROW, close);
+    window.addEventListener(SHOW_CHECKOUT_ROW, close);
+    return () => window.removeEventListener(SHOW_CHECKOUT_ROW, close);
   }, []);
   const waiting = attention.data ?? [];
   if (!enabled && waiting.length === 0) return null;
@@ -619,7 +619,7 @@ function ResumeItem({
   const cache = useQueryClient();
   const harnesses = useHarnesses().data;
   const openSession = useOpenSession();
-  const directory = openSession?.directory(conversation.directory_id);
+  const checkout = openSession?.checkout(conversation.checkout_id);
   const [error, setError] = useState("");
   const resume = useMutation({
     mutationFn: (settings: ResumeSettings) =>
@@ -628,16 +628,16 @@ function ResumeItem({
         ...settings,
       }),
     onSuccess: (run) => {
-      if (!openSession || !directory) return;
+      if (!openSession || !checkout) return;
       openSession.open({
         kind: "agent",
         sessionId: run.session_id,
-        directoryId: directory.id,
-        directoryName:
-          directory.title ||
-          directory.path.split("/").filter(Boolean).at(-1) ||
-          directory.path,
-        path: directory.path,
+        checkoutId: checkout.id,
+        checkoutName:
+          checkout.title ||
+          checkout.path.split("/").filter(Boolean).at(-1) ||
+          checkout.path,
+        path: checkout.path,
         name:
           run.name ||
           conversation.name ||
@@ -653,22 +653,22 @@ function ResumeItem({
       void cache.invalidateQueries({ queryKey: ["agent-inbox"] });
       void cache.invalidateQueries({ queryKey: workspaceSessionsKey });
       void cache.invalidateQueries({
-        queryKey: ["directory-conversations", conversation.directory_id],
+        queryKey: ["checkout-conversations", conversation.checkout_id],
       });
     },
   });
-  const blocked = !directory
-    ? "This conversation's directory isn't in your workspace."
-    : directory.branch != null && conversation.branch !== directory.branch
+  const blocked = !checkout
+    ? "This conversation's checkout isn't in your workspace."
+    : checkout.branch != null && conversation.branch !== checkout.branch
       ? `Switch to ${conversation.branch} before resuming.`
       : undefined;
   // The form's settings start from the harness's, so it waits for them.
   if (!harnesses) return <p role="status">Loading…</p>;
   return (
     <section className="agent-inbox-section agent-inbox-resume">
-      {directory && (
+      {checkout && (
         <p>
-          <code>{directory.path}</code>
+          <code>{checkout.path}</code>
         </p>
       )}
       <ResumeForm

@@ -197,7 +197,7 @@ config :minions, Oban,
   queues: [
     ticket_sync: 1,
     github_sync: 1,
-    directory_scans: 1,
+    checkout_scans: 1,
     harness_usage: 1,
     sync: 1,
     review_checks: 1

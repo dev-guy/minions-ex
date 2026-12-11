@@ -9,7 +9,7 @@ defmodule Minions.Workflow.ReviewRecheckTest do
     Reservation,
     ReviewRecheck,
     Ticket,
-    WorkingDirectory,
+    Checkout,
     WorkItem
   }
 
@@ -41,8 +41,8 @@ defmodule Minions.Workflow.ReviewRecheckTest do
         head_sha: "abc"
       })
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/review-recheck",
         kind: "clone",
         repository_id: repo.id,
@@ -51,7 +51,7 @@ defmodule Minions.Workflow.ReviewRecheckTest do
         pr_url: @url
       })
 
-    reservation = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    reservation = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     checked()
     %{item: item, pr: pr, reservation: reservation}

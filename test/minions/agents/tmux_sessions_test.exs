@@ -31,14 +31,14 @@ defmodule Minions.Agents.TmuxSessionsTest do
     assert length(sessions) == 2
     work = Enum.find(sessions, &(&1.name == "work"))
     assert work.panes == 2
-    assert work.directory == "/tmp/my project, /tmp/other"
+    assert work.checkout == "/tmp/my project, /tmp/other"
     assert work.attached
     assert work.status == "Running"
     assert work.last_activity_at == "2023-11-14T22:13:20Z"
     assert Enum.find(sessions, &(&1.name == "old")).status == "Ended"
   end
 
-  test "discovers all users' socket directories instead of filtering by the current uid" do
+  test "discovers all users' socket checkouts instead of filtering by the current uid" do
     root = Path.join(System.tmp_dir!(), "tmux-discovery-#{Ash.UUID.generate()}")
 
     for uid <- [1001, 1002] do
@@ -86,13 +86,13 @@ defmodule Minions.Agents.TmuxSessionsTest do
 
   test "a missing tmux server closes stale records as interrupted, not stopped", %{owner: owner} do
     alias Minions.Agents.{ActionRun, Session}
-    alias Minions.Workflow.{Store, WorkingDirectory}
+    alias Minions.Workflow.{Store, Checkout}
 
-    dir = Store.create(WorkingDirectory, %{kind: "directory", path: "/tmp/tmux-cleanup"})
+    dir = Store.create(Checkout, %{kind: "directory", path: "/tmp/tmux-cleanup"})
 
     session =
       Store.create(Session, %{
-        directory_id: dir.id,
+        checkout_id: dir.id,
         owner_id: owner.id,
         tmux_name: "agent-#{Ash.UUID.generate()}"
       })

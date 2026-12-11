@@ -27,7 +27,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test:sort": "node --experimental-strip-types --test test/directory_sort.test.mjs",
+    "test:sort": "node --experimental-strip-types --test test/checkout_sort.test.mjs",
     "test:terminal": "node --experimental-strip-types --test test/terminal_keyboard.test.mjs test/terminal_mouse.test.mjs",
     "format": "prettier --write js css",
     "format:check": "prettier --check js css",

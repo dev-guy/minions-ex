@@ -7,31 +7,35 @@ import { useSyncExternalStore } from "react";
 export type View =
   | "work"
   | "tickets"
-  | "directories"
+  | "checkouts"
   | "pullRequests"
   | "tmux"
   | "documents"
+  | "plans"
   | "settings"
   | "guide";
 
 export type TicketsTab = "tracked" | "search";
-export type DirectoriesTab = "directories" | "roots" | "removed";
+export type CheckoutsTab = "checkouts" | "removed";
+export type PlansTab = "queue" | "edit";
 
 export type Route =
   | { view: "documents" }
-  | { view: "work"; ticket?: string; directoryId?: string }
+  | { view: "plans"; tab?: PlansTab; planId?: string }
+  | { view: "work"; ticket?: string; checkoutId?: string }
   | { view: "tickets"; tab: TicketsTab; ticket?: string }
-  | { view: "directories"; tab: DirectoriesTab; directoryId?: string }
-  | { view: "pullRequests"; directoryId?: string }
+  | { view: "checkouts"; tab: CheckoutsTab; checkoutId?: string }
+  | { view: "pullRequests"; checkoutId?: string }
   | { view: "tmux" }
   | { view: "settings"; tab: string }
   | { view: "guide" };
 
 const VIEW_PATHS: Record<View, string> = {
   documents: "/documents",
+  plans: "/plans",
   work: "/workspace",
   tickets: "/tickets",
-  directories: "/directories",
+  checkouts: "/checkouts",
   pullRequests: "/pull-requests",
   tmux: "/sessions",
   settings: "/settings",
@@ -40,6 +44,7 @@ const VIEW_PATHS: Record<View, string> = {
 
 // Settings tabs whose path segment differs from their id, named after their labels.
 const SETTINGS_SEGMENTS: Record<string, string> = {
+  roots: "directories",
   git: "github",
   session: "sign-in",
   prompt: "prompts",
@@ -62,22 +67,25 @@ export function routePath(route: Route): string {
   switch (route.view) {
     case "work":
       if (route.ticket) return `/workspace/tickets/${segment(route.ticket)}`;
-      if (route.directoryId)
-        return `/workspace/directories/${segment(route.directoryId)}`;
+      if (route.checkoutId)
+        return `/workspace/checkouts/${segment(route.checkoutId)}`;
       return "/workspace";
+    case "plans": {
+      const plan = route.planId ? `/plans/${segment(route.planId)}` : "/plans";
+      return route.tab === "edit" ? `${plan}/tickets` : plan;
+    }
     case "tickets":
       if (route.ticket) return `/tickets/${segment(route.ticket)}`;
       return route.tab === "search" ? "/tickets/search" : "/tickets";
     case "pullRequests":
-      return route.directoryId
-        ? `/pull-requests/${segment(route.directoryId)}`
+      return route.checkoutId
+        ? `/pull-requests/${segment(route.checkoutId)}`
         : "/pull-requests";
-    case "directories":
-      if (route.directoryId)
-        return `/directories/${segment(route.directoryId)}`;
-      return route.tab === "directories"
-        ? "/directories"
-        : `/directories/${route.tab}`;
+    case "checkouts":
+      if (route.checkoutId) return `/checkouts/${segment(route.checkoutId)}`;
+      return route.tab === "checkouts"
+        ? "/checkouts"
+        : `/checkouts/${route.tab}`;
     case "settings":
       return route.tab === DEFAULT_SETTINGS_TAB
         ? "/settings"
@@ -121,18 +129,20 @@ export function documentPath({
   ].join("");
 }
 
-// An open session's path: /sessions/agent/<id> or /sessions/shell/<id>.
+// An open session's path: /sessions/harness/<id> or /sessions/shell/<id>.
+// /sessions/agent/<id> is the harness path's earlier name.
 export type SessionLocation = { kind: "agent" | "shell"; sessionId: string };
 
 export function parseSessionPath(path: string): SessionLocation | null {
   const [first, kind, id] = path.split("/").filter(Boolean).map(decodeSegment);
-  return first === "sessions" && (kind === "agent" || kind === "shell") && id
-    ? { kind, sessionId: id }
-    : null;
+  if (first !== "sessions" || !id) return null;
+  if (kind === "harness" || kind === "agent")
+    return { kind: "agent", sessionId: id };
+  return kind === "shell" ? { kind, sessionId: id } : null;
 }
 
 export const sessionPath = ({ kind, sessionId }: SessionLocation) =>
-  `/sessions/${kind}/${segment(sessionId)}`;
+  `/sessions/${kind === "agent" ? "harness" : kind}/${segment(sessionId)}`;
 
 // Asks the page to show a short notice, e.g. that a linked session has ended.
 export const SHOW_NOTICE = "minions:show-notice";
@@ -145,12 +155,12 @@ export const showNotice = (message: string) =>
 export const ticketRowPath = (identifier: string) =>
   routePath({ view: "tickets", tab: "tracked", ticket: identifier });
 
-// A directory's row in the Pull Requests table.
-export const pullRequestRowPath = (directoryId: string) =>
-  routePath({ view: "pullRequests", directoryId });
+// A checkout's row in the Pull Requests table.
+export const pullRequestRowPath = (checkoutId: string) =>
+  routePath({ view: "pullRequests", checkoutId });
 
-export const directoryRowPath = (directoryId: string) =>
-  routePath({ view: "directories", tab: "directories", directoryId });
+export const checkoutRowPath = (checkoutId: string) =>
+  routePath({ view: "checkouts", tab: "checkouts", checkoutId });
 
 // Reads a path; unknown paths open Documents.
 export function parseRoute(
@@ -160,24 +170,33 @@ export function parseRoute(
   const parts = path.split("/").filter(Boolean).map(decodeSegment);
   const [first, second, third] = parts;
   switch (first) {
+    case "plans": {
+      // /plans/tickets edits the first plan; /plans/<id>/tickets edits that one.
+      const planId = second && second !== "tickets" ? second : undefined;
+      const edit = (planId ? third : second) === "tickets";
+      return {
+        view: "plans",
+        ...(edit ? { tab: "edit" as const } : {}),
+        ...(planId ? { planId } : {}),
+      };
+    }
     case "workspace":
       if (second === "tickets" && third) return { view: "work", ticket: third };
-      if (second === "directories" && third)
-        return { view: "work", directoryId: third };
+      if (second === "checkouts" && third)
+        return { view: "work", checkoutId: third };
       return { view: "work" };
     case "tickets":
       if (second === "search") return { view: "tickets", tab: "search" };
       if (second) return { view: "tickets", tab: "tracked", ticket: second };
       return { view: "tickets", tab: "tracked" };
-    case "directories":
-      if (second === "roots" || second === "removed")
-        return { view: "directories", tab: second };
+    case "checkouts":
+      if (second === "removed") return { view: "checkouts", tab: second };
       if (second)
-        return { view: "directories", tab: "directories", directoryId: second };
-      return { view: "directories", tab: "directories" };
+        return { view: "checkouts", tab: "checkouts", checkoutId: second };
+      return { view: "checkouts", tab: "checkouts" };
     case "pull-requests":
       return second
-        ? { view: "pullRequests", directoryId: second }
+        ? { view: "pullRequests", checkoutId: second }
         : { view: "pullRequests" };
     case "sessions":
       return { view: "tmux" };
@@ -199,11 +218,11 @@ export function parseRoute(
 // #workspace-directory-<id> and #directories-directory-<id>.
 export function legacyHashPath(hash: string): string | null {
   if (!hash.startsWith("#")) return null;
-  const directory = hash.match(/^#(workspace|directories)-directory-(.+)$/);
-  if (directory)
-    return directory[1] === "workspace"
-      ? `/workspace/directories/${segment(directory[2])}`
-      : `/directories/${segment(directory[2])}`;
+  const checkout = hash.match(/^#(workspace|directories)-directory-(.+)$/);
+  if (checkout)
+    return checkout[1] === "workspace"
+      ? `/workspace/checkouts/${segment(checkout[2])}`
+      : `/checkouts/${segment(checkout[2])}`;
   if (hash.startsWith("#workspace")) {
     const ticket = hash.match(/[?&]ticket=([^&]+)/)?.[1];
     return ticket
@@ -213,9 +232,27 @@ export function legacyHashPath(hash: string): string | null {
   return null;
 }
 
+// Paths from before Directories were renamed Checkouts, and before root
+// directories moved to Settings, as their current paths; null when current.
+export function legacyPath(path: string): string | null {
+  const parts = path.split("/").filter(Boolean);
+  const [first, second, ...rest] = parts;
+  if (first === "directories")
+    return second === "roots"
+      ? "/settings/directories"
+      : ["/checkouts", ...parts.slice(1)].join("/");
+  if (first === "workspace" && second === "directories")
+    return ["/workspace/checkouts", ...rest].join("/");
+  if (first === "settings" && second === "root-directories")
+    return "/settings/directories";
+  return null;
+}
+
 // On load, rewrites a #… link from before paths, and "/", to its path.
 export function redirectLegacyLocation() {
-  const legacy = legacyHashPath(window.location.hash);
+  const legacy =
+    legacyHashPath(window.location.hash) ??
+    legacyPath(window.location.pathname);
   const path =
     legacy ?? (window.location.pathname === "/" ? "/documents" : null);
   if (path || window.location.hash || window.location.search)

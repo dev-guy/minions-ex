@@ -9,7 +9,7 @@ defmodule Minions.Integrations.GitHubIdentityTest do
     Reservation,
     Store,
     Ticket,
-    WorkingDirectory,
+    Checkout,
     WorkItem
   }
 
@@ -78,17 +78,17 @@ defmodule Minions.Integrations.GitHubIdentityTest do
     item = Store.update(item, %{github_login: "bob"})
     assert GitHubIdentity.login(item) == "bob"
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/identity",
         kind: "clone",
         repository_id: repo.id,
         branch: "main"
       })
 
-    assert GitHubIdentity.login(directory) == "alice"
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
-    assert GitHubIdentity.login(directory) == "bob"
+    assert GitHubIdentity.login(checkout) == "alice"
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
+    assert GitHubIdentity.login(checkout) == "bob"
 
     env = Map.new(GitHubIdentity.env(item))
     assert env["GH_TOKEN"] == "token-bob"

@@ -141,7 +141,7 @@ export function CommentView({
 }
 
 // One viewer for the whole page, so it stays open after the hover card or
-// menu that opened it closes. A directory's comment can be edited in it.
+// menu that opened it closes. A checkout's comment can be edited in it.
 const SHOW_COMMENT = "minions:show-comment";
 // The pointer left a comment that hovering opened.
 const LEAVE_COMMENT = "minions:leave-comment";
@@ -149,7 +149,7 @@ type Shown = {
   comment: string | null;
   label: string;
   anchor: DOMRect;
-  directoryId?: string;
+  checkoutId?: string;
   editing?: boolean;
   // Opened by hovering: it closes when the pointer leaves it and its comment.
   hover?: boolean;
@@ -195,17 +195,17 @@ const hoverProps = (detail: Omit<Shown, "anchor">) => ({
 });
 
 // A one-line comment that opens the whole comment, formatted, when clicked.
-// With a directory, the opened comment can be edited.
+// With a checkout, the opened comment can be edited.
 export function CommentPeek({
   comment,
   label = "Notes",
   className,
-  directoryId,
+  checkoutId,
 }: {
   comment: string;
   label?: string;
   className?: string;
-  directoryId?: string;
+  checkoutId?: string;
 }) {
   const line = commentLine(comment);
   return (
@@ -214,37 +214,37 @@ export function CommentPeek({
       className={["comment-peek", className].filter(Boolean).join(" ")}
       title="Show all the notes"
       aria-haspopup="dialog"
-      {...hoverProps({ comment, label, directoryId })}
-      onClick={(event) => showComment(event, { comment, label, directoryId })}
+      {...hoverProps({ comment, label, checkoutId })}
+      onClick={(event) => showComment(event, { comment, label, checkoutId })}
     >
       {line}
     </button>
   );
 }
 
-// A table cell's directory notes: their first line, or Add notes.
-export function DirectoryCommentCell({
+// A table cell's checkout notes: their first line, or Add notes.
+export function CheckoutCommentCell({
   id,
-  directoryId,
+  checkoutId,
   comment,
   className = "table-comment",
   addClassName = "table-comment-add",
   wrap = false,
 }: {
   id: string;
-  directoryId: string;
+  checkoutId: string;
   comment: string | null | undefined;
   className?: string;
   addClassName?: string;
   // Wraps onto a few lines before the ellipsis instead of one.
   wrap?: boolean;
 }) {
-  const label = "Directory notes";
+  const label = "Checkout notes";
   return commentLine(comment) ? (
     <CommentPeek
       comment={comment!}
       label={label}
-      directoryId={directoryId}
+      checkoutId={checkoutId}
       className={wrap ? `${className} table-comment-wrap` : className}
     />
   ) : (
@@ -257,7 +257,7 @@ export function DirectoryCommentCell({
         showComment(event, {
           comment: null,
           label,
-          directoryId,
+          checkoutId,
           editing: true,
         })
       }
@@ -300,16 +300,16 @@ export function CommentViewer() {
   const cache = useQueryClient();
   const save = useMutation({
     mutationFn: ({
-      directoryId,
+      checkoutId,
       comment,
     }: {
-      directoryId: string;
+      checkoutId: string;
       comment: string | null;
     }) =>
       unwrap(
-        rpc.updateDirectoryComment({
+        rpc.updateCheckoutComment({
           headers: headers(),
-          input: { directoryId, comment: commentToSave(comment) },
+          input: { checkoutId, comment: commentToSave(comment) },
         }),
       ),
     onSuccess: (_, { comment }) => {
@@ -415,7 +415,7 @@ export function CommentViewer() {
       <div className="comment-viewer-heading">
         <strong>{shown.label}</strong>
         <span className="comment-viewer-tools">
-          {shown.directoryId && !editing && (
+          {shown.checkoutId && !editing && (
             <button
               id="comment-viewer-edit"
               type="button"
@@ -438,12 +438,12 @@ export function CommentViewer() {
           </button>
         </span>
       </div>
-      {editing && shown.directoryId ? (
+      {editing && shown.checkoutId ? (
         <form
           id="comment-viewer-form"
           onSubmit={(event) => {
             event.preventDefault();
-            save.mutate({ directoryId: shown.directoryId!, comment: draft });
+            save.mutate({ checkoutId: shown.checkoutId!, comment: draft });
           }}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
@@ -498,12 +498,12 @@ export function CommentViewer() {
       ) : (
         <CommentView comment={shown.comment ?? ""} label={shown.label} />
       )}
-      {editing && confirmingClear && shown.directoryId && (
+      {editing && confirmingClear && shown.checkoutId && (
         <ClearNotesDialog
           clearing={save.isPending}
           onConfirm={() =>
             save.mutate(
-              { directoryId: shown.directoryId!, comment: null },
+              { checkoutId: shown.checkoutId!, comment: null },
               { onError: () => setConfirmingClear(false) },
             )
           }

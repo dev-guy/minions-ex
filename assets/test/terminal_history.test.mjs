@@ -9,8 +9,8 @@ import {
 const visit = (sessionId, visitedAt = 1) => ({
   sessionId,
   kind: "shell",
-  directoryId: "directory",
-  directoryName: "minions",
+  checkoutId: "checkout",
+  checkoutName: "minions",
   path: "/tools/minions",
   name: "Server",
   ticket: { identifier: "PROJ-123" },

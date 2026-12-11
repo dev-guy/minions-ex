@@ -5,7 +5,7 @@ defmodule Minions.WorkflowTest do
     Actions,
     Ticket,
     Repository,
-    WorkingDirectory,
+    Checkout,
     WorkItem,
     Reservation,
     Event,
@@ -31,36 +31,36 @@ defmodule Minions.WorkflowTest do
 
     item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: repo.id})
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/test-checkout",
         kind: "clone",
         repository_id: repo.id
       })
 
-    %{ticket: ticket, repo: repo, item: item, directory: directory}
+    %{ticket: ticket, repo: repo, item: item, checkout: checkout}
   end
 
-  test "removing directories preserves history, supports restore, and protects active reservations",
-       %{item: item, directory: directory} do
-    reservation = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+  test "removing checkouts preserves history, supports restore, and protects active reservations",
+       %{item: item, checkout: checkout} do
+    reservation = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
-    assert {:error, %{code: "directory_reserved"}} =
-             Actions.run(:remove_directory, %{directory_id: directory.id})
+    assert {:error, %{code: "checkout_reserved"}} =
+             Actions.run(:remove_checkout, %{checkout_id: checkout.id})
 
-    assert Store.get(WorkingDirectory, directory.id).removed_at == nil
+    assert Store.get(Checkout, checkout.id).removed_at == nil
 
-    assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: item.id})
-    assert {:ok, _} = Actions.run(:remove_directory, %{directory_id: directory.id})
-    assert Store.get(WorkingDirectory, directory.id).removed_at
+    assert {:ok, _} = Actions.run(:release_checkout, %{work_item_id: item.id})
+    assert {:ok, _} = Actions.run(:remove_checkout, %{checkout_id: checkout.id})
+    assert Store.get(Checkout, checkout.id).removed_at
     assert Store.get(Reservation, reservation.id).released_at
     assert Store.get(WorkItem, item.id).id == item.id
 
-    assert {:error, %{code: "directory_removed"}} =
-             Actions.run(:reserve_directory, %{work_item_id: item.id, directory_id: directory.id})
+    assert {:error, %{code: "checkout_removed"}} =
+             Actions.run(:reserve_checkout, %{work_item_id: item.id, checkout_id: checkout.id})
 
-    assert {:ok, _} = Actions.run(:restore_directory, %{directory_id: directory.id})
-    assert Store.get(WorkingDirectory, directory.id).removed_at == nil
+    assert {:ok, _} = Actions.run(:restore_checkout, %{checkout_id: checkout.id})
+    assert Store.get(Checkout, checkout.id).removed_at == nil
   end
 
   test "work-item priority defaults to none and can be updated independently of status", %{
@@ -137,10 +137,10 @@ defmodule Minions.WorkflowTest do
 
   test "status transitions accept omitted or blank reasons and still record history", %{
     item: item,
-    directory: directory
+    checkout: checkout
   } do
     actor = Ash.Seed.seed!(Minions.Accounts.User, %{email: "optional-reason@example.test"})
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     assert {:ok, _} =
              Minions.Workflow.Commands
@@ -173,9 +173,9 @@ defmodule Minions.WorkflowTest do
   end
 
   test "manual status history records actor and reason, survives release, and rejects stale changes",
-       %{item: item, directory: directory} do
+       %{item: item, checkout: checkout} do
     actor = Ash.Seed.seed!(Minions.Accounts.User, %{email: "history@example.test"})
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     args = %{
       work_item_id: item.id,
@@ -192,7 +192,7 @@ defmodule Minions.WorkflowTest do
     assert event.rationale == args.rationale
     assert {:error, %{code: "stale_status"}} = Actions.run(:transition, args, actor)
     assert length(Store.all(Event)) == 1
-    assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: item.id}, actor)
+    assert {:ok, _} = Actions.run(:release_checkout, %{work_item_id: item.id}, actor)
     assert Store.get(Event, event.id).rationale == args.rationale
     assert length(Store.all(Event)) == 2
     assert Store.get(WorkItem, item.id).status == "in_development"
@@ -382,9 +382,9 @@ defmodule Minions.WorkflowTest do
 
   test "GitHub merge observations do not transition work or release reservations", %{
     item: item,
-    directory: directory
+    checkout: checkout
   } do
-    reservation = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    reservation = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     data = %{
       "number" => 42,
@@ -421,9 +421,9 @@ defmodule Minions.WorkflowTest do
 
   test "helper text has no side effects and includes the ticket title", %{
     item: item,
-    directory: directory
+    checkout: checkout
   } do
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
     assert {:ok, %{text: text}} = Actions.run(:development_helper, %{work_item_id: item.id})
     assert text =~ "PROJ-960: Keep the full title visible"
     assert Store.get(WorkItem, item.id).status == "new"
@@ -535,9 +535,9 @@ defmodule Minions.WorkflowTest do
     assert Enum.sort(Enum.map(Store.all(ReviewCycle), & &1.sequence)) == [1, 2]
   end
 
-  test "database rejects a second active reservation on a directory", %{
+  test "database rejects a second active reservation on a checkout", %{
     item: item,
-    directory: directory,
+    checkout: checkout,
     repo: repo
   } do
     ticket2 =
@@ -548,49 +548,49 @@ defmodule Minions.WorkflowTest do
       })
 
     other = Store.create(WorkItem, %{ticket_id: ticket2.id, repository_id: repo.id})
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     assert_raise Ash.Error.Invalid, fn ->
-      Store.create(Reservation, %{work_item_id: other.id, directory_id: directory.id})
+      Store.create(Reservation, %{work_item_id: other.id, checkout_id: checkout.id})
     end
   end
 
-  test "database rejects two active directories for a ticket-repository pair", %{
+  test "database rejects two active checkouts for a ticket-repository pair", %{
     item: item,
-    directory: directory,
+    checkout: checkout,
     repo: repo
   } do
     other =
-      Store.create(WorkingDirectory, %{
+      Store.create(Checkout, %{
         path: "/tmp/other-checkout",
         kind: "clone",
         repository_id: repo.id
       })
 
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     assert_raise Ash.Error.Invalid, fn ->
-      Store.create(Reservation, %{work_item_id: item.id, directory_id: other.id})
+      Store.create(Reservation, %{work_item_id: item.id, checkout_id: other.id})
     end
   end
 
-  test "a directory's comment needs no reservation and stays through reservations", %{
+  test "a checkout's comment needs no reservation and stays through reservations", %{
     item: item,
-    directory: directory
+    checkout: checkout
   } do
     actor = Ash.Seed.seed!(Minions.Accounts.User, %{email: "comments@example.test"})
 
     save = fn comment ->
       Minions.Workflow.Commands
       |> Ash.ActionInput.for_action(
-        :update_directory_comment,
-        %{directory_id: directory.id, comment: comment},
+        :update_checkout_comment,
+        %{checkout_id: checkout.id, comment: comment},
         actor: actor
       )
       |> Ash.run_action()
     end
 
-    comment = fn -> Store.get(WorkingDirectory, directory.id).comment end
+    comment = fn -> Store.get(Checkout, checkout.id).comment end
 
     assert {:ok, _} = save.("Test the save flow\nThen request review")
     assert comment.() == "Test the save flow\nThen request review"
@@ -601,16 +601,16 @@ defmodule Minions.WorkflowTest do
     assert {:error, _} = save.(String.duplicate("x", 50_001))
 
     assert {:ok, _} = save.("Survives reservations")
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
-    assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: item.id}, actor)
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
+    assert {:ok, _} = Actions.run(:release_checkout, %{work_item_id: item.id}, actor)
     assert comment.() == "Survives reservations"
     assert Store.get(WorkItem, item.id).status == "new"
   end
 
-  test "release retains history and allows reassignment", %{item: item, directory: directory} do
-    first = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
-    assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: item.id})
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+  test "release retains history and allows reassignment", %{item: item, checkout: checkout} do
+    first = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
+    assert {:ok, _} = Actions.run(:release_checkout, %{work_item_id: item.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
     assert Store.get(Reservation, first.id).released_at
     assert length(Store.all(Reservation)) == 2
   end

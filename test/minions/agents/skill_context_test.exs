@@ -24,7 +24,7 @@ defmodule Minions.Agents.SkillContextTest do
     git.(["update-ref", "refs/remotes/origin/feature-a", "HEAD"])
     git.(["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature-a"])
 
-    {:ok, context: %{"repository" => "o/r", "directory.path" => path, "branch" => "main"}}
+    {:ok, context: %{"repository" => "o/r", "checkout.path" => path, "branch" => "main"}}
   end
 
   defp gh(responses) do
@@ -117,7 +117,7 @@ defmodule Minions.Agents.SkillContextTest do
   end
 
   test "a checkout without tags has no git.tag", %{context: context} do
-    System.cmd("git", ["-C", context["directory.path"], "tag", "-d", "v0.9.0"])
-    assert SkillSources.nearest_tag(context["directory.path"]) == {:ok, nil}
+    System.cmd("git", ["-C", context["checkout.path"], "tag", "-d", "v0.9.0"])
+    assert SkillSources.nearest_tag(context["checkout.path"]) == {:ok, nil}
   end
 end

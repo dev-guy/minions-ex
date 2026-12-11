@@ -7,20 +7,23 @@ export function TableScroll({ children }: { children: React.ReactNode }) {
     const resize = () => {
       const tableTop = element.getBoundingClientRect().top;
       const navigation = element
-        .closest(".directory-panel")
-        ?.querySelector(".workspace-directory-navigation");
+        .closest(".checkout-panel")
+        ?.querySelector(".workspace-checkout-navigation");
+      const shell = element.closest<HTMLElement>(".app-shell");
+      const gap = shell
+        ? parseFloat(getComputedStyle(shell).getPropertyValue("--panel-gap")) ||
+          0
+        : 0;
       const stickyBottom = Math.max(
         0,
-        element
-          .closest(".app-shell")
-          ?.querySelector(".topbar")
-          ?.getBoundingClientRect().bottom || 0,
+        (shell?.querySelector(".topbar")?.getBoundingClientRect().bottom || 0) +
+          gap,
         navigation?.getBoundingClientRect().bottom || 0,
       );
       const header = element.querySelector("thead");
       const headerHeight = header?.getBoundingClientRect().height || 0;
       element.style.setProperty(
-        "--directory-table-header-height",
+        "--checkout-table-header-height",
         `${headerHeight}px`,
       );
       const offset = `${Math.min(

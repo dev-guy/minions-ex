@@ -33,8 +33,17 @@ defmodule Minions.Workflow do
       rpc_action :list_tickets, :list
       rpc_action :ticket_status_options, :status_options
       rpc_action :ticket_cycle_options, :cycle_options
+      rpc_action :ticket_team_cycle_options, :team_cycle_options
       rpc_action :set_ticket_archived, :set_archived
       rpc_action :get_tickets, :read
+    end
+
+    resource Minions.Workflow.Plan do
+      rpc_action :list_plans, :list
+      rpc_action :get_plan, :read, get_by: [:id]
+      rpc_action :create_plan, :create
+      rpc_action :configure_plan, :configure
+      rpc_action :set_plan_cycles, :set_cycles
     end
 
     resource Minions.Workflow.Repository do
@@ -45,8 +54,8 @@ defmodule Minions.Workflow do
       rpc_action :list_scan_roots, :read
     end
 
-    resource Minions.Workflow.WorkingDirectory do
-      rpc_action :list_working_directories, :read
+    resource Minions.Workflow.Checkout do
+      rpc_action :list_checkouts, :read
     end
 
     resource Minions.Workflow.WorkItem do
@@ -136,28 +145,28 @@ defmodule Minions.Workflow do
       rpc_action :add_scan_root, :add_scan_root
       rpc_action :update_scan_root, :update_scan_root
       rpc_action :remove_scan_root, :remove_scan_root
-      rpc_action :update_directory_comment, :update_directory_comment
-      rpc_action :rename_directory, :rename_directory
+      rpc_action :update_checkout_comment, :update_checkout_comment
+      rpc_action :rename_checkout, :rename_checkout
       rpc_action :rescan, :rescan
       rpc_action :refresh_git_state, :refresh_git_state
-      rpc_action :refresh_directory, :refresh_directory
+      rpc_action :refresh_checkout, :refresh_checkout
       rpc_action :refresh_work_item_pull_request, :refresh_work_item_pull_request
-      rpc_action :remove_directory, :remove_directory
-      rpc_action :restore_directory, :restore_directory
-      rpc_action :browse_workspace_directory, :browse_workspace_directory
-      rpc_action :create_workspace_directory, :create_workspace_directory
-      rpc_action :prepare_workspace_directory, :prepare_workspace_directory
-      rpc_action :add_workspace_directory, :add_workspace_directory
+      rpc_action :remove_checkout, :remove_checkout
+      rpc_action :restore_checkout, :restore_checkout
+      rpc_action :browse_workspace_checkout, :browse_workspace_checkout
+      rpc_action :create_workspace_checkout, :create_workspace_checkout
+      rpc_action :prepare_workspace_checkout, :prepare_workspace_checkout
+      rpc_action :add_workspace_checkout, :add_workspace_checkout
       rpc_action :start_ticket_workspace, :start_ticket_workspace
       rpc_action :create_work_item, :create_work_item
       rpc_action :add_work_item_ticket, :add_work_item_ticket
       rpc_action :remove_work_item_ticket, :remove_work_item_ticket
       rpc_action :set_primary_work_item_ticket, :set_primary_work_item_ticket
-      rpc_action :reserve_directory, :reserve_directory
-      rpc_action :reserve_linear_directory, :reserve_linear_directory
+      rpc_action :reserve_checkout, :reserve_checkout
+      rpc_action :reserve_linear_checkout, :reserve_linear_checkout
       rpc_action :reservation_work_items, :reservation_work_items
-      rpc_action :reserve_existing_directory, :reserve_existing_directory
-      rpc_action :release_directory, :release_directory
+      rpc_action :reserve_existing_checkout, :reserve_existing_checkout
+      rpc_action :release_checkout, :release_checkout
       rpc_action :prepare_branch, :prepare_branch
       rpc_action :development_helper, :development_helper
       rpc_action :transition, :transition
@@ -169,7 +178,7 @@ defmodule Minions.Workflow do
       rpc_action :set_review_check_harness, :set_review_check_harness
       rpc_action :antigravity_inbox, :antigravity_inbox
       rpc_action :set_github_identity, :set_github_identity
-      rpc_action :choose_directory_pull_request, :choose_directory_pull_request
+      rpc_action :choose_checkout_pull_request, :choose_checkout_pull_request
       rpc_action :sync_github, :sync_github
       rpc_action :search_linear, :search_linear
       rpc_action :linear_teams, :linear_teams
@@ -200,9 +209,18 @@ defmodule Minions.Workflow do
     resource Minions.Workflow.Ticket
     resource Minions.Workflow.Repository
     resource Minions.Workflow.ScanRoot
-    resource Minions.Workflow.WorkingDirectory
+    resource Minions.Workflow.Checkout
     resource Minions.Workflow.WorkItem
     resource Minions.Workflow.WorkItemTicket
+
+    resource Minions.Workflow.Plan do
+      define :list_plans, action: :list
+      define :get_plan, action: :read, get_by: [:id]
+      define :create_plan, action: :create, args: [:name]
+      define :configure_plan, action: :configure, args: [:entries, :version]
+      define :set_plan_cycles, action: :set_cycles, args: [:cycles]
+    end
+
     resource Minions.Workflow.Reservation
     resource Minions.Workflow.PullRequest
     resource Minions.Workflow.PrReport

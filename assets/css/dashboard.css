@@ -682,11 +682,11 @@ a:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Directory, then terminal name; each shrinks to an ellipsis on its own. */
-.sidebar-session-name:has(.sidebar-session-directory) {
+/* Checkout, then terminal name; each shrinks to an ellipsis on its own. */
+.sidebar-session-name:has(.sidebar-session-checkout) {
   display: flex;
 }
-.sidebar-session-directory,
+.sidebar-session-checkout,
 .sidebar-session-terminal {
   flex: 0 1 auto;
   min-width: 0;
@@ -698,9 +698,9 @@ a:hover {
   margin: 0 4px 0 2px;
   opacity: 0.5;
 }
-/* Fixed beside the sidebar: session name, directory name, then full path. */
+/* Fixed beside the sidebar: session name, checkout name, then full path. */
 /* Hover card for sidebar sessions: the session's name, then its header's
-   directory, ticket, branch and PR links. */
+   checkout, ticket, branch and PR links. */
 .sidebar-session-card {
   position: fixed;
   z-index: 1100;
@@ -1061,6 +1061,11 @@ dialog button.small {
   gap: 16px;
   margin-bottom: 32px;
 }
+/* Plans shows four of the boxes, inside its panel. */
+.stats.plan-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 20px;
+}
 .stats > div {
   border: 1px solid #c4d9f1;
   background: #fff;
@@ -1099,7 +1104,7 @@ dialog button.small {
   gap: 20px;
   border-bottom: 1px solid #c4d9f1;
 }
-.toolbar .root-directories-description {
+.toolbar .scan-roots-description {
   margin: 0;
 }
 .ticket-search-panel {
@@ -1150,6 +1155,11 @@ dialog button.small {
 .toolbar h2 span {
   font-size: 12px;
   margin-left: 8px;
+}
+/* A heading that is only a row count reads at heading size. */
+.toolbar h2 span.row-count {
+  font-size: inherit;
+  margin-left: 0;
 }
 .filters {
   display: flex;
@@ -1490,31 +1500,31 @@ dialog pre {
   margin-left: 15px;
   font-size: 11px;
 }
-.directory-panel .table-scroll {
+.checkout-panel .table-scroll {
   container-type: inline-size;
 }
-.app-shell td.directory-detail-cell {
+.app-shell td.checkout-detail-cell {
   padding: 0;
   max-width: none;
 }
-.app-shell table .directory-actions-cell {
+.app-shell table .checkout-actions-cell {
   width: 1%;
   min-width: 0;
   max-width: 240px;
 }
-.app-shell table .directory-actions {
+.app-shell table .checkout-actions {
   width: 192px;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.app-shell table .directory-actions > button,
-.app-shell table .directory-actions > select {
+.app-shell table .checkout-actions > button,
+.app-shell table .checkout-actions > select {
   width: 100%;
   min-width: 0;
   max-width: 100%;
   white-space: normal;
 }
-.directory-detail {
+.checkout-detail {
   position: sticky;
   left: 0;
   width: 100cqw;
@@ -1676,47 +1686,47 @@ dialog .dialog-radios input {
   gap: 9px;
   margin-top: 25px;
 }
-.directory-conversations-dialog code,
+.checkout-conversations-dialog code,
 .agent-inbox-resume code {
   overflow-wrap: anywhere;
 }
 
 /* YOLO is dangerous, so wherever it's on it shows in red. */
 .agent-yolo-toggle.yolo-on,
-.directory-conversations-dialog .yolo-on,
-.directory-conversations-dialog .agent-run-settings > small.yolo-warning,
+.checkout-conversations-dialog .yolo-on,
+.checkout-conversations-dialog .agent-run-settings > small.yolo-warning,
 .agent-inbox-resume .agent-run-settings > small.yolo-warning {
   color: #c2414b;
   font-weight: 650;
 }
 
-dialog label.directory-conversations-toggle {
+dialog label.checkout-conversations-toggle {
   flex-direction: row;
   align-items: center;
   gap: 6px;
 }
-dialog label.directory-conversations-toggle input {
+dialog label.checkout-conversations-toggle input {
   width: auto;
   margin: 0;
 }
 
-.directory-conversations-list {
+.checkout-conversations-list {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
 }
 
-.directory-conversations-list > li {
+.checkout-conversations-list > li {
   padding: 10px 0;
   border-bottom: 1px solid #d8e1d2;
 }
 
-.directory-conversations-list small {
+.checkout-conversations-list small {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.directory-conversations-pagination {
+.checkout-conversations-pagination {
   margin-right: auto;
 }
 
@@ -1829,7 +1839,7 @@ dialog label.directory-conversations-toggle input {
   }
 }
 
-.directory-parent-name {
+.checkout-parent-name {
   display: block;
   font-size: 0.875rem;
   font-weight: 700;
@@ -1837,7 +1847,7 @@ dialog label.directory-conversations-toggle input {
   margin-bottom: 0.5rem;
 }
 
-/* Directory notes: a Quill editor, and the same view read-only. */
+/* Checkout notes: a Quill editor, and the same view read-only. */
 .comment-editor-host .ql-toolbar.ql-snow {
   border: 1px solid #c4d9f1;
   border-radius: 6px 6px 0 0;
@@ -2127,7 +2137,7 @@ label.reservation-work-item-option {
   :is(
     .reserved-ticket-cell,
     .review-check-cell,
-    .directory-identity-cell,
+    .checkout-identity-cell,
     .work-item-ticket
   )
   button.secondary.small {
@@ -2238,7 +2248,7 @@ html:has(.agent-overlay) {
   grid-column: 3;
   grid-row: 1;
 }
-.agent-heading > .agent-directory-path {
+.agent-heading > .agent-checkout-path {
   grid-column: 1 / -1;
   grid-row: 2;
   min-width: 0;
@@ -2379,7 +2389,7 @@ html:has(.agent-overlay) {
 .agent-dialog-terminal .agent-heading .stack-tight {
   gap: 2px;
 }
-.agent-dialog-terminal .agent-heading .agent-directory-path {
+.agent-dialog-terminal .agent-heading .agent-checkout-path {
   margin-top: 0;
 }
 .agent-dialog.agent-dialog-fullscreen {
@@ -2399,7 +2409,7 @@ html:has(.agent-overlay) {
 }
 .agent-dialog-fullscreen > .terminal-view-tabs,
 .agent-dialog-fullscreen > .workspace-terminal-tabs,
-.agent-dialog-fullscreen .agent-heading .agent-directory-path {
+.agent-dialog-fullscreen .agent-heading .agent-checkout-path {
   display: none;
 }
 .agent-dialog-terminal > .agent-heading,
@@ -2861,7 +2871,7 @@ html:has(.agent-overlay) {
   color: #966816;
 }
 
-.agent-directory-path {
+.agent-checkout-path {
   display: block;
   margin-top: 6px;
   color: #61717d;
@@ -2884,30 +2894,30 @@ html:has(.agent-overlay) {
   overflow-wrap: anywhere;
 }
 
-.app-shell .directory-panel td:first-child {
+.app-shell .checkout-panel td:first-child {
   width: auto;
 }
-.app-shell td.directory-identity-cell {
+.app-shell td.checkout-identity-cell {
   min-width: 240px;
   max-width: 360px;
 }
-.app-shell td.directory-repository-cell,
-.app-shell td.directory-root-cell {
+.app-shell td.checkout-repository-cell,
+.app-shell td.checkout-root-cell {
   max-width: 240px;
 }
 /* The root column takes no spare table width, so its path wraps after each slash. */
-.app-shell td.directory-root-cell {
+.app-shell td.checkout-root-cell {
   width: 1px;
 }
 /* The whole root path, wrapping only after a slash. */
-.app-shell .directory-root-value {
+.app-shell .checkout-root-value {
   min-width: 0;
   white-space: normal;
   overflow-wrap: normal;
   word-break: keep-all;
 }
 /* A table value followed by its copy button. */
-.directory-copy-value {
+.checkout-copy-value {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -2915,8 +2925,8 @@ html:has(.agent-overlay) {
   max-width: 100%;
 }
 /* The whole repository name, wrapping only after a slash. */
-.app-shell .directory-repository-value,
-.app-shell .directory-repository-value .external-link {
+.app-shell .checkout-repository-value,
+.app-shell .checkout-repository-value .external-link {
   white-space: normal;
   overflow-wrap: normal;
   word-break: keep-all;
@@ -3017,7 +3027,7 @@ html:has(.agent-overlay) {
   }
 }
 
-.directory-sort-controls {
+.checkout-sort-controls {
   padding-inline: 24px;
   display: flex;
   align-items: center;
@@ -3145,7 +3155,7 @@ html:has(.agent-overlay) {
   }
 }
 @media (max-width: 1100px) {
-  .directory-sort-controls {
+  .checkout-sort-controls {
     padding-inline: 16px;
   }
 }
@@ -3331,6 +3341,13 @@ html:has(.agent-overlay) {
   width: 100%;
   max-width: 1400px;
   margin-inline: auto;
+}
+/* The count and filter chip sit with the filters, with no line between. */
+.toolbar.document-picker-toolbar {
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .document-picker-controls {
   padding: 16px;
@@ -3825,7 +3842,7 @@ html:has(.agent-overlay) {
   padding-bottom: 16px;
   border-bottom: 1px solid #c4d9f1;
 }
-/* Settings' and Tickets' tabs stick under the app header, like Directories'
+/* Settings' and Tickets' tabs stick under the app header, like Checkouts'
    tab bar, with no line under them. */
 .settings-page > .settings-tabs,
 .settings-tabs.tickets-tab-bar {
@@ -3842,7 +3859,7 @@ html:has(.agent-overlay) {
   display: grid;
   gap: 24px;
 }
-.directories-button-bar {
+.checkouts-button-bar {
   position: sticky;
   top: var(--topbar-height, 70px);
   z-index: 5;
@@ -3858,7 +3875,9 @@ html:has(.agent-overlay) {
    below the bar, at the panel's position and width (set in index.tsx): page
    background behind the corners, then the panel's white top and border. */
 .sticky-tab-bar[data-capped]::before,
-.sticky-tab-bar[data-capped]::after {
+.sticky-tab-bar[data-capped]::after,
+.topbar[data-capped]::before,
+.topbar[data-capped]::after {
   content: "";
   position: absolute;
   top: 100%;
@@ -3867,21 +3886,32 @@ html:has(.agent-overlay) {
   height: 10px;
   pointer-events: none;
 }
-.sticky-tab-bar[data-capped]::before {
+.sticky-tab-bar[data-capped]::before,
+.topbar[data-capped]::before {
   background: #fffdf2;
 }
-.sticky-tab-bar[data-capped]::after {
+/* The header keeps the page's top margin above the panel it caps. */
+.topbar[data-capped]::before {
+  left: 0;
+  width: 100%;
+  height: calc(var(--panel-gap, 0px) + 10px);
+}
+.topbar[data-capped]::after {
+  top: calc(100% + var(--panel-gap, 0px));
+}
+.sticky-tab-bar[data-capped]::after,
+.topbar[data-capped]::after {
   border: 1px solid #c4d9f1;
   border-bottom: 0;
   border-radius: 9px 9px 0 0;
   background: #fff;
 }
-.directories-button-bar .settings-tabs {
+.checkouts-button-bar .settings-tabs {
   margin: 0;
   padding: 0;
   border: 0;
 }
-.directories-button-bar .directory-picker-actions {
+.checkouts-button-bar .checkout-picker-actions {
   margin-left: auto;
 }
 .settings-panel > .settings-note {
@@ -4006,13 +4036,13 @@ html:has(.agent-overlay) {
   font-weight: 550;
   line-height: 1.4;
 }
-.workspace-card-directory,
+.workspace-card-checkout,
 .workspace-card-ticket,
 .workspace-card-next,
 .workspace-card-git {
   grid-column: span 6;
 }
-.workspace-card-directory,
+.workspace-card-checkout,
 .workspace-card-ticket {
   padding-bottom: 18px;
   border-bottom: 1px solid #c4d9f1;
@@ -4048,7 +4078,7 @@ html:has(.agent-overlay) {
   color: #4b6789;
   font-size: 11px;
 }
-.workspace-card-value .directory-parent-name {
+.workspace-card-value .checkout-parent-name {
   font-size: 20px;
   line-height: 1.25;
 }
@@ -4065,7 +4095,7 @@ html:has(.agent-overlay) {
   border-radius: 0 0 16px 16px;
   overflow: hidden;
 }
-.workspace-card-history .directory-detail {
+.workspace-card-history .checkout-detail {
   position: static;
   max-height: none;
 }
@@ -4101,14 +4131,14 @@ html:has(.agent-overlay) {
   flex-shrink: 0;
   white-space: nowrap;
 }
-.workspace-card .directory-identity-cell {
+.workspace-card .checkout-identity-cell {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
 }
-.workspace-card .directory-identity-cell > code,
-.workspace-card .directory-identity-cell > small {
+.workspace-card .checkout-identity-cell > code,
+.workspace-card .checkout-identity-cell > small {
   flex-basis: 100%;
 }
 
@@ -4124,6 +4154,20 @@ html:has(.agent-overlay) {
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
+}
+/* Close stale sessions sits at the bottom of the Sessions panel. */
+.tmux-sessions-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+}
+.tmux-sessions-footer .notice {
+  margin: 0 auto 0 0;
+}
+.workspace-filters-heading h2 {
+  margin: 0;
 }
 .workspace-filter-count {
   min-width: 20px;
@@ -4234,30 +4278,33 @@ html:has(.agent-overlay) {
   }
 }
 
-.directory-panel {
+.checkout-panel {
   overflow: clip;
 }
 .workspace-card-controls {
   position: sticky;
-  top: var(--topbar-height, 70px);
+  top: calc(var(--topbar-height, 70px) + var(--panel-gap, 0px));
   z-index: 4;
   background: #fff;
   box-shadow: 0 2px 6px #25312e0a;
 }
-.workspace-card-controls .workspace-directory-navigation {
+.workspace-card-controls .workspace-checkout-navigation {
   position: static;
 }
-.workspace-directory-navigation {
+.workspace-checkout-navigation {
   position: sticky;
-  top: calc(var(--topbar-height, 70px) + var(--directory-tab-bar-height, 0px));
+  top: calc(
+    var(--topbar-height, 70px) + var(--panel-gap, 0px) +
+      var(--checkout-tab-bar-height, 0px)
+  );
   z-index: 4;
   background: #fff;
   border-bottom: 1px solid #c4d9f1;
   padding: 12px 24px;
   font-size: 12px;
 }
-/* Many directories scroll instead of pushing the table down. */
-.workspace-directory-links {
+/* Many checkouts scroll instead of pushing the table down. */
+.workspace-checkout-links {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -4268,7 +4315,7 @@ html:has(.agent-overlay) {
   padding: 6px;
   margin: -6px;
 }
-.workspace-directory-links > a {
+.workspace-checkout-links > a {
   display: inline-flex;
   align-items: center;
   padding: 5px 10px;
@@ -4282,44 +4329,42 @@ html:has(.agent-overlay) {
     background 140ms ease,
     border-color 140ms ease;
 }
-.workspace-directory-links > a:hover {
+.workspace-checkout-links > a:hover {
   background: #d9eaff;
   border-color: #a6bda9;
 }
-.workspace-directory-links > a:focus-visible {
+.workspace-checkout-links > a:focus-visible {
   outline: 2px solid #245fa5;
   outline-offset: 3px;
 }
-.workspace-directory-entry {
+.workspace-checkout-entry {
   scroll-margin-block-start: calc(
-    var(--topbar-height, 70px) + var(--directory-tab-bar-height, 0px) +
-      var(
-        --directory-controls-height,
-        var(--directory-navigation-height, 52px)
-      ) +
-      var(--directory-table-header-height, 0px) + 12px
+    var(--topbar-height, 70px) + var(--panel-gap, 0px) +
+      var(--checkout-tab-bar-height, 0px) +
+      var(--checkout-controls-height, var(--checkout-navigation-height, 52px)) +
+      var(--checkout-table-header-height, 0px) + 12px
   );
 }
 .workspace-card:target {
   border-color: #80a693;
   box-shadow: 0 0 0 2px #14766b18;
 }
-#development-table .workspace-directory-entry:target > td {
+#development-table .workspace-checkout-entry:target > td {
   background: #d9eaff;
 }
-/* The row a directory link scrolled to stays highlighted until focus moves on,
-   in Directories as in Workspace. */
-.workspace-directory-entry:focus,
+/* The row a checkout link scrolled to stays highlighted until focus moves on,
+   in Checkouts as in Workspace. */
+.workspace-checkout-entry:focus,
 .linked-row:focus {
   outline: none;
 }
 .linked-row:focus > td {
   background: #d9eaff;
 }
-.workspace-directory-entry:focus > td {
+.workspace-checkout-entry:focus > td {
   background: #d9eaff;
 }
-.workspace-card.workspace-directory-entry:focus {
+.workspace-card.workspace-checkout-entry:focus {
   border-color: #245fa5;
   box-shadow: 0 0 0 2px #245fa540;
 }
@@ -4523,7 +4568,7 @@ input[id^="rename-terminal-name-"]::selection {
   padding: 0.6rem 0 0.35rem;
   border-top: 1px solid var(--border, #e5e7eb);
 }
-/* Directory, branch, ticket and PR share a line as space allows; the comment
+/* Checkout, branch, ticket and PR share a line as space allows; the comment
    takes its own line below them. Tooltips anchor to the header. */
 .terminal-history-group-header {
   position: relative;
@@ -4545,7 +4590,7 @@ input[id^="rename-terminal-name-"]::selection {
      shows. */
   min-width: 0;
 }
-.app-shell .terminal-history-group-header .directory-path-name,
+.app-shell .terminal-history-group-header .checkout-path-name,
 .app-shell .terminal-history-group-header .branch-name,
 .app-shell .terminal-history-group-header .table-icon-button {
   position: static;
@@ -4728,14 +4773,14 @@ input[id^="rename-terminal-name-"]::selection {
 .ticket-description-synced {
   margin-right: auto;
 }
-.workspace-directory-picker {
+.workspace-checkout-picker {
   border: 1px solid #c4d9f1;
   border-radius: 8px;
   background: #fff;
   overflow: hidden;
   margin-block: 16px;
 }
-.workspace-directory-picker[aria-busy="true"] {
+.workspace-checkout-picker[aria-busy="true"] {
   pointer-events: none;
   opacity: 0.6;
 }
@@ -4764,14 +4809,14 @@ input[id^="rename-terminal-name-"]::selection {
   flex-shrink: 0;
   padding: 4px 8px;
 }
-.workspace-directory-path,
+.workspace-checkout-path,
 .workspace-repository-choice,
 .workspace-new-folder {
   display: grid;
   gap: 8px;
   margin-block: 16px;
 }
-.workspace-directory-path code {
+.workspace-checkout-path code {
   overflow-wrap: anywhere;
 }
 .workspace-reuse-choice {
@@ -5313,8 +5358,8 @@ input[id^="rename-terminal-name-"]::selection {
   cursor: not-allowed;
   opacity: 0.45;
 }
-.app-shell .directory-path-name[data-tooltip]::after,
-.app-shell .ticket-directory-link[data-tooltip]::after,
+.app-shell .checkout-path-name[data-tooltip]::after,
+.app-shell .ticket-checkout-link[data-tooltip]::after,
 .app-shell .branch-name[data-tooltip]::after,
 .app-shell .external-link[data-tooltip]::after,
 .app-shell .table-icon-button[data-tooltip]::after,
@@ -5340,9 +5385,9 @@ input[id^="rename-terminal-name-"]::selection {
     opacity 120ms ease,
     transform 120ms ease;
 }
-.app-shell .directory-path-name[data-tooltip]:hover::after,
-.app-shell .ticket-directory-link[data-tooltip]:hover::after,
-.app-shell .ticket-directory-link[data-tooltip]:focus-visible::after,
+.app-shell .checkout-path-name[data-tooltip]:hover::after,
+.app-shell .ticket-checkout-link[data-tooltip]:hover::after,
+.app-shell .ticket-checkout-link[data-tooltip]:focus-visible::after,
 .app-shell .branch-name[data-tooltip]:hover::after,
 .app-shell .external-link[data-tooltip]:hover::after,
 .app-shell .external-link[data-tooltip]:focus-visible::after,
@@ -5382,16 +5427,16 @@ input[id^="rename-terminal-name-"]::selection {
   bottom: auto;
 }
 
-.directory-path {
+.checkout-path {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
 }
-.directory-path + .directory-path {
+.checkout-path + .checkout-path {
   margin-top: 0.25rem;
 }
-.workspace-context-links > .directory-path + .directory-path {
+.workspace-context-links > .checkout-path + .checkout-path {
   margin-top: 0;
 }
 .external-link-actions {
@@ -5413,9 +5458,9 @@ input[id^="rename-terminal-name-"]::selection {
 .app-shell
   .external-link-actions
   .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]),
-.app-shell .directory-path-name + .table-icon-button,
+.app-shell .checkout-path-name + .table-icon-button,
 .app-shell
-  .directory-path-name
+  .checkout-path-name
   + .table-icon-button:hover:not(:disabled):not([aria-disabled="true"]),
 .app-shell .terminal-title-line .table-icon-button,
 .app-shell
@@ -5430,18 +5475,18 @@ input[id^="rename-terminal-name-"]::selection {
   max-width: 320px;
   white-space: normal;
 }
-.ticket-directory-link {
+.ticket-checkout-link {
   position: relative;
 }
-.directory-path-name {
+.checkout-path-name {
   position: relative;
   font-weight: 600;
   white-space: nowrap;
 }
-.directory-path .directory-parent-name {
+.checkout-path .checkout-parent-name {
   margin-bottom: 0;
 }
-.directory-identity-cell > .directory-path {
+.checkout-identity-cell > .checkout-path {
   margin-bottom: 0.5rem;
 }
 /* A Git branch: a monospace chip, linked to the branch on GitHub when the
@@ -6149,7 +6194,7 @@ dialog button.reminder-dismiss {
   color: #61717d;
 }
 
-/* A workspace link (directory, branch, ticket, PR) led by a muted icon. */
+/* A workspace link (checkout, branch, ticket, PR) led by a muted icon. */
 .icon-labeled {
   display: inline-flex;
   align-items: center;
@@ -6165,30 +6210,28 @@ dialog button.reminder-dismiss {
 /* A link's icon shows the same hover text as the link it leads. */
 .app-shell
   .icon-labeled:has(> .link-icon:hover)
-  :is(.directory-path-name, .branch-name, .external-link)[data-tooltip]::after {
+  :is(.checkout-path-name, .branch-name, .external-link)[data-tooltip]::after {
   opacity: 1;
   transform: translateY(0);
 }
 /* A Workspace link's tooltip has the path, then where the link goes. */
-.app-shell .directory-path-link .directory-path-name[data-tooltip]::after,
-.app-shell .ticket-directory-link[data-tooltip]::after,
+.app-shell .checkout-path-link .checkout-path-name[data-tooltip]::after,
+.app-shell .ticket-checkout-link[data-tooltip]::after,
 .app-shell .branch-name[data-tooltip]::after {
   white-space: pre;
 }
-/* A directory's folder icon leads its name, inside the link when there is one. */
-.directory-path-link,
-.ticket-directory-link {
+/* A checkout's repo icon leads its name, inside the link when there is one. */
+.checkout-path-link,
+.ticket-checkout-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
 }
 .app-shell
-  .directory-path:has(> .link-icon:hover)
-  .directory-path-name[data-tooltip]::after,
-.app-shell
-  .directory-path-link:hover
-  .directory-path-name[data-tooltip]::after {
+  .checkout-path:has(> .link-icon:hover)
+  .checkout-path-name[data-tooltip]::after,
+.app-shell .checkout-path-link:hover .checkout-path-name[data-tooltip]::after {
   opacity: 1;
   transform: translateY(0);
 }
@@ -6216,7 +6259,7 @@ dialog button.reminder-dismiss {
 .ticket-link:hover .ticket-name {
   text-decoration: underline;
 }
-/* The ticket ID matches the reserved directory name's type. */
+/* The ticket ID matches the reserved checkout name's type. */
 .app-shell #tickets-table td.ticket-col-identifier .external-link-label {
   font-size: 13px;
   font-weight: 550;
@@ -6398,12 +6441,12 @@ dialog button.reminder-dismiss {
 }
 
 /* The Sessions button and Browse sit side by side in the actions column. */
-.directory-session-buttons {
+.checkout-session-buttons {
   display: flex;
   gap: 6px;
   width: 100%;
 }
-.directory-session-buttons > button {
+.checkout-session-buttons > button {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -6526,6 +6569,9 @@ dialog button.reminder-dismiss {
 .filter-count-chip {
   display: inline-flex;
   align-items: center;
+  /* In a row of filter inputs, keep its own height instead of stretching. */
+  align-self: center;
+  flex: 0 0 auto;
   gap: 2px;
   padding-right: 2px;
   font-weight: 600;
@@ -6989,7 +7035,7 @@ dialog.agent-inbox-dialog p.agent-inbox-footnote {
   color: #5b6f86;
   font-size: 12px;
 }
-/* The session's directory, ticket, branch and PR, in inbox rows and notices.
+/* The session's checkout, ticket, branch and PR, in inbox rows and notices.
    Both sit inside the dark top bar, so they reset its light text. */
 .topbar .agent-inbox-toast,
 .topbar .agent-inbox-dialog {
@@ -7327,4 +7373,312 @@ button.agent-inbox-toast-inbox:hover {
 .harness-inbox p {
   flex: 1 1 320px;
   margin: 0;
+}
+
+/* Plans */
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px;
+}
+.plans > p,
+.plan-entry p {
+  margin: 0;
+}
+.plans-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.plans-header > .plans-form {
+  flex: 1 1 480px;
+}
+.plans-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plans-form input {
+  flex: 1 1 240px;
+}
+.plans-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.plan-entries,
+.plan-ticket-results,
+.plan-work-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-entries {
+  gap: 8px;
+  counter-reset: plan-entry;
+}
+.plan-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 10px 12px;
+  counter-increment: plan-entry;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+.plan-entry:hover {
+  border-color: #c4d9f1;
+  box-shadow: 0 1px 3px rgb(38 79 128 / 8%);
+}
+.plan-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-entry-head::before {
+  content: counter(plan-entry) ".";
+  color: #7b8794;
+  font-variant-numeric: tabular-nums;
+}
+.plan-ticket-name {
+  flex: 1 1 auto;
+}
+.plan-ticket-name .external-jump-link,
+.plan-unplanned .external-jump-link {
+  margin-left: 4px;
+}
+.plan-entry-actions,
+.plan-entry-deps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+a.plan-state {
+  text-decoration: none;
+}
+a.plan-state:hover,
+a.plan-state:focus-visible {
+  text-decoration: underline;
+}
+.plan-state {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 13px;
+  background: #f3f6f8;
+  color: #4a5561;
+}
+.plan-state-ready {
+  background: #e6f4ea;
+  color: #1e6b37;
+}
+.plan-work-items {
+  gap: 4px;
+  font-size: 14px;
+}
+.plan-work-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.plan-ticket-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.plan-ticket-picker > label:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+.plan-ticket-picker > label:first-child input {
+  font-weight: normal;
+}
+.plan-ticket-picker > p {
+  margin: 0;
+}
+.plan-ticket-results {
+  gap: 2px;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 4px;
+}
+.plan-ticket-results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 6px;
+  padding: 4px 4px 4px 10px;
+  transition: background-color 120ms ease;
+}
+.plan-ticket-results li:hover {
+  background: #f3f6f8;
+}
+.reserve-ticket-results {
+  margin: 12px 0 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.reserve-ticket-results legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+/* Matches the results' legend. */
+dialog label:has(#reserve-ticket-search) {
+  font-size: 14px;
+}
+.reserve-ticket-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid #dde7f2;
+  border-radius: 8px;
+  padding: 4px;
+}
+.app-shell .reserve-ticket-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  margin: 0;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-weight: normal;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.app-shell .reserve-ticket-option:hover,
+.app-shell .reserve-ticket-option:has(input:checked) {
+  background: #f3f6f8;
+}
+.app-shell .reserve-ticket-option input[type="radio"] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  padding: 0;
+  flex-shrink: 0;
+  border: 2px solid #758575;
+  border-radius: 50%;
+  background: #fff;
+}
+.app-shell .reserve-ticket-option input[type="radio"]:checked {
+  border: 5px solid #12765e;
+}
+.app-shell .reserve-ticket-option:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* The list scrolls and clips above and below, so the tooltip opens beside
+   the link. */
+.app-shell .plan-ticket-results .external-link[data-tooltip]::after,
+.app-shell .reserve-ticket-list .external-link[data-tooltip]::after {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + 6px);
+  transform: translate(2px, -50%);
+}
+.app-shell .plan-ticket-results .external-link[data-tooltip]:hover::after,
+.app-shell .reserve-ticket-list .external-link[data-tooltip]:hover::after,
+.app-shell
+  .plan-ticket-results
+  .external-link[data-tooltip]:focus-visible::after,
+.app-shell
+  .reserve-ticket-list
+  .external-link[data-tooltip]:focus-visible::after {
+  transform: translate(0, -50%);
+}
+.plans-form input[list] {
+  flex: 0 1 220px;
+}
+/* The plan's line sits under its cycles, not under the Queue/Edit tabs. */
+.settings-tabs.plan-tabs {
+  margin-bottom: 16px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+#plan-cycles-form {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #c4d9f1;
+}
+.plan-cycles {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plan-cycle-list {
+  display: contents;
+  list-style: none;
+}
+.plan-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: #eef3f8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.app-shell button.plan-cycle-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+.app-shell button.plan-cycle-remove:hover:not(:disabled),
+.app-shell button.plan-cycle-remove:focus-visible {
+  background: #d9e3ee;
+  box-shadow: none;
+}
+.plan-in-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.plan-unplanned {
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #f5f8fb;
+  font-size: 14px;
+}
+.plan-unplanned summary {
+  cursor: pointer;
+}
+.plan-unplanned ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }

@@ -112,13 +112,13 @@ export function useCloseSession() {
   };
 }
 
-// Tab order is a per-browser preference, kept per directory.
-const orderStorageKey = (directoryId: string) =>
-  `minions.session-tab-order.${directoryId}`;
-function readOrder(directoryId: string): string[] {
+// Tab order is a per-browser preference, kept per checkout.
+const orderStorageKey = (checkoutId: string) =>
+  `minions.session-tab-order.${checkoutId}`;
+function readOrder(checkoutId: string): string[] {
   try {
     const order: unknown = JSON.parse(
-      localStorage.getItem(orderStorageKey(directoryId)) || "[]",
+      localStorage.getItem(orderStorageKey(checkoutId)) || "[]",
     );
     return Array.isArray(order)
       ? order.filter((key): key is string => typeof key === "string")
@@ -127,9 +127,9 @@ function readOrder(directoryId: string): string[] {
     return [];
   }
 }
-function writeOrder(directoryId: string, order: string[]) {
+function writeOrder(checkoutId: string, order: string[]) {
   try {
-    localStorage.setItem(orderStorageKey(directoryId), JSON.stringify(order));
+    localStorage.setItem(orderStorageKey(checkoutId), JSON.stringify(order));
   } catch {
     // Ordering still works for this view without storage.
   }
@@ -170,14 +170,14 @@ function TabIcon({ name }: { name: "rename" | "random" | "color" | "stop" }) {
 }
 
 export function SessionTabs({
-  directoryId,
+  checkoutId,
   sessions,
   selected,
   onSelect,
   newSession,
   disabled = false,
 }: {
-  directoryId: string;
+  checkoutId: string;
   sessions: WorkspaceSession[];
   selected: string | null;
   onSelect: (session: WorkspaceSession) => void;
@@ -189,7 +189,7 @@ export function SessionTabs({
 }) {
   const update = useUpdateSession();
   const closeSession = useCloseSession();
-  const [order, setOrder] = useState(() => readOrder(directoryId));
+  const [order, setOrder] = useState(() => readOrder(checkoutId));
   const [dragging, setDragging] = useState<string | null>(null);
   const position = (session: WorkspaceSession) => {
     const index = order.indexOf(sessionKey(session));
@@ -201,7 +201,7 @@ export function SessionTabs({
     const keys = tabs.map(sessionKey).filter((tab) => tab !== key);
     keys.splice(Math.max(0, Math.min(to, keys.length)), 0, key);
     setOrder(keys);
-    writeOrder(directoryId, keys);
+    writeOrder(checkoutId, keys);
   }
   const strip = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
@@ -315,7 +315,7 @@ export function SessionTabs({
       <div className="session-tab-row">
         {newSession && (
           <NewSessionMenu
-            id={directoryId}
+            id={checkoutId}
             variant="tab"
             types={newSession.types}
             onSelect={newSession.onSelect}

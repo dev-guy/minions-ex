@@ -197,7 +197,8 @@ defmodule Minions.LinearApiKeyTest do
       Minions.Workflow.Store.create(Minions.Workflow.Ticket, %{
         linear_id: Ash.UUID.generate(),
         identifier: "PROJ-950",
-        title: "Cached title"
+        title: "Cached title",
+        archived: true
       })
 
     new_id = Ash.UUID.generate()
@@ -233,8 +234,10 @@ defmodule Minions.LinearApiKeyTest do
       assert result["pageInfo"] == %{"hasNextPage" => true, "endCursor" => "next-page"}
       assert [tracked, untracked] = result["nodes"]
       assert tracked["trackedTicketId"] == ticket.id
+      assert tracked["trackedArchived"] == true
       assert tracked["title"] == "Live title"
       assert untracked["trackedTicketId"] == nil
+      assert untracked["trackedArchived"] == false
     end
 
     assert Ash.get!(Minions.Workflow.Ticket, ticket.id).title == "Cached title"
@@ -352,7 +355,7 @@ defmodule Minions.LinearApiKeyTest do
     end)
 
     assert Linear.search(alice, "Find", "cursor")["nodes"] ==
-             [Map.put(issue, "trackedTicketId", nil)]
+             [issue |> Map.put("trackedTicketId", nil) |> Map.put("trackedArchived", false)]
 
     assert Ash.read!(Minions.Workflow.Ticket) == []
 

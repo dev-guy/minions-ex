@@ -9,7 +9,7 @@ defmodule Minions.Workflow.ReviewCheckTest do
     Reservation,
     ReviewCheck,
     Ticket,
-    WorkingDirectory,
+    Checkout,
     WorkItem
   }
 
@@ -68,8 +68,8 @@ defmodule Minions.Workflow.ReviewCheckTest do
 
     item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: repo.id})
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/review-check",
         kind: "clone",
         repository_id: repo.id,
@@ -78,7 +78,7 @@ defmodule Minions.Workflow.ReviewCheckTest do
         pr_url: "https://github.com/example/app/pull/5235"
       })
 
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     Store.create(PullRequest, %{
       work_item_id: item.id,
@@ -112,7 +112,7 @@ defmodule Minions.Workflow.ReviewCheckTest do
     end)
 
     on_exit(fn -> Application.delete_env(:minions, :review_check_command) end)
-    %{item: item, directory: directory}
+    %{item: item, checkout: checkout}
   end
 
   test "Claude runs the check when configured, with its own model and read-only tools", %{
@@ -842,28 +842,28 @@ defmodule Minions.Workflow.ReviewCheckTest do
              |> Ash.run_action()
   end
 
-  test "a directory's PR can be checked without a work item or Linear ticket", %{
-    directory: directory,
+  test "a checkout's PR can be checked without a work item or Linear ticket", %{
+    checkout: checkout,
     item: item
   } do
-    Ash.destroy!(Store.find(Reservation, directory_id: directory.id))
+    Ash.destroy!(Store.find(Reservation, checkout_id: checkout.id))
 
     assert {:ok, %{already_running: false}} =
              Minions.Workflow.Commands
-             |> Ash.ActionInput.for_action(:check_pr_reviews, %{directory_id: directory.id},
+             |> Ash.ActionInput.for_action(:check_pr_reviews, %{checkout_id: checkout.id},
                actor: Ash.Seed.seed!(Minions.Accounts.User, %{email: "check@example.test"})
              )
              |> Ash.run_action()
 
     [job] = Repo.all(Oban.Job)
-    assert job.args["subject"] == "directory"
-    assert job.args["subject_id"] == directory.id
+    assert job.args["subject"] == "checkout"
+    assert job.args["subject_id"] == checkout.id
     assert :ok = ReviewCheckWorker.perform(job)
     assert report().review_check_status == "complete"
     assert report().review_check_text =~ "Bob"
 
     # A work item showing the same PR shares its report, so it sees the running check.
-    assert {:ok, %{already_running: false}} = ReviewCheck.enqueue({:directory, directory.id})
+    assert {:ok, %{already_running: false}} = ReviewCheck.enqueue({:checkout, checkout.id})
     assert {:ok, %{already_running: true}} = ReviewCheck.enqueue(item.id)
   end
 
@@ -894,12 +894,12 @@ defmodule Minions.Workflow.ReviewCheckTest do
              |> Ash.run_action()
   end
 
-  test "the work item's linked PR is checked, not its directory's", %{
+  test "the work item's linked PR is checked, not its checkout's", %{
     item: item,
-    directory: directory
+    checkout: checkout
   } do
-    # The reserved directory moved on to another branch and its PR.
-    Store.update(directory, %{
+    # The reserved checkout moved on to another branch and its PR.
+    Store.update(checkout, %{
       branch: "PROJ-1132",
       pr_number: 5402,
       pr_url: "https://github.com/example/app/pull/5402"

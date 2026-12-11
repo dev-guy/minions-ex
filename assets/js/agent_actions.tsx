@@ -20,11 +20,11 @@ import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { rpc, headers, unwrap, type Dashboard } from "./api";
 
-type DirectoryLabel = Pick<
-  Dashboard["directories"][number],
+type CheckoutLabel = Pick<
+  Dashboard["checkouts"][number],
   "id" | "title" | "path" | "prUrl"
 > &
-  Partial<Pick<Dashboard["directories"][number], "branch" | "repositoryId">>;
+  Partial<Pick<Dashboard["checkouts"][number], "branch" | "repositoryId">>;
 type TicketLabel = Pick<Dashboard["tickets"][number], "identifier" | "url"> & {
   title?: string | null;
 };
@@ -58,7 +58,7 @@ export type Run = {
   id: string;
   session_id: string;
   work_item_id: string | null;
-  directory_id: string;
+  checkout_id: string;
   ticket: TicketLabel | null;
   reservation_id: string | null;
   name?: string | null;
@@ -110,7 +110,7 @@ export function AgentActions({
   workItemId,
   ticket,
   repository,
-  directory,
+  checkout,
   disabled = false,
   onReserve,
   onUnreserve,
@@ -118,11 +118,11 @@ export function AgentActions({
   workItemId?: string | null;
   ticket?: TicketLabel;
   repository: string;
-  directory: DirectoryLabel;
+  checkout: CheckoutLabel;
   disabled?: boolean;
-  // A Reserve button, when the directory has no ticket and can take one.
+  // A Reserve button, when the checkout has no ticket and can take one.
   onReserve?: () => void;
-  // An Unreserve button, when the directory is reserved for a ticket.
+  // An Unreserve button, when the checkout is reserved for a ticket.
   onUnreserve?: () => void;
 }) {
   const runs = useRuns();
@@ -140,7 +140,7 @@ export function AgentActions({
           session menu, which ends the column. */}
       {onUnreserve ? (
         <button
-          id={`unreserve-${workItemId || directory.id}`}
+          id={`unreserve-${workItemId || checkout.id}`}
           type="button"
           className="secondary small"
           onClick={onUnreserve}
@@ -150,7 +150,7 @@ export function AgentActions({
       ) : (
         onReserve && (
           <button
-            id={`reserve-${directory.id}`}
+            id={`reserve-${checkout.id}`}
             type="button"
             className="secondary small"
             onClick={onReserve}
@@ -163,7 +163,7 @@ export function AgentActions({
       <WorkspaceTerminals
         workItemId={workItemId}
         repository={repository}
-        directory={directory}
+        checkout={checkout}
         ticket={ticket}
         openNew={terminalsOpen}
         launch={launch}
@@ -171,8 +171,8 @@ export function AgentActions({
         disabled={disabled}
       />
       <select
-        id={`agent-actions-${workItemId || directory.id}`}
-        aria-label={`New session for ${directory.title || directory.path}`}
+        id={`agent-actions-${workItemId || checkout.id}`}
+        aria-label={`New session for ${checkout.title || checkout.path}`}
         value=""
         disabled={disabled}
         onChange={(event) => {
@@ -213,7 +213,7 @@ type AgentDialogProps = {
   workItemId?: string | null;
   ticket?: TicketLabel;
   repository: string;
-  directory: DirectoryLabel;
+  checkout: CheckoutLabel;
   kind: ActionKind;
   close: () => void;
   // The started session opens in the terminal panel.
@@ -312,7 +312,7 @@ function storedHarness(skillKey: string | null): string | null {
 export function AgentDialog({
   workItemId,
   ticket,
-  directory,
+  checkout,
   kind,
   close,
   onStarted,
@@ -344,13 +344,13 @@ export function AgentDialog({
     setEffort(null);
     setFullscreen(null);
   };
-  // Plain agents start in the directory itself, not on its reserved work item.
+  // Plain agents start in the checkout itself, not on its reserved work item.
   const target =
     skillKey && workItemId
       ? { work_item_id: workItemId }
-      : { directory_id: directory.id };
+      : { checkout_id: checkout.id };
   const details = useQuery({
-    queryKey: ["agent-launch", kind, agent, workItemId, directory.id],
+    queryKey: ["agent-launch", kind, agent, workItemId, checkout.id],
     queryFn: () =>
       action<LaunchDetails>(skillKey ? "skill_details" : "harness_details", {
         ...target,
@@ -379,7 +379,7 @@ export function AgentDialog({
   const [yolo, setYolo] = useState(false);
   // Each agent remembers its own choice, so a harness switch resets it.
   const [fullscreen, setFullscreen] = useState<boolean | null>(null);
-  const instructionsKey = `minions.skill-instructions.${skillKey}.${workItemId || directory.id}`;
+  const instructionsKey = `minions.skill-instructions.${skillKey}.${workItemId || checkout.id}`;
   const [additionalPrompt, setAdditionalPrompt] = useState<string | null>(
     () => {
       if (!skillKey) return null;
@@ -516,7 +516,7 @@ export function AgentDialog({
       setBusy(false);
     }
   }
-  const formId = `${skillKey ?? kind}-form-${workItemId || directory.id}`;
+  const formId = `${skillKey ?? kind}-form-${workItemId || checkout.id}`;
   return createPortal(
     <div className="app-shell agent-overlay">
       <div
@@ -532,9 +532,9 @@ export function AgentDialog({
             <h2 id="agent-dialog-title">{title}</h2>
             <WorkspaceContextHeader
               showPath={false}
-              directory={directory}
+              checkout={checkout}
               ticket={ticket}
-              prUrl={directory.prUrl}
+              prUrl={checkout.prUrl}
             />
           </div>
           <div className="agent-heading-actions">

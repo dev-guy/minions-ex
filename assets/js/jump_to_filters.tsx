@@ -34,7 +34,13 @@ export function JumpToFilters({
     const anchor = marker.current!;
     const panel = anchor.closest<HTMLElement>(scope) || anchor.parentElement!;
     const update = () => {
-      const header = topbarBottom(anchor);
+      // Below the margin kept above the panel, on views that keep one.
+      const shell = anchor.closest<HTMLElement>(".app-shell");
+      const gap = shell
+        ? parseFloat(getComputedStyle(shell).getPropertyValue("--panel-gap")) ||
+          0
+        : 0;
+      const header = topbarBottom(anchor) + gap;
       const rect = panel.getBoundingClientRect();
       const clipped = rect.top < header && rect.bottom > header + 60;
       setPlacement((current) => {

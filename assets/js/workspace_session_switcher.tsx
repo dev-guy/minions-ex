@@ -23,15 +23,15 @@ export const agentSessionName = (
   run.skill === "plain"
     ? harnessLabel(harnesses, run.agent)
     : run.inputs.label || run.skill;
-export function useWorkspaceSessions(directoryId: string) {
+export function useWorkspaceSessions(checkoutId: string) {
   const snapshot = useSessionSnapshot();
   const harnesses = useHarnesses().data;
   const terminals = (snapshot.data?.terminals || []).filter(
-    (terminal) => terminal.directory_id === directoryId,
+    (terminal) => terminal.checkout_id === checkoutId,
   );
   const sessions: WorkspaceSession[] = [
     ...(snapshot.data?.runs || [])
-      .filter((run) => run.directory_id === directoryId && !run.closed)
+      .filter((run) => run.checkout_id === checkoutId && !run.closed)
       .map((run) => ({
         sessionId: run.session_id,
         kind: "agent" as const,

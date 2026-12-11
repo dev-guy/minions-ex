@@ -1,8 +1,8 @@
 defmodule Minions.Agents.Shells do
-  @moduledoc "Independent, owner-scoped shells in known workspace directories."
+  @moduledoc "Independent, owner-scoped shells in known workspace checkouts."
   import Minions.Workflow.Store
-  alias Minions.Agents.{DirectorySessions, Runtime, SessionColor, ShellSession, TerminalName}
-  alias Minions.Workflow.{TmuxSettings, WorkingDirectory}
+  alias Minions.Agents.{CheckoutSessions, Runtime, SessionColor, ShellSession, TerminalName}
+  alias Minions.Workflow.{TmuxSettings, Checkout}
   require Ash.Query
 
   def execute("suggest_terminal_name", params, actor),
@@ -14,11 +14,11 @@ defmodule Minions.Agents.Shells do
         )
     }
 
-  def execute("list_terminals", %{"directory_id" => directory_id}, actor) do
+  def execute("list_terminals", %{"checkout_id" => checkout_id}, actor) do
     sessions =
       ShellSession
       |> Ash.Query.filter(
-        owner_id == ^actor.id and directory_id == ^directory_id and is_nil(closed_at)
+        owner_id == ^actor.id and checkout_id == ^checkout_id and is_nil(closed_at)
       )
       |> Ash.Query.sort(inserted_at: :asc)
       |> Ash.read!()
@@ -26,21 +26,21 @@ defmodule Minions.Agents.Shells do
     %{terminals: Enum.map(sessions, &snapshot/1)}
   end
 
-  def execute("open_terminal", %{"directory_id" => directory_id} = params, actor) do
-    directory = get(WorkingDirectory, directory_id)
+  def execute("open_terminal", %{"checkout_id" => checkout_id} = params, actor) do
+    checkout = get(Checkout, checkout_id)
 
-    if directory.removed_at,
-      do: fail("directory_removed", "Restore this directory before opening a terminal.")
+    if checkout.removed_at,
+      do: fail("checkout_removed", "Restore this checkout before opening a terminal.")
 
-    info = Minions.LocalGit.Discovery.validate!(directory)
+    info = Minions.LocalGit.Discovery.validate!(checkout)
     Runtime.executable!("tmux")
 
     {:ok, session} =
       transaction(fn ->
         create(ShellSession, %{
           name: terminal_name(Map.get(params, "name"), actor),
-          color: SessionColor.pick(DirectorySessions.open_colors(directory.id)),
-          directory_id: directory.id,
+          color: SessionColor.pick(CheckoutSessions.open_colors(checkout.id)),
+          checkout_id: checkout.id,
           owner_id: actor.id,
           tmux_name: "shell-" <> Ash.UUID.generate()
         })
@@ -52,7 +52,7 @@ defmodule Minions.Agents.Shells do
           session,
           info.path,
           TmuxSettings.current().history_limit,
-          Minions.Integrations.GitHubIdentity.env(directory)
+          Minions.Integrations.GitHubIdentity.env(checkout)
         )
 
       snapshot(session)
@@ -136,7 +136,7 @@ defmodule Minions.Agents.Shells do
       session_id: session.id,
       name: session.name,
       color: session.color,
-      directory_id: session.directory_id,
+      checkout_id: session.checkout_id,
       inserted_at: session.inserted_at,
       closed: not is_nil(session.closed_at),
       status:

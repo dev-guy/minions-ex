@@ -10,7 +10,7 @@ import type { Dashboard } from "./api";
 import { CommentPeek, commentLine } from "./rich_comment";
 import { BranchName } from "./branch_name";
 import { formatDateTime } from "./dates";
-import { DirectoryPath, directoryRowLink } from "./directory_path";
+import { CheckoutPath, checkoutRowLink } from "./checkout_path";
 import { PullRequestLink } from "./pull_request_link";
 import { TicketLink } from "./ticket_link";
 import { IconLabeled } from "./link_icons";
@@ -77,11 +77,11 @@ export function TerminalHistoryProvider({
     setSelection({ visit, sequence: ++selectionSequence.current });
   };
   const selected = selection?.visit;
-  const directory = dashboard?.directories.find(
-    (dir) => dir.id === selected?.directoryId,
+  const checkout = dashboard?.checkouts.find(
+    (dir) => dir.id === selected?.checkoutId,
   );
   const reservation = dashboard?.reservations.find(
-    (r) => r.directoryId === directory?.id && !r.releasedAt,
+    (r) => r.checkoutId === checkout?.id && !r.releasedAt,
   );
   const item = dashboard?.items.find((i) => i.id === reservation?.workItemId);
   return (
@@ -108,10 +108,10 @@ export function TerminalHistoryProvider({
           open(visit);
         }}
       />
-      {selected && directory && dashboard && (
+      {selected && checkout && dashboard && (
         <WorkspaceTerminals
           key={selection.sequence}
-          directory={directory}
+          checkout={checkout}
           initialSession={selected}
           workItemId={item?.id}
           ticket={
@@ -119,7 +119,7 @@ export function TerminalHistoryProvider({
             selected.ticket
           }
           repository={
-            dashboard.repositories.find((r) => r.id === directory.repositoryId)
+            dashboard.repositories.find((r) => r.id === checkout.repositoryId)
               ?.name
           }
           onClose={() => setSelection(null)}
@@ -160,11 +160,11 @@ function SessionPathOpener({
         ? snapshot.data.terminals.find((t) => t.session_id === linked.sessionId)
         : undefined;
     const session = run ?? shell;
-    const directory =
+    const checkout =
       session &&
       !session.closed &&
-      dashboard.directories.find((d) => d.id === session.directory_id);
-    if (!session || !directory) {
+      dashboard.checkouts.find((d) => d.id === session.checkout_id);
+    if (!session || !checkout) {
       showNotice("That session has ended or is no longer available.");
       navigate("/sessions", { replace: true });
       return;
@@ -172,12 +172,12 @@ function SessionPathOpener({
     open({
       sessionId: linked.sessionId,
       kind: linked.kind,
-      directoryId: directory.id,
-      directoryName:
-        directory.title ||
-        directory.path.split("/").filter(Boolean).at(-1) ||
-        directory.path,
-      path: directory.path,
+      checkoutId: checkout.id,
+      checkoutName:
+        checkout.title ||
+        checkout.path.split("/").filter(Boolean).at(-1) ||
+        checkout.path,
+      path: checkout.path,
       name: run ? run.name || agentSessionName(run, harnesses) : shell!.name,
       ticket: run?.ticket || undefined,
       visitedAt: Date.now(),
@@ -193,34 +193,34 @@ export function useOpenSession() {
   const { dashboard, select } = context;
   return {
     dashboard,
-    directory: (id: string) => dashboard.directories.find((d) => d.id === id),
-    directoryAt: (path: string) =>
-      dashboard.directories.find((d) => d.path === path),
-    // The ticket of the work item that reserves a directory.
-    ticket: (directoryId: string) => {
+    checkout: (id: string) => dashboard.checkouts.find((d) => d.id === id),
+    checkoutAt: (path: string) =>
+      dashboard.checkouts.find((d) => d.path === path),
+    // The ticket of the work item that reserves a checkout.
+    ticket: (checkoutId: string) => {
       const reservation = dashboard.reservations.find(
-        (r) => r.directoryId === directoryId && !r.releasedAt,
+        (r) => r.checkoutId === checkoutId && !r.releasedAt,
       );
       const item = dashboard.items.find(
         (i) => i.id === reservation?.workItemId,
       );
       return dashboard.tickets.find((t) => t.id === item?.ticketId);
     },
-    // A directory's comment, on one line.
-    comment: (directoryId: string) =>
+    // A checkout's comment, on one line.
+    comment: (checkoutId: string) =>
       commentLine(
-        dashboard.directories.find((d) => d.id === directoryId)?.comment,
+        dashboard.checkouts.find((d) => d.id === checkoutId)?.comment,
       ),
     ticketByIdentifier: (identifier: string) =>
       dashboard.tickets.find((t) => t.identifier === identifier),
-    // A directory's own PR, else its work item's PR on the directory's branch.
-    pullRequest: (directoryId: string) => {
-      const dir = dashboard.directories.find((d) => d.id === directoryId);
+    // A checkout's own PR, else its work item's PR on the checkout's branch.
+    pullRequest: (checkoutId: string) => {
+      const dir = dashboard.checkouts.find((d) => d.id === checkoutId);
       if (!dir) return undefined;
       if (dir.prUrl)
         return { url: dir.prUrl, number: dir.prNumber, title: dir.prTitle };
       const reservation = dashboard.reservations.find(
-        (r) => r.directoryId === directoryId && !r.releasedAt,
+        (r) => r.checkoutId === checkoutId && !r.releasedAt,
       );
       const pr = dashboard.prs.find(
         (pr) =>
@@ -295,19 +295,19 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
   const dashboard = context?.dashboard;
   if (!dashboard || !context) return null;
   const shortName = (entry: TerminalVisit) => {
-    const dir = dashboard.directories.find((d) => d.id === entry.directoryId);
+    const dir = dashboard.checkouts.find((d) => d.id === entry.checkoutId);
     return (
       dir?.title ||
       dir?.path.split("/").filter(Boolean).at(-1) ||
-      entry.directoryName
+      entry.checkoutName
     );
   };
   // Every open session, with its last visit time from the history; 0 means
   // never visited.
   const visited = new Map(history.map((entry) => [sessionKey(entry), entry]));
-  const directoryTicket = (directoryId: string) => {
+  const checkoutTicket = (checkoutId: string) => {
     const reservation = dashboard.reservations.find(
-      (r) => r.directoryId === directoryId && !r.releasedAt,
+      (r) => r.checkoutId === checkoutId && !r.releasedAt,
     );
     const item = dashboard.items.find((i) => i.id === reservation?.workItemId);
     return dashboard.tickets.find((t) => t.id === item?.ticketId);
@@ -318,7 +318,7 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
       .map((run) => ({
         kind: "agent" as const,
         sessionId: run.session_id,
-        directoryId: run.directory_id,
+        checkoutId: run.checkout_id,
         name: run.name || agentSessionName(run, harnesses),
         ticket: run.ticket,
       })),
@@ -327,20 +327,20 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
       .map((terminal) => ({
         kind: "shell" as const,
         sessionId: terminal.session_id,
-        directoryId: terminal.directory_id,
+        checkoutId: terminal.checkout_id,
         name: terminal.name,
         ticket: null,
       })),
   ].flatMap((session): TerminalVisit[] => {
-    const dir = dashboard.directories.find((d) => d.id === session.directoryId);
+    const dir = dashboard.checkouts.find((d) => d.id === session.checkoutId);
     const key = `${session.kind}:${session.sessionId}`;
     if (!dir) return [];
     const visit = visited.get(key);
-    const ticket = session.ticket || visit?.ticket || directoryTicket(dir.id);
+    const ticket = session.ticket || visit?.ticket || checkoutTicket(dir.id);
     return [
       {
         ...session,
-        directoryName: dir.title || dir.path,
+        checkoutName: dir.title || dir.path,
         path: dir.path,
         ticket: ticket
           ? { identifier: ticket.identifier, url: ticket.url }
@@ -350,10 +350,10 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
     ];
   });
   const entryPr = (entry: TerminalVisit) => {
-    const dir = dashboard.directories.find((d) => d.id === entry.directoryId);
+    const dir = dashboard.checkouts.find((d) => d.id === entry.checkoutId);
     if (dir?.prUrl) return { url: dir.prUrl, number: dir.prNumber };
     const reservation = dashboard.reservations.find(
-      (r) => r.directoryId === entry.directoryId && !r.releasedAt,
+      (r) => r.checkoutId === entry.checkoutId && !r.releasedAt,
     );
     return dashboard.prs.find(
       (pr) =>
@@ -373,17 +373,17 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
         ].some((value) => value?.toLowerCase().includes(query));
       })
     : others;
-  // Directories by their most recent session visit, each with its sessions
+  // Checkouts by their most recent session visit, each with its sessions
   // newest first.
-  const byDirectory = new Map<string, TerminalVisit[]>();
+  const byCheckout = new Map<string, TerminalVisit[]>();
   for (const entry of entries)
-    byDirectory.set(entry.directoryId, [
-      ...(byDirectory.get(entry.directoryId) || []),
+    byCheckout.set(entry.checkoutId, [
+      ...(byCheckout.get(entry.checkoutId) || []),
       entry,
     ]);
-  const groups = [...byDirectory]
-    .map(([directoryId, visits]) => ({
-      directoryId,
+  const groups = [...byCheckout]
+    .map(([checkoutId, visits]) => ({
+      checkoutId,
       visits: [...visits].sort((a, b) => b.visitedAt - a.visitedAt),
     }))
     .sort((a, b) => b.visits[0].visitedAt - a.visits[0].visitedAt);
@@ -457,8 +457,8 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                 id={`${id}-filter`}
                 type="search"
                 className="terminal-history-filter"
-                aria-label="Filter by directory, session name, ticket ID, or PR number"
-                placeholder="Directory, session, ticket ID, or PR#…"
+                aria-label="Filter by checkout, session name, ticket ID, or PR number"
+                placeholder="Checkout, session, ticket ID, or PR#…"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               />
@@ -476,23 +476,23 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
           {others.length > 0 && entries.length === 0 && (
             <p className="muted">No sessions match your search.</p>
           )}
-          {groups.map(({ directoryId, visits }) => {
+          {groups.map(({ checkoutId, visits }) => {
             const first = visits[0];
-            const comment = dashboard.directories.find(
-              (d) => d.id === directoryId,
+            const comment = dashboard.checkouts.find(
+              (d) => d.id === checkoutId,
             )?.comment;
             const pr = entryPr(first);
             const ticket = visits.find((entry) => entry.ticket)?.ticket;
-            const dir = dashboard.directories.find((d) => d.id === directoryId);
-            const rowLink = directoryRowLink(directoryId, shortName(first));
+            const dir = dashboard.checkouts.find((d) => d.id === checkoutId);
+            const rowLink = checkoutRowLink(checkoutId, shortName(first));
             return (
               <section
                 className="terminal-history-group"
-                key={directoryId}
+                key={checkoutId}
                 aria-label={shortName(first)}
               >
                 <div className="terminal-history-group-header">
-                  <DirectoryPath
+                  <CheckoutPath
                     path={first.path}
                     title={shortName(first)}
                     nameClassName="terminal-history-name"
@@ -532,8 +532,8 @@ export function TerminalHistoryMenu({ id }: { id: string }) {
                   {comment && (
                     <CommentPeek
                       comment={comment}
-                      label="Directory notes"
-                      directoryId={directoryId}
+                      label="Checkout notes"
+                      checkoutId={checkoutId}
                       className="terminal-history-comment"
                     />
                   )}
@@ -623,25 +623,25 @@ function useTerminalHistory() {
   return history;
 }
 
-// Whether a visited session's directory is listed and the session is still open.
+// Whether a visited session's checkout is listed and the session is still open.
 function sessionAvailable(
   entry: TerminalVisit,
   dashboard: Dashboard | undefined,
   snapshot: ReturnType<typeof useSessionSnapshot>["data"],
 ) {
   return (
-    !!dashboard?.directories.some((d) => d.id === entry.directoryId) &&
+    !!dashboard?.checkouts.some((d) => d.id === entry.checkoutId) &&
     !!(entry.kind === "shell"
       ? snapshot?.terminals.some(
           (t) =>
             t.session_id === entry.sessionId &&
-            t.directory_id === entry.directoryId &&
+            t.checkout_id === entry.checkoutId &&
             !t.closed,
         )
       : snapshot?.runs.some(
           (r) =>
             r.session_id === entry.sessionId &&
-            r.directory_id === entry.directoryId &&
+            r.checkout_id === entry.checkoutId &&
             !r.closed,
         ))
   );
@@ -695,8 +695,8 @@ export function SessionHistoryButtons({
   const button = (direction: 1 | -1) => {
     const index = step(direction);
     const entry = timeline.visits[index];
-    const directory = dashboard.directories.find(
-      (d) => d.id === entry?.directoryId,
+    const checkout = dashboard.checkouts.find(
+      (d) => d.id === entry?.checkoutId,
     );
     const name = direction === 1 ? "Previous" : "Next";
     return (
@@ -705,7 +705,7 @@ export function SessionHistoryButtons({
         icon={direction === 1 ? "hero-arrow-left" : "hero-arrow-right"}
         label={
           entry
-            ? `${name} session: ${directory?.title || entry.directoryName} · ${entry.name}`
+            ? `${name} session: ${checkout?.title || entry.checkoutName} · ${entry.name}`
             : `No ${name.toLowerCase()} session`
         }
         disabled={disabled || !entry}
@@ -727,7 +727,7 @@ export function SessionHistoryButtons({
 
 // Hover text for the sidebar's Sessions item and its menu button.
 export const SESSIONS_NAV_HINT =
-  "Show all sessions.\nThe sessions listed below are only the most recently used session in each directory.";
+  "Show all sessions.\nThe sessions listed below are only the most recently used session in each checkout.";
 
 // The sidebar's Session item: current while a session panel is open, and
 // otherwise reopens the most recently visited session that is still open.
@@ -737,7 +737,7 @@ export function SessionNavButton() {
   const snapshot = useSessionSnapshot();
   const history = useTerminalHistory();
   const sessionName = useSessionName();
-  const directoryName = useDirectoryName();
+  const checkoutName = useCheckoutName();
   const tooltip = useSidebarTooltip("nav-session-tooltip");
   const stop = useStopSession("stop-nav-session-dialog");
   // The open panel's session is the latest visit, so this is also the session shown.
@@ -771,7 +771,7 @@ export function SessionNavButton() {
         </span>
         {last ? (
           <SidebarSessionLabel
-            directory={directoryName(last)}
+            checkout={checkoutName(last)}
             name={sessionName(last)}
           />
         ) : (
@@ -784,7 +784,7 @@ export function SessionNavButton() {
   );
 }
 
-// Hover card for a sidebar session: its name, then the same directory, ticket,
+// Hover card for a sidebar session: its name, then the same checkout, ticket,
 // branch and PR links as the session's own header.
 function sessionTooltip(
   label: string,
@@ -792,8 +792,8 @@ function sessionTooltip(
   dashboard: Dashboard | undefined,
   onStop: () => void,
 ) {
-  const comment = dashboard?.directories.find(
-    (d) => d.id === entry.directoryId,
+  const comment = dashboard?.checkouts.find(
+    (d) => d.id === entry.checkoutId,
   )?.comment;
   return (
     <>
@@ -813,8 +813,8 @@ function sessionTooltip(
       {comment && (
         <CommentPeek
           comment={comment}
-          label="Directory notes"
-          directoryId={entry.directoryId}
+          label="Checkout notes"
+          checkoutId={entry.checkoutId}
           className="sidebar-session-card-comment"
         />
       )}
@@ -827,23 +827,23 @@ function sessionTooltip(
   );
 }
 
-// The directory, ticket, branch and PR links of a session's own header.
+// The checkout, ticket, branch and PR links of a session's own header.
 export function SessionHeaderLinks({
   entry,
   dashboard,
-  linkDirectory = true,
+  linkCheckout = true,
   refreshable = true,
 }: {
   entry: TerminalVisit;
   dashboard?: Dashboard;
-  // Makes the directory name a link to its Directories row.
-  linkDirectory?: boolean;
+  // Makes the checkout name a link to its Checkouts row.
+  linkCheckout?: boolean;
   // False leaves out the PR refresh button.
   refreshable?: boolean;
 }) {
-  const dir = dashboard?.directories.find((d) => d.id === entry.directoryId);
+  const dir = dashboard?.checkouts.find((d) => d.id === entry.checkoutId);
   const reservation = dashboard?.reservations.find(
-    (r) => r.directoryId === entry.directoryId && !r.releasedAt,
+    (r) => r.checkoutId === entry.checkoutId && !r.releasedAt,
   );
   const item = dashboard?.items.find((i) => i.id === reservation?.workItemId);
   const ticket =
@@ -862,7 +862,7 @@ export function SessionHeaderLinks({
     <WorkspaceContextHeader
       showPath={false}
       refreshable={refreshable}
-      directory={
+      checkout={
         dir
           ? {
               title: dir.title,
@@ -870,17 +870,17 @@ export function SessionHeaderLinks({
               branch: dir.branch,
               repositoryId: dir.repositoryId,
             }
-          : { title: entry.directoryName, path: entry.path }
+          : { title: entry.checkoutName, path: entry.path }
       }
       ticket={ticket || undefined}
       prUrl={prUrl}
-      directoryLink={
-        linkDirectory
-          ? directoryRowLink(
-              entry.directoryId,
+      checkoutLink={
+        linkCheckout
+          ? checkoutRowLink(
+              entry.checkoutId,
               dir?.title ||
                 dir?.path.split("/").filter(Boolean).at(-1) ||
-                entry.directoryName,
+                entry.checkoutName,
             )
           : undefined
       }
@@ -1082,65 +1082,65 @@ function useSessionName() {
   };
 }
 
-// A session's directory name, as the Sessions menu shows it.
-function useDirectoryName() {
+// A session's checkout name, as the Sessions menu shows it.
+function useCheckoutName() {
   const context = useContext(TerminalHistoryContext);
   return (entry: TerminalVisit) => {
-    const dir = context?.dashboard?.directories.find(
-      (d) => d.id === entry.directoryId,
+    const dir = context?.dashboard?.checkouts.find(
+      (d) => d.id === entry.checkoutId,
     );
     return (
       dir?.title ||
       dir?.path.split("/").filter(Boolean).at(-1) ||
-      entry.directoryName
+      entry.checkoutName
     );
   };
 }
 
-// A sidebar session's label: its directory, then its name, each cut short
-// with an ellipsis when the sidebar is too narrow for it. The directory is cut
+// A sidebar session's label: its checkout, then its name, each cut short
+// with an ellipsis when the sidebar is too narrow for it. The checkout is cut
 // here rather than by CSS, whose ellipsis leaves the box at its flex width and
 // so a gap before the separator.
 function SidebarSessionLabel({
-  directory,
+  checkout,
   name,
 }: {
-  directory: string;
+  checkout: string;
   name: string;
 }) {
-  const directoryRef = useRef<HTMLSpanElement>(null);
+  const checkoutRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const element = directoryRef.current;
+    const element = checkoutRef.current;
     const container = element?.parentElement?.parentElement;
     if (!element || !container) return;
     const fit = () => {
-      element.textContent = directory;
+      element.textContent = checkout;
       element.style.flex = "";
       const available = element.clientWidth;
       if (element.scrollWidth <= available) return;
       // The longest prefix that still fits with its ellipsis.
       let low = 0;
-      let high = directory.length - 1;
+      let high = checkout.length - 1;
       while (low < high) {
         const mid = Math.ceil((low + high) / 2);
-        element.textContent = `${directory.slice(0, mid).trimEnd()}…`;
+        element.textContent = `${checkout.slice(0, mid).trimEnd()}…`;
         if (element.scrollWidth <= available) low = mid;
         else high = mid - 1;
       }
-      element.textContent = `${directory.slice(0, low).trimEnd()}…`;
+      element.textContent = `${checkout.slice(0, low).trimEnd()}…`;
       element.style.flex = "none";
     };
     const observer = new ResizeObserver(fit);
     observer.observe(container);
     fit();
     return () => observer.disconnect();
-  }, [directory, name]);
+  }, [checkout, name]);
   return (
     <span className="sidebar-session-name">
       <span
-        ref={directoryRef}
-        className="sidebar-session-directory"
-        title={directory}
+        ref={checkoutRef}
+        className="sidebar-session-checkout"
+        title={checkout}
       />
       <span className="sidebar-session-separator" aria-hidden>
         ·
@@ -1150,19 +1150,19 @@ function SidebarSessionLabel({
   );
 }
 
-// The sidebar's recent sessions after the current one: one per directory, by
+// The sidebar's recent sessions after the current one: one per checkout, by
 // name, as many as fit above Settings.
 export function RecentSessionLinks() {
   const context = useContext(TerminalHistoryContext);
   const snapshot = useSessionSnapshot();
   const history = useTerminalHistory();
   const name = useSessionName();
-  const directoryName = useDirectoryName();
+  const checkoutName = useCheckoutName();
   const tooltip = useSidebarTooltip("nav-recent-session-tooltip");
   const stop = useStopSession("stop-recent-session-dialog");
   const list = useRef<HTMLUListElement>(null);
   const [fitting, setFitting] = useState(Infinity);
-  // Like the Sessions menu: directories by most recent visit, each shown by its
+  // Like the Sessions menu: checkouts by most recent visit, each shown by its
   // most recently visited session. The first is the current session's.
   const seen = new Set<string>();
   const recent = history
@@ -1170,8 +1170,8 @@ export function RecentSessionLinks() {
       sessionAvailable(entry, context?.dashboard, snapshot.data),
     )
     .filter((entry) => {
-      if (seen.has(entry.directoryId)) return false;
-      seen.add(entry.directoryId);
+      if (seen.has(entry.checkoutId)) return false;
+      seen.add(entry.checkoutId);
       return true;
     })
     .slice(1);
@@ -1225,7 +1225,7 @@ export function RecentSessionLinks() {
                   <span className="hero-command-line size-3.5" />
                 </span>
                 <SidebarSessionLabel
-                  directory={directoryName(entry)}
+                  checkout={checkoutName(entry)}
                   name={label}
                 />
               </button>
@@ -1309,7 +1309,7 @@ function useStopSession(id: string) {
           <SessionHeaderLinks
             entry={target.entry}
             dashboard={context?.dashboard}
-            linkDirectory={false}
+            linkCheckout={false}
           />
         </StopSessionDialog>
       )}

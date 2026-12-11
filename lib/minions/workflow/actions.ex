@@ -6,7 +6,7 @@ defmodule Minions.Workflow.Actions do
     Ticket,
     Repository,
     ScanRoot,
-    WorkingDirectory,
+    Checkout,
     WorkItem,
     WorkItemTicket,
     Reservation,
@@ -38,30 +38,30 @@ defmodule Minions.Workflow.Actions do
   def qa_completion_status(_item), do: "ready_for_review"
 
   def run(:browse_scan_roots, args, _actor),
-    do: safely(fn -> Minions.LocalGit.WorkspaceDirectories.browse_scan_roots(args.path) end)
+    do: safely(fn -> Minions.LocalGit.WorkspaceCheckouts.browse_scan_roots(args.path) end)
 
-  def run(:browse_workspace_directory, args, _actor),
-    do: safely(fn -> Minions.LocalGit.WorkspaceDirectories.browse(args.path) end)
+  def run(:browse_workspace_checkout, args, _actor),
+    do: safely(fn -> Minions.LocalGit.WorkspaceCheckouts.browse(args.path) end)
 
-  def run(:create_workspace_directory, args, _actor),
+  def run(:create_workspace_checkout, args, _actor),
     do:
       safely(fn ->
-        Minions.LocalGit.WorkspaceDirectories.create_directory(args.parent, args.name)
+        Minions.LocalGit.WorkspaceCheckouts.create_directory(args.parent, args.name)
       end)
 
-  def run(:add_workspace_directory, args, _actor) do
+  def run(:add_workspace_checkout, args, _actor) do
     safely(fn ->
-      directory = Minions.LocalGit.WorkspaceDirectories.add(args.path)
-      %{id: directory.id, path: directory.path}
+      checkout = Minions.LocalGit.WorkspaceCheckouts.add(args.path)
+      %{id: checkout.id, path: checkout.path}
     end)
   end
 
-  def run(:prepare_workspace_directory, args, _actor) do
+  def run(:prepare_workspace_checkout, args, _actor) do
     safely(fn ->
-      directory =
-        Minions.LocalGit.WorkspaceDirectories.prepare(args.path, Map.get(args, :repository_id))
+      checkout =
+        Minions.LocalGit.WorkspaceCheckouts.prepare(args.path, Map.get(args, :repository_id))
 
-      %{id: directory.id, path: directory.path}
+      %{id: checkout.id, path: checkout.path}
     end)
   end
 
@@ -69,14 +69,14 @@ defmodule Minions.Workflow.Actions do
     safely(fn ->
       get(Ticket, args.ticket_id)
 
-      directory =
-        Minions.LocalGit.WorkspaceDirectories.prepare(args.path, Map.get(args, :repository_id))
+      checkout =
+        Minions.LocalGit.WorkspaceCheckouts.prepare(args.path, Map.get(args, :repository_id))
 
       {:ok, result} =
         transaction(fn ->
-          execute(:reserve_existing_directory, %{
+          execute(:reserve_existing_checkout, %{
             ticket_id: args.ticket_id,
-            directory_id: directory.id,
+            checkout_id: checkout.id,
             work_item_id: Map.get(args, :work_item_id),
             create_new: Map.get(args, :create_new, false),
             actor_id: actor.id
@@ -177,20 +177,20 @@ defmodule Minions.Workflow.Actions do
 
   def run(:reservation_work_items, args, _actor) do
     safely(fn ->
-      directory = get(WorkingDirectory, args.directory_id)
-      info = Minions.LocalGit.Discovery.validate!(directory)
+      checkout = get(Checkout, args.checkout_id)
+      info = Minions.LocalGit.Discovery.validate!(checkout)
 
       choices =
         case find(Ticket, linear_id: args.issue_id) do
           nil -> []
-          ticket -> reusable_work_items(ticket, directory) |> reservation_choices(info)
+          ticket -> reusable_work_items(ticket, checkout) |> reservation_choices(info)
         end
 
       %{work_items: choices}
     end)
   end
 
-  def run(:reserve_linear_directory, args, actor) do
+  def run(:reserve_linear_checkout, args, actor) do
     safely(fn ->
       cached = find(Ticket, linear_id: args.issue_id)
       issue = if is_nil(cached), do: Minions.Integrations.Linear.fetch_issue(actor, args.issue_id)
@@ -199,9 +199,9 @@ defmodule Minions.Workflow.Actions do
         transaction(fn ->
           ticket = cached || Minions.Integrations.Linear.track_issue(issue)
 
-          execute(:reserve_existing_directory, %{
+          execute(:reserve_existing_checkout, %{
             ticket_id: ticket.id,
-            directory_id: args.directory_id,
+            checkout_id: args.checkout_id,
             work_item_id: Map.get(args, :work_item_id),
             create_new: Map.get(args, :create_new, false),
             actor_id: actor.id
@@ -217,9 +217,9 @@ defmodule Minions.Workflow.Actions do
              :transition,
              :request_reviews,
              :record_review,
-             :reserve_directory,
-             :reserve_existing_directory,
-             :release_directory,
+             :reserve_checkout,
+             :reserve_existing_checkout,
+             :release_checkout,
              :set_owner,
              :set_priority,
              :delete_ticket,
@@ -246,23 +246,23 @@ defmodule Minions.Workflow.Actions do
     do:
       safely(fn -> Minions.LocalGit.Discovery.refresh_git_state(Map.get(args, :force, false)) end)
 
-  def run(:refresh_directory, %{directory_id: id}) do
+  def run(:refresh_checkout, %{checkout_id: id}) do
     safely(fn ->
-      directory = Minions.LocalGit.Discovery.refresh_known_directory(id)
-      if !directory.available, do: fail("invalid_checkout", directory.error)
+      checkout = Minions.LocalGit.Discovery.refresh_known_checkout(id)
+      if !checkout.available, do: fail("invalid_checkout", checkout.error)
 
-      failures = Minions.Integrations.GitHub.sync_directories([directory])
-      current = get(WorkingDirectory, id)
+      failures = Minions.Integrations.GitHub.sync_checkouts([checkout])
+      current = get(Checkout, id)
 
       if failures > 0,
         do:
           fail(
-            "directory_refresh_failed",
+            "checkout_refresh_failed",
             current.pr_error || "GitHub refresh failed. Try again."
           )
 
-      if current.branch != directory.branch || current.repository_id != directory.repository_id,
-        do: fail("directory_changed", "This directory changed during refresh. Try again.")
+      if current.branch != checkout.branch || current.repository_id != checkout.repository_id,
+        do: fail("checkout_changed", "This checkout changed during refresh. Try again.")
 
       %{}
     end)
@@ -366,36 +366,36 @@ defmodule Minions.Workflow.Actions do
     %{}
   end
 
-  defp execute(:update_directory_comment, args) do
-    directory = get(WorkingDirectory, args.directory_id)
-    update(directory, %{comment: args[:comment]})
+  defp execute(:update_checkout_comment, args) do
+    checkout = get(Checkout, args.checkout_id)
+    update(checkout, %{comment: args[:comment]})
     %{}
   end
 
-  defp execute(:rename_directory, args) do
-    directory = get(WorkingDirectory, args.directory_id)
+  defp execute(:rename_checkout, args) do
+    checkout = get(Checkout, args.checkout_id)
     title = String.trim(args.title)
-    if title == "", do: fail("title_required", "Enter a directory title.")
-    update(directory, %{title: title})
+    if title == "", do: fail("title_required", "Enter a checkout title.")
+    update(checkout, %{title: title})
     %{}
   end
 
-  defp execute(:remove_directory, %{directory_id: id}) do
-    directory = get(WorkingDirectory, id)
+  defp execute(:remove_checkout, %{checkout_id: id}) do
+    checkout = get(Checkout, id)
 
-    if find(Reservation, directory_id: id, released_at: nil),
+    if find(Reservation, checkout_id: id, released_at: nil),
       do:
         fail(
-          "directory_reserved",
-          "Unreserve this directory before removing it."
+          "checkout_reserved",
+          "Unreserve this checkout before removing it."
         )
 
-    update(directory, %{removed_at: now()})
+    update(checkout, %{removed_at: now()})
     %{}
   end
 
-  defp execute(:restore_directory, %{directory_id: id}) do
-    update(get(WorkingDirectory, id), %{removed_at: nil})
+  defp execute(:restore_checkout, %{checkout_id: id}) do
+    update(get(Checkout, id), %{removed_at: nil})
     %{}
   end
 
@@ -540,22 +540,22 @@ defmodule Minions.Workflow.Actions do
     %{id: item.id}
   end
 
-  defp execute(:reserve_existing_directory, args) do
+  defp execute(:reserve_existing_checkout, args) do
     ticket = get(Ticket, args.ticket_id)
-    directory = get(WorkingDirectory, args.directory_id)
+    checkout = get(Checkout, args.checkout_id)
 
-    if is_nil(directory.repository_id),
+    if is_nil(checkout.repository_id),
       do: fail("repository_required", "Ticket reservations require a GitHub checkout.")
 
-    if directory.removed_at,
-      do: fail("directory_removed", "Restore this directory before reserving it.")
+    if checkout.removed_at,
+      do: fail("checkout_removed", "Restore this checkout before reserving it.")
 
-    if find(Reservation, directory_id: directory.id, released_at: nil),
-      do: fail("directory_reserved", "This directory is already reserved.")
+    if find(Reservation, checkout_id: checkout.id, released_at: nil),
+      do: fail("checkout_reserved", "This checkout is already reserved.")
 
-    info = Minions.LocalGit.Discovery.validate!(directory)
+    info = Minions.LocalGit.Discovery.validate!(checkout)
 
-    case reservation_work_item(ticket, directory, info, args) do
+    case reservation_work_item(ticket, checkout, info, args) do
       {:choose, choices} ->
         %{requires_work_item_choice: true, work_items: choices}
 
@@ -564,9 +564,9 @@ defmodule Minions.Workflow.Actions do
           do: fail("preparation_running", "Branch preparation is running. Wait for it to finish.")
 
         result =
-          execute(:reserve_directory, %{
+          execute(:reserve_checkout, %{
             work_item_id: item.id,
-            directory_id: directory.id,
+            checkout_id: checkout.id,
             actor_id: args.actor_id
           })
 
@@ -575,33 +575,33 @@ defmodule Minions.Workflow.Actions do
     end
   end
 
-  defp execute(:reserve_directory, args) do
+  defp execute(:reserve_checkout, args) do
     item = get(WorkItem, args.work_item_id)
-    directory = get(WorkingDirectory, args.directory_id)
+    checkout = get(Checkout, args.checkout_id)
 
-    if directory.removed_at,
-      do: fail("directory_removed", "Restore this directory before reserving it.")
+    if checkout.removed_at,
+      do: fail("checkout_removed", "Restore this checkout before reserving it.")
 
-    if item.repository_id != directory.repository_id,
+    if item.repository_id != checkout.repository_id,
       do: fail("wrong_repository", "Choose a checkout of this repository.")
 
     if active_reservation(item.id),
-      do: fail("already_reserved", "Unreserve this work item's current directory first.")
+      do: fail("already_reserved", "Unreserve this work item's current checkout first.")
 
-    if find(Reservation, directory_id: directory.id, released_at: nil),
-      do: fail("directory_reserved", "This directory is already reserved.")
+    if find(Reservation, checkout_id: checkout.id, released_at: nil),
+      do: fail("checkout_reserved", "This checkout is already reserved.")
 
-    info = Minions.LocalGit.Discovery.validate!(directory)
+    info = Minions.LocalGit.Discovery.validate!(checkout)
     actor = Map.get(args, :actor_id, "local_user")
 
     reservation =
-      create(Reservation, %{work_item_id: item.id, directory_id: directory.id, actor: actor})
+      create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id, actor: actor})
 
-    event(item, "directory_reserved", %{
+    event(item, "checkout_reserved", %{
       actor: Map.get(args, :actor_id, "local_user"),
       evidence: %{
-        path: directory.path,
-        directory_id: directory.id,
+        path: checkout.path,
+        checkout_id: checkout.id,
         branch: info.branch,
         reservation_id: reservation.id
       }
@@ -610,16 +610,16 @@ defmodule Minions.Workflow.Actions do
     %{id: reservation.id}
   end
 
-  defp execute(:release_directory, %{work_item_id: id} = args) do
+  defp execute(:release_checkout, %{work_item_id: id} = args) do
     item = get(WorkItem, id)
 
     reservation =
-      active_reservation(id) || fail("not_reserved", "No reserved directory to unreserve.")
+      active_reservation(id) || fail("not_reserved", "No reserved checkout to unreserve.")
 
     if item.preparation == "running",
       do: fail("preparation_running", "Branch preparation is running. Wait for it to finish.")
 
-    open_sessions = Minions.Agents.DirectorySessions.open_count(reservation.directory_id)
+    open_sessions = Minions.Agents.CheckoutSessions.open_count(reservation.checkout_id)
 
     stop_sessions = Map.get(args, :stop_open_sessions, false)
 
@@ -627,11 +627,11 @@ defmodule Minions.Workflow.Actions do
       %{requires_session_confirmation: true, open_sessions: open_sessions}
     else
       if stop_sessions,
-        do: Minions.Agents.DirectorySessions.stop_owned(reservation.directory_id, args.actor_id)
+        do: Minions.Agents.CheckoutSessions.stop_owned(reservation.checkout_id, args.actor_id)
 
       update(reservation, %{released_at: now()})
 
-      event(item, "directory_released", %{
+      event(item, "checkout_released", %{
         actor: Map.get(args, :actor_id, "local_user"),
         evidence: %{reservation_id: reservation.id}
       })
@@ -787,11 +787,11 @@ defmodule Minions.Workflow.Actions do
   defp execute(:link_pull_request, args) do
     result = Minions.Integrations.GitHub.link(args.work_item_id, args.number)
 
-    # A directory reserved on this branch shows the work item's PR.
+    # A checkout reserved on this branch shows the work item's PR.
     if reservation = find(Reservation, work_item_id: args.work_item_id, released_at: nil),
       do:
-        Minions.Integrations.GitHub.sync_directories([
-          get(WorkingDirectory, reservation.directory_id)
+        Minions.Integrations.GitHub.sync_checkouts([
+          get(Checkout, reservation.checkout_id)
         ])
 
     result
@@ -810,17 +810,17 @@ defmodule Minions.Workflow.Actions do
     }
   end
 
-  defp execute(:branch_pull_requests, %{directory_id: id}) when is_binary(id) do
-    directory = get(WorkingDirectory, id)
+  defp execute(:branch_pull_requests, %{checkout_id: id}) when is_binary(id) do
+    checkout = get(Checkout, id)
 
     %{
       pull_requests:
-        if(directory.repository_id,
+        if(checkout.repository_id,
           do:
             Minions.Integrations.GitHub.branch_pull_requests(
-              directory.repository_id,
-              directory.branch,
-              Minions.Integrations.GitHubIdentity.env(directory)
+              checkout.repository_id,
+              checkout.branch,
+              Minions.Integrations.GitHubIdentity.env(checkout)
             ),
           else: []
         )
@@ -848,8 +848,8 @@ defmodule Minions.Workflow.Actions do
     %{}
   end
 
-  defp execute(:choose_directory_pull_request, args),
-    do: Minions.Integrations.GitHub.choose_directory_pull_request(args.directory_id, args.number)
+  defp execute(:choose_checkout_pull_request, args),
+    do: Minions.Integrations.GitHub.choose_checkout_pull_request(args.checkout_id, args.number)
 
   defp delete_ticket_work_item(item) do
     links =
@@ -887,14 +887,14 @@ defmodule Minions.Workflow.Actions do
     })
   end
 
-  defp reservation_work_item(ticket, directory, info, args) do
+  defp reservation_work_item(ticket, checkout, info, args) do
     selected_id = Map.get(args, :work_item_id)
     create_new? = Map.get(args, :create_new, false)
 
     if selected_id && create_new?,
       do: fail("invalid_work_item_choice", "Choose an existing work item or create a new one.")
 
-    candidates = reusable_work_items(ticket, directory)
+    candidates = reusable_work_items(ticket, checkout)
 
     cond do
       selected_id ->
@@ -908,17 +908,17 @@ defmodule Minions.Workflow.Actions do
         {:reuse, item}
 
       create_new? || candidates == [] ->
-        {:new, create(WorkItem, %{ticket_id: ticket.id, repository_id: directory.repository_id})}
+        {:new, create(WorkItem, %{ticket_id: ticket.id, repository_id: checkout.repository_id})}
 
       true ->
         {:choose, reservation_choices(candidates, info)}
     end
   end
 
-  defp reusable_work_items(ticket, directory) do
+  defp reusable_work_items(ticket, checkout) do
     WorkItem
     |> Ash.Query.filter(
-      repository_id == ^directory.repository_id and
+      repository_id == ^checkout.repository_id and
         (ticket_id == ^ticket.id or exists(additional_tickets, id == ^ticket.id)) and
         not exists(active_reservation, true)
     )
@@ -982,8 +982,8 @@ defmodule Minions.Workflow.Actions do
     item = get(WorkItem, id)
     ticket = get(Ticket, item.ticket_id)
     repository = get(Repository, item.repository_id)
-    reservation = active_reservation(id) || fail("not_reserved", "Reserve a directory first.")
-    directory = get(WorkingDirectory, reservation.directory_id)
+    reservation = active_reservation(id) || fail("not_reserved", "Reserve a checkout first.")
+    checkout = get(Checkout, reservation.checkout_id)
     additional = Ash.load!(item, :additional_tickets).additional_tickets
 
     ticket_context =
@@ -991,7 +991,7 @@ defmodule Minions.Workflow.Actions do
 
     %{
       text:
-        "#{ticket_context}\nPrimary ticket: #{ticket.identifier}\nRepository: #{repository.name}\nDirectory: #{directory.path}\nBranch: #{item.branch || "Not prepared"}\n\nOpen a terminal in this directory. Verify the branch and working tree. Open your agent and provide the ticket context. When you begin, manually mark Development Started in the application."
+        "#{ticket_context}\nPrimary ticket: #{ticket.identifier}\nRepository: #{repository.name}\nCheckout: #{checkout.path}\nBranch: #{item.branch || "Not prepared"}\n\nOpen a terminal in this checkout. Verify the branch and working tree. Open your agent and provide the ticket context. When you begin, manually mark Development Started in the application."
     }
   end
 end

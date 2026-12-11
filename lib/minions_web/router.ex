@@ -68,8 +68,10 @@ defmodule MinionsWeb.Router do
     get "/integrations/linear/callback", LinearController, :callback
 
     # The single-page app's own paths. Each page, tab and linked row is a path;
-    # the app reads it. Listed after the routes above, which keep priority.
-    for page <- ~w(documents workspace tickets directories pull-requests sessions settings guide) do
+    # the app reads it, and redirects /directories, the old Checkouts path. Listed
+    # after the routes above, which keep priority.
+    for page <-
+          ~w(documents plans workspace tickets checkouts directories pull-requests sessions settings guide) do
       get "/#{page}", PageController, :index
       get "/#{page}/*path", PageController, :index
     end

@@ -14,7 +14,7 @@ type TerminalSession = {
   tmux_socket: string;
 };
 // Opens a shell with a server-generated name and adds it to the session cache.
-export function useOpenShell(directoryId: string) {
+export function useOpenShell(checkoutId: string) {
   const cache = useQueryClient();
   return async () => {
     const terminal = (await unwrap(
@@ -22,7 +22,7 @@ export function useOpenShell(directoryId: string) {
         headers: headers(),
         input: {
           operation: "open_terminal",
-          params: { directory_id: directoryId },
+          params: { checkout_id: checkoutId },
         },
       }),
     )) as TerminalSession;
@@ -33,7 +33,7 @@ export function useOpenShell(directoryId: string) {
           ...data,
           terminals: [
             ...data.terminals,
-            { ...terminal, directory_id: directoryId },
+            { ...terminal, checkout_id: checkoutId },
           ],
         },
     );

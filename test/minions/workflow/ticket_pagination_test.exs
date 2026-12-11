@@ -183,6 +183,11 @@ defmodule Minions.TicketPaginationTest do
     assert %{count: 0} = page(%{cycle: "Unknown cycle"}, 0)
     options = Ticket |> Ash.Query.for_read(:cycle_options) |> Ash.read!()
     assert Enum.map(options, & &1.cycle) == ["Cycle 15", "Release", nil]
+
+    team_options = Ticket |> Ash.Query.for_read(:team_cycle_options) |> Ash.read!()
+
+    assert Enum.map(team_options, &{&1.team_key, &1.cycle}) ==
+             [{"CYCLE", "Cycle 15"}, {"CYCLE", "Release"}]
   end
 
   test "ticket IDs sort by team key, then numerically by ticket number" do
@@ -218,7 +223,7 @@ defmodule Minions.TicketPaginationTest do
     |> Ash.read!(page: [limit: 25, offset: offset, count: true])
   end
 
-  test "reserved-directory sorting applies before pagination and includes additional tickets" do
+  test "reserved-checkout sorting applies before pagination and includes additional tickets" do
     repo =
       Store.create(Repository, %{name: "sort/app", remote: "https://github.com/sort/app.git"})
 
@@ -234,8 +239,8 @@ defmodule Minions.TicketPaginationTest do
         item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: repo.id})
         name = "Dir #{String.pad_leading(to_string(28 - n), 2, "0")}"
 
-        directory =
-          Store.create(Minions.Workflow.WorkingDirectory, %{
+        checkout =
+          Store.create(Minions.Workflow.Checkout, %{
             repository_id: repo.id,
             path: "/tmp/#{name}/",
             title: if(n == 1, do: nil, else: name),
@@ -245,7 +250,7 @@ defmodule Minions.TicketPaginationTest do
         reservation =
           Store.create(Minions.Workflow.Reservation, %{
             work_item_id: item.id,
-            directory_id: directory.id,
+            checkout_id: checkout.id,
             released_at: if(n == 2, do: DateTime.utc_now(), else: nil)
           })
 
@@ -269,7 +274,7 @@ defmodule Minions.TicketPaginationTest do
     descending = [first, additional.id] ++ rest ++ [unreserved]
 
     for {direction, expected} <- [{"asc", ascending}, {"desc", descending}] do
-      sort = [if(direction == "desc", do: "-directory", else: "directory")]
+      sort = [if(direction == "desc", do: "-checkout", else: "checkout")]
       first_page = page(%{sort: sort}, 0)
       second_page = page(%{sort: sort}, 25)
       assert first_page.count == 28
@@ -278,17 +283,17 @@ defmodule Minions.TicketPaginationTest do
       assert Enum.map(first_page.results ++ second_page.results, & &1.id) == expected
     end
 
-    with_directory = page(%{has_directory: true}, 0)
-    assert with_directory.count == 27
+    with_checkout = page(%{has_checkout: true}, 0)
+    assert with_checkout.count == 27
 
     assert additional.id in Enum.map(
-             with_directory.results ++ page(%{has_directory: true}, 25).results,
+             with_checkout.results ++ page(%{has_checkout: true}, 25).results,
              & &1.id
            )
 
-    assert %{count: 1, results: [without]} = page(%{has_directory: false}, 0)
+    assert %{count: 1, results: [without]} = page(%{has_checkout: false}, 0)
     assert without.id == unreserved
-    assert %{count: 28} = page(%{has_directory: nil}, 0)
-    assert %{count: 0} = page(%{has_directory: false, identifier: "SORT-028"}, 0)
+    assert %{count: 28} = page(%{has_checkout: nil}, 0)
+    assert %{count: 0} = page(%{has_checkout: false, identifier: "SORT-028"}, 0)
   end
 end

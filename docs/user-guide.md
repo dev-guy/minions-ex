@@ -26,8 +26,11 @@
 - [Pull Request Assessments](#pull-request-assessments)
 - [Documents](#documents)
   - [Links](#links)
+- [Plans](#plans)
+  - [Configuring a plan](#configuring-a-plan)
+  - [Reading the queue](#reading-the-queue)
 - [Idle sign-out](#idle-sign-out)
-- [Browse directory sessions](#browse-directory-sessions)
+- [Browse checkout sessions](#browse-checkout-sessions)
 - [Inbox](#inbox)
   - [Turning it on](#turning-it-on)
   - [Approving the hooks](#approving-the-hooks)
@@ -51,7 +54,7 @@
 
 minions is a local web server-based React
 application that tracks the progress of coding agents (and you)
-from start to finish, including issues, directories,
+from start to finish, including issues, checkouts,
 branches, terminal sessions, and pull requests.
 It launches configurable shell and agent tmux
 sessions (Claude Code, Codex and Antigravity)
@@ -67,7 +70,7 @@ is probably your laptop. Some settings are
 user-specific, such as Linear credentials,
 but those are rare. Every user shares
 the same tickets, pull request links, clone
-directories, and so on. Your minions instance will
+checkouts, and so on. Your minions instance will
 probably consist of one administrator and one
 regular user.
 
@@ -75,7 +78,7 @@ regular user.
 
 minions reads the directories you give it access to on your local
 filesystem. It never edits or deletes your files, but it does change checkouts
-in two ways: it can clone a repository into a new directory, and preparing a
+in two ways: it can clone a repository into a new folder, and preparing a
 checkout for a ticket fetches `main`, fast-forwards it, and switches to a new
 branch named after the ticket. It won't prepare a checkout that has
 uncommitted changes.
@@ -148,7 +151,7 @@ PRs are welcome.
   Git state, pull request, CI checks, approvals and review analysis, as a table
   or as cards.
 - **Tickets** searches Linear and keeps a local snapshot of the tickets you track.
-- **Directories** finds GitHub checkouts and worktrees under the folders you
+- **Checkouts** finds GitHub checkouts and worktrees under the folders you
   choose to scan.
 - **Pull Requests** lists the pull requests found for your checkouts.
 - **Sessions** shows every tmux session on the machine, including ones minions
@@ -172,10 +175,10 @@ the Description column opens the ticket's Linear description.
 
 ![A ticket's description, opened from the Tickets page](images/ticket-description.webp)
 
-**Directories** lists every checkout found under your root directories, with
+**Checkouts** lists every checkout found under your directories, with
 its Git state, reservation and branch.
 
-![The Directories page: checkouts with their Git status, workflow status, repository and branch](images/directories.webp)
+![The Checkouts page: checkouts with their Git status, workflow status, repository and branch](images/checkouts.webp)
 
 **Pull Requests** lists the pull requests found for your checkouts.
 
@@ -278,8 +281,8 @@ what it's running.
    - **Settings → GitHub:** run **Check connection & sync**. minions uses your
      existing `gh` sign-in. To act as different GitHub accounts per repository
      or work item, see [GitHub identities](#github-identities).
-   - **Directories → Root Directories:** add the folders that contain your
-     checkouts, then **Sync**.
+   - **Settings → Directories:** add the folders that contain your
+     checkouts, then **Start scan**.
    - **Settings → Skills:** a new installation has no skills. Add your own, or
      import an export from another installation. See [Skills](#skills).
 
@@ -622,6 +625,57 @@ this installation (see [Known issues and caveats](#known-issues-and-caveats)).
   [GitHub identity](#github-identities) when minions knows the repository).
   Links whose title can't be read show no hover text.
 
+## Plans
+
+**Plans** keeps ordered lists of tracked tickets, usually the work for a
+release or a sprint. Each plan has its own address, `/plans/<id>`, so you can
+bookmark or share it; `/plans/<id>/tickets` opens it on **Edit tickets**.
+
+### Configuring a plan
+
+1. **Name it.** Type a name next to the plan menu, optionally add its cycles
+   (next step), and choose **Create plan**. minions switches to the new plan.
+2. **Add its Linear cycles.** Each Linear team numbers its cycles separately,
+   so a plan can hold up to 20, one per team. Type a team key, such as `GROW`,
+   to see that team's cycles, written *Team · Cycle*, for example
+   `CORE · Cycle 42`; choose one and **Add cycle**. The suggestions come from
+   Linear and from the cycles of tickets minions tracks, and you can type any
+   name, for example a cycle minions hasn't synced yet. A cycle without a team
+   matches that cycle name on every team. To change the cycles later, edit them
+   above the queue and choose **Save cycles**; an edit in progress isn't
+   disturbed.
+3. **Choose its tickets.** Open **Edit tickets**. Search Linear by ticket ID or
+   keywords and choose **Add**; a ticket minions doesn't track yet is tracked
+   when you add it, and one you archived in minions shows **Unarchive and
+   add**. **Only** *cycle* limits the search to the plan's cycles; clear it to
+   carry over a ticket from another cycle. A plan holds at most 100 tickets.
+4. **Order them.** Use the arrows to set the order. **Add…** under a ticket
+   makes it wait for another ticket in the same plan. A ticket can't be removed
+   while another ticket waits for it, and prerequisites can't form a loop.
+5. **Save.** **Save tickets** keeps the changes; **Cancel** drops them. Your
+   changes stay in the editor while you switch tabs, until you save or cancel.
+   You can't switch plans while editing.
+
+### Reading the queue
+
+- **Queue** shows the plan's tickets in order. The boxes at the top count
+  tracked tickets and their work.
+- **Tickets in the plan's cycles that the plan leaves out** are listed above
+  the queue, so nothing in a cycle goes unnoticed.
+- **Each row shows** whether the ticket is Ready or Waiting and why, and every
+  work item on it, whether it's the ticket's own or linked from another
+  ticket, with its repository, branch, status and next step. **Ready: Next
+  step available** links to the work item's row in **Workspace**, where the
+  **Recommended next step** column says what to do.
+- **Ready is a suggestion.** The queue doesn't reserve a checkout, start an
+  agent or deploy anything. A merged pull request doesn't count as shipped,
+  and a ticket with prerequisites stays waiting, until minions can confirm
+  production deployments.
+- **To carry a ticket into another plan**, add it there. Its work items stay
+  with the ticket, so nothing is copied.
+- **If someone else saves the same plan first**, your save is refused rather
+  than overwriting theirs. Reload and make your changes again.
+
 ## Idle sign-out
 
 minions signs you out after a period without keyboard, mouse or scroll input.
@@ -645,17 +699,17 @@ longer than the default shows a warning: an unattended browser stays signed in,
 with access to this machine's terminals, for that long. If an administrator
 lowers the maximum, longer choices are shortened to it.
 
-## Browse directory sessions
+## Browse checkout sessions
 
-In a directory's Actions column, in Workspace or Directories, **Browse** sits
+In a checkout's Actions column, in Workspace or Checkouts, **Browse** sits
 beside the numbered **Sessions** button (it reads **Browse sessions** when no
 session is open). Sessions opens the last terminal you used there; Browse lists
-all of the directory's sessions, even if it has no reserved ticket.
+all of the checkout's sessions, even if it has no reserved ticket.
 
 The browser shows ten entries at a time, newest recorded activity first.
 Choose **Open terminal** for a running shell or harness, or **Resume
 conversation** to reopen the recorded Codex, Claude or Antigravity conversation
-after its terminal ends. Resume runs in the original directory without resending
+after its terminal ends. Resume runs in the original checkout without resending
 a prompt or changing branches. Before it starts, it asks for the
 model, reasoning effort and YOLO mode, already set to what the conversation was
 using. A session that ran in YOLO mode is marked in red, and so is the prompt
@@ -704,23 +758,23 @@ marks it read, but it keeps waiting until you dismiss it or the agent moves on.
   **Previous** and **Next** to page.
 - An item whose terminal has ended shows **Resume…** when its Codex, Claude or
   Antigravity conversation can be resumed. It asks for the model, reasoning
-  effort and YOLO mode, as [Browse directory sessions](#browse-directory-sessions)
+  effort and YOLO mode, as [Browse checkout sessions](#browse-checkout-sessions)
   does, then opens the resumed conversation in a new terminal. If that
   conversation is already running in a newer session, the item shows **Open**
   for it instead. Otherwise it reads **Session unavailable**; hover over it for
   the reason.
 - When an item arrives while minions is open, a notice appears in the upper
-  right, under the inbox button, with the session's directory, ticket, branch
+  right, under the inbox button, with the session's checkout, ticket, branch
   and PR. **Open** opens the agent's terminal, **Dismiss** dismisses the item
   (handy when you're already in that terminal) and its inbox icon opens the
   inbox. Hiding it with × leaves the item in the inbox, notices step aside while
   the inbox is open, and reloading the page shows the inbox without repeating
   old notices.
-- Inbox items show the same directory, ticket, branch and PR links.
-- A directory's notes show in the session menu, the sidebar's session cards,
-  the session header, and in a column after Directory in the Workspace, Pull
-  Requests, Sessions and Tickets tables (**Directory notes**, up to four
-  lines) and the Directories table (**Notes**, one line). Hover over them for a
+- Inbox items show the same checkout, ticket, branch and PR links.
+- A checkout's notes show in the session menu, the sidebar's session cards,
+  the session header, and in a column after Checkout in the Workspace, Pull
+  Requests, Sessions and Tickets tables (**Checkout notes**, up to four
+  lines) and the Checkouts table (**Notes**, one line). Hover over them for a
   moment, or click, to read them whole, formatted; the pencil edits them. With
   no notes, **Add notes** opens the editor.
 
@@ -984,7 +1038,7 @@ background jobs, and periodic refreshes. A crash in one process is restarted by
 its supervisor without taking down the rest.
 
 - **Oban** runs background work from queues stored in Postgres, one job at a time
-  per queue: GitHub sync, directory scans, ticket refreshes, harness usage
+  per queue: GitHub sync, checkout scans, ticket refreshes, harness usage
   checks, and pull request assessments.
   Failed jobs retry with backoff.
 - **erlexec** starts `tmux attach` for each browser terminal and streams it over a

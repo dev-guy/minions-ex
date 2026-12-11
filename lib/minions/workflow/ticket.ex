@@ -33,6 +33,17 @@ defmodule Minions.Workflow.Ticket do
       prepare build(select: [:cycle], distinct: [:cycle], sort: [cycle: :asc])
     end
 
+    # Each team numbers its own cycles, so plans name a cycle with its team.
+    read :team_cycle_options do
+      filter expr(not is_nil(cycle))
+
+      prepare build(
+                select: [:team_key, :cycle],
+                distinct: [:team_key, :cycle],
+                sort: [team_key: :asc, cycle: :asc]
+              )
+    end
+
     read :list do
       # Matches title or description; identifier matches the ticket ID.
       argument :search, :string, default: ""
@@ -43,7 +54,7 @@ defmodule Minions.Workflow.Ticket do
       argument :linear_status, :string, default: ""
       argument :archived, :boolean, allow_nil?: true
       # True keeps tickets with an active reservation; false keeps those without.
-      argument :has_directory, :boolean, allow_nil?: true
+      argument :has_checkout, :boolean, allow_nil?: true
 
       # Columns in precedence order; a leading "-" sorts that column descending.
       argument :sort, {:array, :string},
@@ -52,7 +63,7 @@ defmodule Minions.Workflow.Ticket do
           max_length: 8,
           items: [
             match:
-              ~r/^-?(identifier|archived|title|directory|linear_status|workflow_status|assignee|linear_created_at|cycle)$/
+              ~r/^-?(identifier|archived|title|checkout|linear_status|workflow_status|assignee|linear_created_at|cycle)$/
           ]
         ]
 
@@ -67,7 +78,7 @@ defmodule Minions.Workflow.Ticket do
           "identifier" => [:team_key, :ticket_number],
           "archived" => :archived,
           "title" => :title,
-          "directory" => :reserved_directory_sort,
+          "checkout" => :reserved_checkout_sort,
           "linear_status" => :linear_status,
           "workflow_status" => :workflow_status_sort,
           "assignee" => :assignee,
@@ -140,7 +151,7 @@ defmodule Minions.Workflow.Ticket do
           if is_nil(archived), do: query, else: Ash.Query.filter(query, archived == ^archived)
 
         query =
-          case Ash.Query.get_argument(query, :has_directory) do
+          case Ash.Query.get_argument(query, :has_checkout) do
             nil ->
               query
 
@@ -217,10 +228,10 @@ defmodule Minions.Workflow.Ticket do
   end
 
   calculations do
-    calculate :reserved_directory_sort,
+    calculate :reserved_checkout_sort,
               :string,
               expr(
-                fragment("LEAST(?, ?)", primary_reserved_directory, additional_reserved_directory)
+                fragment("LEAST(?, ?)", primary_reserved_checkout, additional_reserved_checkout)
               )
 
     # The earliest workflow stage among the ticket's work items.
@@ -239,13 +250,13 @@ defmodule Minions.Workflow.Ticket do
     min :primary_workflow_status_rank, :work_items, :status_rank
     min :additional_workflow_status_rank, :additional_work_items, :status_rank
 
-    min :primary_reserved_directory,
-        [:work_items, :active_reservation, :directory],
-        :directory_sort_name
+    min :primary_reserved_checkout,
+        [:work_items, :active_reservation, :checkout],
+        :checkout_sort_name
 
-    min :additional_reserved_directory,
-        [:additional_work_items, :active_reservation, :directory],
-        :directory_sort_name
+    min :additional_reserved_checkout,
+        [:additional_work_items, :active_reservation, :checkout],
+        :checkout_sort_name
   end
 
   identities do

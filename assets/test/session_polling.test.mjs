@@ -25,7 +25,7 @@ test("one session poll serves every row, slows when idle, pauses when hidden and
       data: {
         runs: active ? [{ status: "running", closed: false }] : [],
         terminals: [],
-        occupied_directories: [],
+        occupied_checkouts: [],
       },
     });
   };

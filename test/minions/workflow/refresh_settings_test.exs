@@ -10,7 +10,7 @@ defmodule Minions.RefreshSettingsTest do
              git_idle_seconds: 60,
              github_minutes: 5,
              ticket_minutes: 15,
-             directory_scan_minutes: 60,
+             checkout_scan_minutes: 60,
              harness_usage_minutes: 120
            }
 
@@ -19,7 +19,7 @@ defmodule Minions.RefreshSettingsTest do
       git_idle_seconds: 90,
       github_minutes: 3,
       ticket_minutes: 15,
-      directory_scan_minutes: 10,
+      checkout_scan_minutes: 10,
       harness_usage_minutes: 30
     }
 
@@ -45,8 +45,8 @@ defmodule Minions.RefreshSettingsTest do
           ticket_minutes: nil,
           github_minutes: 0,
           github_minutes: 1441,
-          directory_scan_minutes: -1,
-          directory_scan_minutes: 1.5,
+          checkout_scan_minutes: -1,
+          checkout_scan_minutes: 1.5,
           harness_usage_minutes: 4,
           harness_usage_minutes: 1441
         ] do
@@ -108,21 +108,21 @@ defmodule Minions.RefreshSettingsTest do
     from(job in Oban.Job)
     |> Repo.update_all(set: [state: "completed", inserted_at: DateTime.add(now, -120)])
 
-    assert {:ok, _} = RefreshSettings.save(%{github_minutes: 3, directory_scan_minutes: 1})
+    assert {:ok, _} = RefreshSettings.save(%{github_minutes: 3, checkout_scan_minutes: 1})
     assert :ok = RefreshScheduler.enqueue_due(now)
     jobs = Repo.all(from(job in Oban.Job, where: job.state == "available", order_by: job.queue))
-    assert Enum.map(jobs, & &1.queue) == ["directory_scans", "ticket_sync"]
+    assert Enum.map(jobs, & &1.queue) == ["checkout_scans", "ticket_sync"]
 
     assert Enum.map(jobs, & &1.args) == [
-             %{"kind" => "directories"},
+             %{"kind" => "checkouts"},
              %{"kind" => "tracked_tickets"}
            ]
 
     # The next tick reads new settings rather than retaining a boot-time schedule.
-    assert {:ok, _} = RefreshSettings.save(%{github_minutes: 1, directory_scan_minutes: 10})
+    assert {:ok, _} = RefreshSettings.save(%{github_minutes: 1, checkout_scan_minutes: 10})
     assert :ok = RefreshScheduler.enqueue_due(now)
     jobs = Repo.all(from(job in Oban.Job, where: job.state == "available", order_by: job.queue))
-    assert Enum.map(jobs, & &1.queue) == ["directory_scans", "github_sync", "ticket_sync"]
+    assert Enum.map(jobs, & &1.queue) == ["checkout_scans", "github_sync", "ticket_sync"]
     assert Enum.all?(jobs, &(&1.worker == Oban.Worker.to_string(SyncWorker)))
   end
 

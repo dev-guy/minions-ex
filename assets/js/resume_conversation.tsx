@@ -24,7 +24,7 @@ export type ResumeSettings = { model: string; effort: string; yolo: boolean };
 export const unavailable: Record<string, string> = {
   missing_id: "No recorded conversation ID",
   unknown_branch: "Original branch unknown",
-  directory_removed: "Directory removed",
+  checkout_removed: "Checkout removed",
   harness_unavailable: "Harness is disabled or not installed",
   unsupported: "This harness does not support resume here",
   starting: "Terminal is still starting",

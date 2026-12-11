@@ -1,11 +1,11 @@
 defmodule Minions.Workflow.ReviewCheck do
   @moduledoc """
   On-demand agent review accounting for a PR, stored on its PrReport. A check starts
-  from a work item or from a directory with a PR, so a PR needs no Linear ticket to
-  be checked; it runs as that work item's or directory's GitHub identity.
+  from a work item or from a checkout with a PR, so a PR needs no Linear ticket to
+  be checked; it runs as that work item's or checkout's GitHub identity.
   """
   import Minions.Workflow.Store
-  alias Minions.Workflow.{WorkItem, Repository, PullRequest, PrReport, WorkingDirectory}
+  alias Minions.Workflow.{WorkItem, Repository, PullRequest, PrReport, Checkout}
   alias Minions.Integrations.{GitHubIdentity, ReviewCheckWorker}
 
   @active_seconds 1200
@@ -25,7 +25,7 @@ defmodule Minions.Workflow.ReviewCheck do
 
   def report(url), do: find(PrReport, url: String.downcase(url))
 
-  @doc "Queues a check of a work item's PR, or of `{:directory, id}`'s PR."
+  @doc "Queues a check of a work item's PR, or of `{:checkout, id}`'s PR."
   def enqueue(subject, params \\ %{}) do
     # Also starts the queue on an already-running development server after code reload.
     :ok = Oban.start_queue(queue: :review_checks, limit: 1, local_only: true)
@@ -90,12 +90,12 @@ defmodule Minions.Workflow.ReviewCheck do
     error in [Minions.Workflow.Error, Ash.Error.Invalid] -> {:error, error}
   end
 
-  defp subject!({:directory, id}), do: {"directory", get(WorkingDirectory, id)}
+  defp subject!({:checkout, id}), do: {"checkout", get(Checkout, id)}
   defp subject!(id) when is_binary(id), do: {"work_item", get(WorkItem, id)}
 
-  # Jobs queued before checks could start from a directory name only a work item.
-  defp subject_from_args(%{"subject" => "directory", "subject_id" => id}),
-    do: get(WorkingDirectory, id)
+  # Jobs queued before checks could start from a checkout name only a work item.
+  defp subject_from_args(%{"subject" => "checkout", "subject_id" => id}),
+    do: get(Checkout, id)
 
   defp subject_from_args(%{"subject_id" => id}), do: get(WorkItem, id)
   defp subject_from_args(%{"work_item_id" => id}), do: get(WorkItem, id)
@@ -106,17 +106,17 @@ defmodule Minions.Workflow.ReviewCheck do
 
   defp running?(_), do: false
 
-  # The work item's linked PR is its only PR. A directory may have moved on to
+  # The work item's linked PR is its only PR. A checkout may have moved on to
   # another branch, so its PR never stands in for the work item's.
-  def target(%WorkingDirectory{} = directory) do
-    if is_nil(directory.pr_url) || directory.pr_error,
+  def target(%Checkout{} = checkout) do
+    if is_nil(checkout.pr_url) || checkout.pr_error,
       do:
         fail(
           "no_pr",
-          directory.pr_error || "This directory has no PR. Refresh it or choose its PR first."
+          checkout.pr_error || "This checkout has no PR. Refresh it or choose its PR first."
         )
 
-    %{url: directory.pr_url, branch: directory.branch}
+    %{url: checkout.pr_url, branch: checkout.branch}
   end
 
   def target(item) do
@@ -194,7 +194,7 @@ defmodule Minions.Workflow.ReviewCheck do
     error -> record_failure(args["pr_url"], args["token"], error)
   end
 
-  defp reload(%WorkingDirectory{id: id}), do: get(WorkingDirectory, id)
+  defp reload(%Checkout{id: id}), do: get(Checkout, id)
   defp reload(%WorkItem{id: id}), do: get(WorkItem, id)
 
   defp record_failure(url, token, error) do

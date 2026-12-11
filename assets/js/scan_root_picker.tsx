@@ -21,7 +21,7 @@ export function ScanRootPicker({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const listing = useQuery({
-    queryKey: ["scan-root-directory", path],
+    queryKey: ["scan-root-folder", path],
     queryFn: async () =>
       (await unwrap(
         rpc.browseScanRoots({
@@ -54,7 +54,7 @@ export function ScanRootPicker({
         else close();
       }}
     >
-      <h2 id="scan-root-picker-title">Add root directory</h2>
+      <h2 id="scan-root-picker-title">Add directory</h2>
       <p className="muted">
         Choose a folder to discover GitHub clones and worktrees beneath it.
         Discovery makes no Git changes.

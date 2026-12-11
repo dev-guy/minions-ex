@@ -10,10 +10,10 @@ defmodule Minions.Workflow.Reservation do
     repo Minions.Repo
 
     custom_indexes do
-      index [:directory_id],
+      index [:checkout_id],
         unique: true,
         where: "released_at IS NULL",
-        name: "reservations_active_directory"
+        name: "reservations_active_checkout"
 
       index [:work_item_id],
         unique: true,
@@ -40,6 +40,6 @@ defmodule Minions.Workflow.Reservation do
 
   relationships do
     belongs_to :work_item, Minions.Workflow.WorkItem, allow_nil?: false, public?: true
-    belongs_to :directory, Minions.Workflow.WorkingDirectory, allow_nil?: false, public?: true
+    belongs_to :checkout, Minions.Workflow.Checkout, allow_nil?: false, public?: true
   end
 end

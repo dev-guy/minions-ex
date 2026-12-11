@@ -21,6 +21,7 @@ import { headers, rpc, unwrap } from "./api";
 import { ticketUrlPrefix } from "./linear_workspace";
 import { ticketUrl } from "./ticket_link";
 import { JumpToFilters } from "./jump_to_filters";
+import { FilterCountChip } from "./filter_count_chip";
 import { useDocumentEvents } from "./document_events";
 
 type Kind = "edit" | "created";
@@ -549,20 +550,24 @@ export function DocumentsView() {
 
   return (
     <div className="documents">
-      <section
-        className="panel document-picker"
-        aria-labelledby="documents-heading"
-      >
-        <div className="toolbar">
+      <section className="panel document-picker" aria-label="Documents">
+        <div className="toolbar toolbar-start document-picker-toolbar">
           <h2 id="documents-heading">
-            Documents{" "}
-            <span className="muted">
+            <span className="muted row-count">
               {typeFilter !== "all" || search
                 ? `${matchingDocuments.length} of ${rows.length}`
-                : rows.length}{" "}
-              documents
+                : rows.length}
             </span>
           </h2>
+          <FilterCountChip
+            id="clear-document-filters"
+            count={[typeFilter !== "all", search].filter(Boolean).length}
+            clearLabel="Clear filters"
+            onClear={() => {
+              setTypeFilter("all");
+              setTitleFilter("");
+            }}
+          />
         </div>
         <div className="document-picker-controls">
           <label>

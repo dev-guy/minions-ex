@@ -1,6 +1,6 @@
 defmodule Minions.Workflow.ReviewRecheck do
   @moduledoc """
-  Re-runs the agent review check for open PRs of work items reserved in a directory,
+  Re-runs the agent review check for open PRs of work items reserved in a checkout,
   when the last check is over an hour old and has since gone stale: new commits,
   a new review, or a new comment. A reserved PR that was never checked is checked.
   """

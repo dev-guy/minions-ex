@@ -26,6 +26,17 @@ export function isCopyShortcut(event: KeyboardEvent): boolean {
   );
 }
 
+// A paste with an image and no text. Terminal agents such as Claude Code paste
+// images on Ctrl-V by reading the system clipboard themselves.
+export function pastesImageOnly(
+  data: Pick<DataTransfer, "getData" | "items"> | null,
+): boolean {
+  if (!data || data.getData("text/plain")) return false;
+  return Array.from(data.items).some(
+    (item) => item.kind === "file" && item.type.startsWith("image/"),
+  );
+}
+
 export function handleTerminalKey(
   event: KeyboardEvent,
   terminal: Pick<Terminal, "input" | "hasSelection" | "getSelection">,

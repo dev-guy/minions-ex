@@ -11,7 +11,7 @@ defmodule Minions.Agents.ShellSession do
 
     create :create do
       primary? true
-      accept [:name, :tmux_name, :directory_id, :owner_id, :color]
+      accept [:name, :tmux_name, :checkout_id, :owner_id, :color]
     end
 
     update :update do
@@ -36,7 +36,7 @@ defmodule Minions.Agents.ShellSession do
   end
 
   relationships do
-    belongs_to :directory, Minions.Workflow.WorkingDirectory, allow_nil?: false
+    belongs_to :checkout, Minions.Workflow.Checkout, allow_nil?: false
     belongs_to :owner, Minions.Accounts.User, allow_nil?: false
   end
 end

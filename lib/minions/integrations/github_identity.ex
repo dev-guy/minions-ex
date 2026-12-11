@@ -1,6 +1,6 @@
 defmodule Minions.Integrations.GitHubIdentity do
   @moduledoc """
-  Which `gh` account acts for a work item, directory or repository, and the
+  Which `gh` account acts for a work item, checkout or repository, and the
   environment that makes `gh` and Git's gh credential helper act as it.
 
   A work item's own identity wins, then its repository's default. Without either,
@@ -9,7 +9,7 @@ defmodule Minions.Integrations.GitHubIdentity do
   """
   import Minions.Workflow.Store
   alias Minions.LocalGit.Command
-  alias Minions.Workflow.{Repository, Reservation, WorkingDirectory, WorkItem}
+  alias Minions.Workflow.{Repository, Reservation, Checkout, WorkItem}
 
   @host "github.com"
 
@@ -44,14 +44,14 @@ defmodule Minions.Integrations.GitHubIdentity do
   def login(%WorkItem{repository_id: id}), do: login(get(Repository, id))
   def login(%Repository{github_login: login}), do: login
 
-  # A directory acts for the work item reserved in it, else for its repository.
-  def login(%WorkingDirectory{} = directory) do
-    case find(Reservation, directory_id: directory.id, released_at: nil) do
+  # A checkout acts for the work item reserved in it, else for its repository.
+  def login(%Checkout{} = checkout) do
+    case find(Reservation, checkout_id: checkout.id, released_at: nil) do
       %{work_item_id: id} ->
         login(get(WorkItem, id))
 
-      nil when is_binary(directory.repository_id) ->
-        login(get(Repository, directory.repository_id))
+      nil when is_binary(checkout.repository_id) ->
+        login(get(Repository, checkout.repository_id))
 
       nil ->
         nil
