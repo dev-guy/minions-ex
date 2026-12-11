@@ -242,6 +242,77 @@ export type AgentSettingsAttributesOnlySchema = {
 };
 
 
+// Checkout Schema
+export type CheckoutResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
+  available: boolean;
+  branch: string | null;
+  comment: string | null;
+  dirty: boolean;
+  error: string | null;
+  id: UUID;
+  insertedAt: UtcDateTimeUsec;
+  kind: string;
+  lastTerminalUsedAt: UtcDateTimeUsec | null;
+  localCommits: number;
+  observedAt: UtcDateTimeUsec | null;
+  path: string;
+  prApprovalSyncedAt: UtcDateTimeUsec | null;
+  prApprovals: Array<Record<string, any>>;
+  prBody: string | null;
+  prChoice: number | null;
+  prDraft: boolean | null;
+  prError: string | null;
+  prNumber: number | null;
+  prReviewDecision: string | null;
+  prState: string | null;
+  prTitle: string | null;
+  prUrl: string | null;
+  removedAt: UtcDateTimeUsec | null;
+  repositoryId: UUID | null;
+  title: string | null;
+  updatedAt: UtcDateTimeUsec;
+  upstreamGone: boolean;
+  repository: { __type: "Relationship"; __resource: RepositoryResourceSchema | null; };
+};
+
+
+
+export type CheckoutAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
+  available: boolean;
+  branch: string | null;
+  comment: string | null;
+  dirty: boolean;
+  error: string | null;
+  id: UUID;
+  insertedAt: UtcDateTimeUsec;
+  kind: string;
+  lastTerminalUsedAt: UtcDateTimeUsec | null;
+  localCommits: number;
+  observedAt: UtcDateTimeUsec | null;
+  path: string;
+  prApprovalSyncedAt: UtcDateTimeUsec | null;
+  prApprovals: Array<Record<string, any>>;
+  prBody: string | null;
+  prChoice: number | null;
+  prDraft: boolean | null;
+  prError: string | null;
+  prNumber: number | null;
+  prReviewDecision: string | null;
+  prState: string | null;
+  prTitle: string | null;
+  prUrl: string | null;
+  removedAt: UtcDateTimeUsec | null;
+  repositoryId: UUID | null;
+  title: string | null;
+  updatedAt: UtcDateTimeUsec;
+  upstreamGone: boolean;
+};
+
+
 // Commands Schema
 export type CommandsResourceSchema = {
   __type: "Resource";
@@ -401,8 +472,8 @@ export type ModelAttributesOnlySchema = {
 // Plan Schema
 export type PlanResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "cycle" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
-  cycle: string | null;
+  __primitiveFields: "cycles" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
+  cycles: Array<string>;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
   name: string;
@@ -417,8 +488,8 @@ export type PlanResourceSchema = {
 
 export type PlanAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "cycle" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
-  cycle: string | null;
+  __primitiveFields: "cycles" | "id" | "insertedAt" | "name" | "updatedAt" | "version";
+  cycles: Array<string>;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
   name: string;
@@ -473,8 +544,9 @@ export type PlanQueueRowInputSchema = {
 // PlanQueueWorkItem Schema
 export type PlanQueueWorkItemResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "branch" | "id" | "nextStep" | "repository" | "status";
+  __primitiveFields: "branch" | "checkoutId" | "id" | "nextStep" | "repository" | "status";
   branch: string | null;
+  checkoutId: UUID | null;
   id: UUID;
   nextStep: string | null;
   repository: string;
@@ -485,8 +557,9 @@ export type PlanQueueWorkItemResourceSchema = {
 
 export type PlanQueueWorkItemAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "branch" | "id" | "nextStep" | "repository" | "status";
+  __primitiveFields: "branch" | "checkoutId" | "id" | "nextStep" | "repository" | "status";
   branch: string | null;
+  checkoutId: UUID | null;
   id: UUID;
   nextStep: string | null;
   repository: string;
@@ -496,6 +569,7 @@ export type PlanQueueWorkItemAttributesOnlySchema = {
 
 export type PlanQueueWorkItemInputSchema = {
   branch?: string | null;
+  checkoutId?: UUID | null;
   id: UUID;
   nextStep?: string | null;
   repository: string;
@@ -713,15 +787,15 @@ export type RepositoryAttributesOnlySchema = {
 // Reservation Schema
 export type ReservationResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "actor" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
+  __primitiveFields: "actor" | "checkoutId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
   actor: string;
-  directoryId: UUID;
+  checkoutId: UUID;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
   releasedAt: UtcDateTimeUsec | null;
   updatedAt: UtcDateTimeUsec;
   workItemId: UUID;
-  directory: { __type: "Relationship"; __resource: WorkingDirectoryResourceSchema; };
+  checkout: { __type: "Relationship"; __resource: CheckoutResourceSchema; };
   workItem: { __type: "Relationship"; __resource: WorkItemResourceSchema; };
 };
 
@@ -729,9 +803,9 @@ export type ReservationResourceSchema = {
 
 export type ReservationAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "actor" | "directoryId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
+  __primitiveFields: "actor" | "checkoutId" | "id" | "insertedAt" | "releasedAt" | "updatedAt" | "workItemId";
   actor: string;
-  directoryId: UUID;
+  checkoutId: UUID;
   id: UUID;
   insertedAt: UtcDateTimeUsec;
   releasedAt: UtcDateTimeUsec | null;
@@ -913,77 +987,6 @@ export type WorkItemAttributesOnlySchema = {
   testing: string;
   ticketId: UUID;
   updatedAt: UtcDateTimeUsec;
-};
-
-
-// WorkingDirectory Schema
-export type WorkingDirectoryResourceSchema = {
-  __type: "Resource";
-  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
-  available: boolean;
-  branch: string | null;
-  comment: string | null;
-  dirty: boolean;
-  error: string | null;
-  id: UUID;
-  insertedAt: UtcDateTimeUsec;
-  kind: string;
-  lastTerminalUsedAt: UtcDateTimeUsec | null;
-  localCommits: number;
-  observedAt: UtcDateTimeUsec | null;
-  path: string;
-  prApprovalSyncedAt: UtcDateTimeUsec | null;
-  prApprovals: Array<Record<string, any>>;
-  prBody: string | null;
-  prChoice: number | null;
-  prDraft: boolean | null;
-  prError: string | null;
-  prNumber: number | null;
-  prReviewDecision: string | null;
-  prState: string | null;
-  prTitle: string | null;
-  prUrl: string | null;
-  removedAt: UtcDateTimeUsec | null;
-  repositoryId: UUID | null;
-  title: string | null;
-  updatedAt: UtcDateTimeUsec;
-  upstreamGone: boolean;
-  repository: { __type: "Relationship"; __resource: RepositoryResourceSchema | null; };
-};
-
-
-
-export type WorkingDirectoryAttributesOnlySchema = {
-  __type: "Resource";
-  __primitiveFields: "available" | "branch" | "comment" | "dirty" | "error" | "id" | "insertedAt" | "kind" | "lastTerminalUsedAt" | "localCommits" | "observedAt" | "path" | "prApprovalSyncedAt" | "prApprovals" | "prBody" | "prChoice" | "prDraft" | "prError" | "prNumber" | "prReviewDecision" | "prState" | "prTitle" | "prUrl" | "removedAt" | "repositoryId" | "title" | "updatedAt" | "upstreamGone";
-  available: boolean;
-  branch: string | null;
-  comment: string | null;
-  dirty: boolean;
-  error: string | null;
-  id: UUID;
-  insertedAt: UtcDateTimeUsec;
-  kind: string;
-  lastTerminalUsedAt: UtcDateTimeUsec | null;
-  localCommits: number;
-  observedAt: UtcDateTimeUsec | null;
-  path: string;
-  prApprovalSyncedAt: UtcDateTimeUsec | null;
-  prApprovals: Array<Record<string, any>>;
-  prBody: string | null;
-  prChoice: number | null;
-  prDraft: boolean | null;
-  prError: string | null;
-  prNumber: number | null;
-  prReviewDecision: string | null;
-  prState: string | null;
-  prTitle: string | null;
-  prUrl: string | null;
-  removedAt: UtcDateTimeUsec | null;
-  repositoryId: UUID | null;
-  title: string | null;
-  updatedAt: UtcDateTimeUsec;
-  upstreamGone: boolean;
 };
 
 
@@ -1747,6 +1750,329 @@ export type AgentSettingsFilterInput = {
   harness?: HarnessFilterInput;
 
 };
+export type CheckoutFilterInput = {
+  and?: Array<CheckoutFilterInput>;
+  or?: Array<CheckoutFilterInput>;
+  not?: Array<CheckoutFilterInput>;
+
+  available?: {
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  branch?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  comment?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  dirty?: {
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  error?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  insertedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  kind?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  lastTerminalUsedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  localCommits?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  observedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  path?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prApprovalSyncedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  prApprovals?: {
+    eq?: Array<Record<string, any>>;
+    notEq?: Array<Record<string, any>>;
+    in?: Array<Array<Record<string, any>>>;
+    has?: Record<string, any>;
+  };
+
+  prBody?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prChoice?: {
+    isNil?: boolean;
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  prDraft?: {
+    isNil?: boolean;
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  prError?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prNumber?: {
+    isNil?: boolean;
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  prReviewDecision?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prState?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prTitle?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  prUrl?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  removedAt?: {
+    isNil?: boolean;
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  repositoryId?: {
+    isNil?: boolean;
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  title?: {
+    isNil?: boolean;
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  updatedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  upstreamGone?: {
+    eq?: boolean;
+    notEq?: boolean;
+    in?: Array<boolean>;
+  };
+
+  repository?: RepositoryFilterInput;
+
+};
 export type CommandsFilterInput = {
   and?: Array<CommandsFilterInput>;
   or?: Array<CommandsFilterInput>;
@@ -2205,18 +2531,11 @@ export type PlanFilterInput = {
   or?: Array<PlanFilterInput>;
   not?: Array<PlanFilterInput>;
 
-  cycle?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
+  cycles?: {
+    eq?: Array<string>;
+    notEq?: Array<string>;
+    in?: Array<Array<string>>;
+    has?: string;
   };
 
   entries?: {
@@ -2394,6 +2713,17 @@ export type PlanQueueWorkItemFilterInput = {
     contains?: string;
     stringEndsWith?: string;
     stringStartsWith?: string;
+  };
+
+  checkoutId?: {
+    isNil?: boolean;
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
   };
 
   id?: {
@@ -3116,7 +3446,7 @@ export type ReservationFilterInput = {
     stringStartsWith?: string;
   };
 
-  directoryId?: {
+  checkoutId?: {
     eq?: UUID;
     notEq?: UUID;
     in?: Array<UUID>;
@@ -3177,7 +3507,7 @@ export type ReservationFilterInput = {
     greaterThanOrEqual?: UUID;
   };
 
-  directory?: WorkingDirectoryFilterInput;
+  checkout?: CheckoutFilterInput;
 
   workItem?: WorkItemFilterInput;
 
@@ -3819,329 +4149,6 @@ export type WorkItemFilterInput = {
   ticket?: TicketFilterInput;
 
 };
-export type WorkingDirectoryFilterInput = {
-  and?: Array<WorkingDirectoryFilterInput>;
-  or?: Array<WorkingDirectoryFilterInput>;
-  not?: Array<WorkingDirectoryFilterInput>;
-
-  available?: {
-    eq?: boolean;
-    notEq?: boolean;
-    in?: Array<boolean>;
-  };
-
-  branch?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  comment?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  dirty?: {
-    eq?: boolean;
-    notEq?: boolean;
-    in?: Array<boolean>;
-  };
-
-  error?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  id?: {
-    eq?: UUID;
-    notEq?: UUID;
-    in?: Array<UUID>;
-    lessThan?: UUID;
-    greaterThan?: UUID;
-    lessThanOrEqual?: UUID;
-    greaterThanOrEqual?: UUID;
-  };
-
-  insertedAt?: {
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  kind?: {
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  lastTerminalUsedAt?: {
-    isNil?: boolean;
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  localCommits?: {
-    eq?: number;
-    notEq?: number;
-    in?: Array<number>;
-    lessThan?: number;
-    greaterThan?: number;
-    lessThanOrEqual?: number;
-    greaterThanOrEqual?: number;
-  };
-
-  observedAt?: {
-    isNil?: boolean;
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  path?: {
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prApprovalSyncedAt?: {
-    isNil?: boolean;
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  prApprovals?: {
-    eq?: Array<Record<string, any>>;
-    notEq?: Array<Record<string, any>>;
-    in?: Array<Array<Record<string, any>>>;
-    has?: Record<string, any>;
-  };
-
-  prBody?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prChoice?: {
-    isNil?: boolean;
-    eq?: number;
-    notEq?: number;
-    in?: Array<number>;
-    lessThan?: number;
-    greaterThan?: number;
-    lessThanOrEqual?: number;
-    greaterThanOrEqual?: number;
-  };
-
-  prDraft?: {
-    isNil?: boolean;
-    eq?: boolean;
-    notEq?: boolean;
-    in?: Array<boolean>;
-  };
-
-  prError?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prNumber?: {
-    isNil?: boolean;
-    eq?: number;
-    notEq?: number;
-    in?: Array<number>;
-    lessThan?: number;
-    greaterThan?: number;
-    lessThanOrEqual?: number;
-    greaterThanOrEqual?: number;
-  };
-
-  prReviewDecision?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prState?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prTitle?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  prUrl?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  removedAt?: {
-    isNil?: boolean;
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  repositoryId?: {
-    isNil?: boolean;
-    eq?: UUID;
-    notEq?: UUID;
-    in?: Array<UUID>;
-    lessThan?: UUID;
-    greaterThan?: UUID;
-    lessThanOrEqual?: UUID;
-    greaterThanOrEqual?: UUID;
-  };
-
-  title?: {
-    isNil?: boolean;
-    eq?: string;
-    notEq?: string;
-    in?: Array<string>;
-    lessThan?: string;
-    greaterThan?: string;
-    lessThanOrEqual?: string;
-    greaterThanOrEqual?: string;
-    contains?: string;
-    stringEndsWith?: string;
-    stringStartsWith?: string;
-  };
-
-  updatedAt?: {
-    eq?: UtcDateTimeUsec;
-    notEq?: UtcDateTimeUsec;
-    in?: Array<UtcDateTimeUsec>;
-    lessThan?: UtcDateTimeUsec;
-    greaterThan?: UtcDateTimeUsec;
-    lessThanOrEqual?: UtcDateTimeUsec;
-    greaterThanOrEqual?: UtcDateTimeUsec;
-  };
-
-  upstreamGone?: {
-    eq?: boolean;
-    notEq?: boolean;
-    in?: Array<boolean>;
-  };
-
-  repository?: RepositoryFilterInput;
-
-};
 
 
 export const harnessFilterFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "usage", "usageCheckedAt", "usageCommand", "usageError", "models"] as const;
@@ -4162,6 +4169,9 @@ export type SkillOptionFilterField = (typeof skillOptionFilterFields)[number];
 export const agentSettingsFilterFields = ["effort", "harnessId", "id", "model", "profile", "harness"] as const;
 export type AgentSettingsFilterField = (typeof agentSettingsFilterFields)[number];
 
+export const checkoutFilterFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone", "repository"] as const;
+export type CheckoutFilterField = (typeof checkoutFilterFields)[number];
+
 
 export const documentFilterFields = ["id", "insertedAt", "title", "type"] as const;
 export type DocumentFilterField = (typeof documentFilterFields)[number];
@@ -4178,13 +4188,13 @@ export type IntegrationFilterField = (typeof integrationFilterFields)[number];
 export const modelFilterFields = ["harnessId", "id", "name", "harness"] as const;
 export type ModelFilterField = (typeof modelFilterFields)[number];
 
-export const planFilterFields = ["cycle", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
+export const planFilterFields = ["cycles", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
 export type PlanFilterField = (typeof planFilterFields)[number];
 
 export const planQueueRowFilterFields = ["dependsOn", "identifier", "reason", "state", "ticketId", "title", "url", "workItems"] as const;
 export type PlanQueueRowFilterField = (typeof planQueueRowFilterFields)[number];
 
-export const planQueueWorkItemFilterFields = ["branch", "id", "nextStep", "repository", "status"] as const;
+export const planQueueWorkItemFilterFields = ["branch", "checkoutId", "id", "nextStep", "repository", "status"] as const;
 export type PlanQueueWorkItemFilterField = (typeof planQueueWorkItemFilterFields)[number];
 
 export const planTicketSummaryFilterFields = ["id", "identifier", "title", "url"] as const;
@@ -4205,7 +4215,7 @@ export type ReminderFilterField = (typeof reminderFilterFields)[number];
 export const repositoryFilterFields = ["defaultBranch", "githubLogin", "id", "insertedAt", "name", "remote", "updatedAt"] as const;
 export type RepositoryFilterField = (typeof repositoryFilterFields)[number];
 
-export const reservationFilterFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId", "directory", "workItem"] as const;
+export const reservationFilterFields = ["actor", "checkoutId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId", "checkout", "workItem"] as const;
 export type ReservationFilterField = (typeof reservationFilterFields)[number];
 
 export const reviewCheckSettingsFilterFields = ["harness", "skillPath"] as const;
@@ -4222,9 +4232,6 @@ export type TicketFilterField = (typeof ticketFilterFields)[number];
 
 export const workItemFilterFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt", "additionalTickets", "repository", "ticket"] as const;
 export type WorkItemFilterField = (typeof workItemFilterFields)[number];
-
-export const workingDirectoryFilterFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone", "repository"] as const;
-export type WorkingDirectoryFilterField = (typeof workingDirectoryFilterFields)[number];
 
 
 export const harnessSortFields = ["adapter", "capabilities", "color", "defaultEffort", "defaultModel", "efforts", "enabled", "executable", "id", "installed", "key", "label", "position", "skillPrefix", "usage", "usageCheckedAt", "usageCommand", "usageError"] as const;
@@ -4245,6 +4252,9 @@ export type SkillOptionSortField = (typeof skillOptionSortFields)[number];
 export const agentSettingsSortFields = ["effort", "harnessId", "id", "model", "profile"] as const;
 export type AgentSettingsSortField = (typeof agentSettingsSortFields)[number];
 
+export const checkoutSortFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone"] as const;
+export type CheckoutSortField = (typeof checkoutSortFields)[number];
+
 
 export const documentSortFields = ["id", "insertedAt", "title", "type"] as const;
 export type DocumentSortField = (typeof documentSortFields)[number];
@@ -4261,13 +4271,13 @@ export type IntegrationSortField = (typeof integrationSortFields)[number];
 export const modelSortFields = ["harnessId", "id", "name"] as const;
 export type ModelSortField = (typeof modelSortFields)[number];
 
-export const planSortFields = ["cycle", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
+export const planSortFields = ["cycles", "entries", "id", "insertedAt", "name", "updatedAt", "version"] as const;
 export type PlanSortField = (typeof planSortFields)[number];
 
 export const planQueueRowSortFields = ["dependsOn", "identifier", "reason", "state", "ticketId", "title", "url", "workItems"] as const;
 export type PlanQueueRowSortField = (typeof planQueueRowSortFields)[number];
 
-export const planQueueWorkItemSortFields = ["branch", "id", "nextStep", "repository", "status"] as const;
+export const planQueueWorkItemSortFields = ["branch", "checkoutId", "id", "nextStep", "repository", "status"] as const;
 export type PlanQueueWorkItemSortField = (typeof planQueueWorkItemSortFields)[number];
 
 export const planTicketSummarySortFields = ["id", "identifier", "title", "url"] as const;
@@ -4288,7 +4298,7 @@ export type ReminderSortField = (typeof reminderSortFields)[number];
 export const repositorySortFields = ["defaultBranch", "githubLogin", "id", "insertedAt", "name", "remote", "updatedAt"] as const;
 export type RepositorySortField = (typeof repositorySortFields)[number];
 
-export const reservationSortFields = ["actor", "directoryId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId"] as const;
+export const reservationSortFields = ["actor", "checkoutId", "id", "insertedAt", "releasedAt", "updatedAt", "workItemId"] as const;
 export type ReservationSortField = (typeof reservationSortFields)[number];
 
 export const reviewCheckSettingsSortFields = ["harness", "skillPath"] as const;
@@ -4305,9 +4315,6 @@ export type TicketSortField = (typeof ticketSortFields)[number];
 
 export const workItemSortFields = ["branch", "githubLogin", "id", "insertedAt", "owner", "preparation", "preparationError", "priority", "qaResumeStatus", "repositoryId", "status", "testing", "ticketId", "updatedAt"] as const;
 export type WorkItemSortField = (typeof workItemSortFields)[number];
-
-export const workingDirectorySortFields = ["available", "branch", "comment", "dirty", "error", "id", "insertedAt", "kind", "lastTerminalUsedAt", "localCommits", "observedAt", "path", "prApprovalSyncedAt", "prApprovals", "prBody", "prChoice", "prDraft", "prError", "prNumber", "prReviewDecision", "prState", "prTitle", "prUrl", "removedAt", "repositoryId", "title", "updatedAt", "upstreamGone"] as const;
-export type WorkingDirectorySortField = (typeof workingDirectorySortFields)[number];
 
 
 // Utility Types

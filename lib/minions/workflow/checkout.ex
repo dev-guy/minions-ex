@@ -1,4 +1,4 @@
-defmodule Minions.Workflow.WorkingDirectory do
+defmodule Minions.Workflow.Checkout do
   use Ash.Resource,
     otp_app: :minions,
     domain: Minions.Workflow,
@@ -6,12 +6,12 @@ defmodule Minions.Workflow.WorkingDirectory do
     extensions: [AshTypescript.Resource]
 
   postgres do
-    table "working_directories"
+    table "checkouts"
     repo Minions.Repo
   end
 
   typescript do
-    type_name "WorkingDirectory"
+    type_name "Checkout"
   end
 
   actions do
@@ -19,7 +19,7 @@ defmodule Minions.Workflow.WorkingDirectory do
   end
 
   changes do
-    change Minions.Workflow.WorkingDirectory.BranchPullRequest, on: [:update]
+    change Minions.Workflow.Checkout.BranchPullRequest, on: [:update]
   end
 
   attributes do
@@ -37,7 +37,7 @@ defmodule Minions.Workflow.WorkingDirectory do
     # The PR the user chose for this branch when several match it.
     attribute :pr_choice, :integer, public?: true
     attribute :title, :string, public?: true, constraints: [min_length: 1, max_length: 120]
-    # The operator's note on the directory, shown with its sessions. Quill Delta
+    # The operator's note on the checkout, shown with its sessions. Quill Delta
     # JSON, or plain text from before comments were rich text. The editor limits
     # the text to 5,000 characters; formatting adds the rest.
     attribute :comment, :string, public?: true, constraints: [max_length: 50_000]
@@ -69,7 +69,7 @@ defmodule Minions.Workflow.WorkingDirectory do
   end
 
   calculations do
-    calculate :directory_sort_name,
+    calculate :checkout_sort_name,
               :string,
               expr(
                 string_downcase(

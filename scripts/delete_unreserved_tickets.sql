@@ -1,4 +1,4 @@
--- Preserve tickets with any directory reservation, including released reservations.
+-- Preserve tickets with any checkout reservation, including released reservations.
 -- Deletes other tickets and their dependent work items, reviews, PR records and history.
 BEGIN;
 

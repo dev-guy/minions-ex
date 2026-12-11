@@ -31,11 +31,9 @@ beforeEach(() => {
       {
         ticket_cycle_options: [{ cycle: "Cycle 15" }, { cycle: null }],
         list_tickets: { results: [ticket], count: 1, hasMore: false },
-        list_working_directories: [{ id: "directory-1", removedAt: null }],
+        list_checkouts: [{ id: "checkout-1", removedAt: null }],
         list_work_items: [item],
-        list_reservations: [
-          { directoryId: "directory-1", workItemId: "work-1" },
-        ],
+        list_reservations: [{ checkoutId: "checkout-1", workItemId: "work-1" }],
         get_tickets: [ticket],
         recommendations: {},
         user_session: { email: "test@example.test" },
@@ -80,20 +78,20 @@ test("ticket pages load only when visible and retain their pagination and filter
     ticketsVisible: true,
     offset: 25,
     search: "filter",
-    ticketOptions: { sort: ["directory"] },
+    ticketOptions: { sort: ["checkout"] },
   });
   assert.equal(data.ticketPage.count, 1);
   assert.deepEqual(data.ticketPage.cycleOptions, ["Cycle 15"]);
   const request = calls.find((call) => call.action === "list_tickets");
   assert.equal(request.page.offset, 25);
   assert.equal(request.input.search, "filter");
-  assert.deepEqual(request.input.sort, ["directory"]);
+  assert.deepEqual(request.input.sort, ["checkout"]);
   await loadDashboard(cache, {
     ...options,
     ticketsVisible: true,
     offset: 25,
     search: "filter",
-    ticketOptions: { sort: ["directory"] },
+    ticketOptions: { sort: ["checkout"] },
   });
   assert.equal(count("list_tickets"), 1);
 });

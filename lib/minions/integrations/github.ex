@@ -9,7 +9,7 @@ defmodule Minions.Integrations.GitHub do
     Integration,
     Actions,
     Reservation,
-    WorkingDirectory
+    Checkout
   }
 
   alias Minions.LocalGit.Command
@@ -18,23 +18,23 @@ defmodule Minions.Integrations.GitHub do
   @choose_message "Several PRs match this branch. Choose one."
   @fields "number,url,title,state,isDraft,headRefName,headRefOid,reviewDecision,reviews,comments,mergedAt"
 
-  def sync_directories(directories) do
-    directories = Enum.reject(directories, &is_nil(&1.repository_id))
+  def sync_checkouts(checkouts) do
+    checkouts = Enum.reject(checkouts, &is_nil(&1.repository_id))
 
-    Enum.reduce(directories, 0, fn directory, failures ->
+    Enum.reduce(checkouts, 0, fn checkout, failures ->
       try do
-        repo = get(Repository, directory.repository_id)
-        env = GitHubIdentity.env(directory)
+        repo = get(Repository, checkout.repository_id)
+        env = GitHubIdentity.env(checkout)
 
         lookup =
-          Application.get_env(:minions, :directory_pr_lookup, &directory_prs(&1, &2, env))
+          Application.get_env(:minions, :checkout_pr_lookup, &checkout_prs(&1, &2, env))
 
         prs =
-          if directory.branch && !default_branch?(repo, directory.branch),
-            do: lookup.(repo.name, directory.branch),
+          if checkout.branch && !default_branch?(repo, checkout.branch),
+            do: lookup.(repo.name, checkout.branch),
             else: []
 
-        chosen = choose(prs, directory_choice(directory))
+        chosen = choose(prs, checkout_choice(checkout))
 
         attrs =
           case chosen do
@@ -64,16 +64,16 @@ defmodule Minions.Integrations.GitHub do
               }
 
             :none ->
-              empty_directory_pr()
+              empty_checkout_pr()
 
             :ambiguous ->
-              Map.put(empty_directory_pr(), :pr_error, @choose_message)
+              Map.put(empty_checkout_pr(), :pr_error, @choose_message)
           end
 
-        save_directory_pr(directory, attrs)
+        save_checkout_pr(checkout, attrs)
 
         follow_checkout(
-          directory,
+          checkout,
           repo,
           case chosen do
             {:ok, pr} -> pr["number"]
@@ -84,9 +84,9 @@ defmodule Minions.Integrations.GitHub do
         failures
       rescue
         error in Minions.Workflow.Error ->
-          save_directory_pr(
-            directory,
-            Map.put(empty_directory_pr(), :pr_error, Exception.message(error))
+          save_checkout_pr(
+            checkout,
+            Map.put(empty_checkout_pr(), :pr_error, Exception.message(error))
           )
 
           failures + 1
@@ -118,16 +118,16 @@ defmodule Minions.Integrations.GitHub do
   # a local checkout of it.
   def default_branch?(repo, branch), do: branch in [repo.default_branch, "main", "master"]
 
-  # A directory reserved on its work item's branch shows the work item's PR.
+  # A checkout reserved on its work item's branch shows the work item's PR.
   # Otherwise it keeps the PR chosen for it, if any.
-  defp directory_choice(directory) do
-    reservation = find(Reservation, directory_id: directory.id, released_at: nil)
+  defp checkout_choice(checkout) do
+    reservation = find(Reservation, checkout_id: checkout.id, released_at: nil)
     pr = reservation && find(PullRequest, work_item_id: reservation.work_item_id)
 
-    if pr && pr.head == directory.branch, do: pr.number, else: directory.pr_choice
+    if pr && pr.head == checkout.branch, do: pr.number, else: checkout.pr_choice
   end
 
-  @doc "The PRs on a work item's or directory's branch, newest first, for choosing one."
+  @doc "The PRs on a work item's or checkout's branch, newest first, for choosing one."
   def branch_pull_requests(repository_id, branch, env) do
     repo = get(Repository, repository_id)
 
@@ -155,26 +155,26 @@ defmodule Minions.Integrations.GitHub do
     end
   end
 
-  def choose_directory_pull_request(directory_id, number) do
-    directory = get(WorkingDirectory, directory_id)
+  def choose_checkout_pull_request(checkout_id, number) do
+    checkout = get(Checkout, checkout_id)
 
-    if is_nil(directory.repository_id) || is_nil(directory.branch),
-      do: fail("no_branch", "This directory has no branch to choose a PR for.")
+    if is_nil(checkout.repository_id) || is_nil(checkout.branch),
+      do: fail("no_branch", "This checkout has no branch to choose a PR for.")
 
     if number not in Enum.map(
          branch_pull_requests(
-           directory.repository_id,
-           directory.branch,
-           GitHubIdentity.env(directory)
+           checkout.repository_id,
+           checkout.branch,
+           GitHubIdentity.env(checkout)
          ),
          & &1["number"]
        ),
-       do: fail("invalid_pr", "PR ##{number} is not on branch #{directory.branch}.")
+       do: fail("invalid_pr", "PR ##{number} is not on branch #{checkout.branch}.")
 
-    update(directory, %{pr_choice: number})
+    update(checkout, %{pr_choice: number})
 
-    if sync_directories([get(WorkingDirectory, directory_id)]) > 0,
-      do: fail("github_read_failed", get(WorkingDirectory, directory_id).pr_error)
+    if sync_checkouts([get(Checkout, checkout_id)]) > 0,
+      do: fail("github_read_failed", get(Checkout, checkout_id).pr_error)
 
     %{}
   end
@@ -186,20 +186,20 @@ defmodule Minions.Integrations.GitHub do
   # coworker's PR, say) never retargets it. A checkout on a branch named for one of
   # its tickets always wins, though: a stacked PR's work item starts on the base
   # branch, whose open PR would otherwise hold it there.
-  defp follow_checkout(directory, repo, pr_number) do
-    reservation = find(Reservation, directory_id: directory.id, released_at: nil)
+  defp follow_checkout(checkout, repo, pr_number) do
+    reservation = find(Reservation, checkout_id: checkout.id, released_at: nil)
     item = reservation && get(WorkItem, reservation.work_item_id)
-    current = get(WorkingDirectory, directory.id)
+    current = get(Checkout, checkout.id)
     pr = item && find(PullRequest, work_item_id: item.id)
 
-    if item && item.preparation != "running" && current.branch == directory.branch &&
-         directory.branch && !default_branch?(repo, directory.branch) &&
-         item.branch != directory.branch &&
-         (!anchored?(item, pr) || own_branch?(item, directory.branch)) do
-      update(item, %{branch: directory.branch})
+    if item && item.preparation != "running" && current.branch == checkout.branch &&
+         checkout.branch && !default_branch?(repo, checkout.branch) &&
+         item.branch != checkout.branch &&
+         (!anchored?(item, pr) || own_branch?(item, checkout.branch)) do
+      update(item, %{branch: checkout.branch})
 
       cond do
-        pr && pr.head == directory.branch -> :ok
+        pr && pr.head == checkout.branch -> :ok
         pr_number -> link(item.id, pr_number)
         pr -> Ash.destroy!(pr)
         true -> :ok
@@ -229,20 +229,20 @@ defmodule Minions.Integrations.GitHub do
         do: ticket.identifier
   end
 
-  defp save_directory_pr(directory, attrs) do
+  defp save_checkout_pr(checkout, attrs) do
     transaction(fn ->
-      current = get(Minions.Workflow.WorkingDirectory, directory.id)
+      current = get(Minions.Workflow.Checkout, checkout.id)
 
-      if current.branch == directory.branch && current.repository_id == directory.repository_id,
+      if current.branch == checkout.branch && current.repository_id == checkout.repository_id,
         do: update(current, attrs)
     end)
   end
 
   # Keeps the user's PR choice, which still applies to this branch.
-  defp empty_directory_pr,
-    do: Map.delete(Minions.Workflow.WorkingDirectory.BranchPullRequest.cleared(), :pr_choice)
+  defp empty_checkout_pr,
+    do: Map.delete(Minions.Workflow.Checkout.BranchPullRequest.cleared(), :pr_choice)
 
-  defp directory_prs(repo, branch, env) do
+  defp checkout_prs(repo, branch, env) do
     [owner, name] = String.split(repo, "/", parts: 2)
 
     query = """
@@ -296,7 +296,7 @@ defmodule Minions.Integrations.GitHub do
 
   def sync do
     try do
-      # Each work item and directory acts as its own gh identity; this checks gh works.
+      # Each work item and checkout acts as its own gh identity; this checks gh works.
       case command(["auth", "status", "--hostname", "github.com"]) do
         {_, 0} -> :ok
         _ -> fail("github_auth", "Run gh auth login in your terminal, then sync again.")
@@ -318,15 +318,13 @@ defmodule Minions.Integrations.GitHub do
 
       failures =
         failures +
-          sync_directories(
-            Enum.filter(all(WorkingDirectory), &(&1.available && is_nil(&1.removed_at)))
-          )
+          sync_checkouts(Enum.filter(all(Checkout), &(&1.available && is_nil(&1.removed_at))))
 
       failures =
         failures +
           Minions.Integrations.PrHealth.sync(
             all(WorkItem),
-            Enum.filter(all(WorkingDirectory), &(&1.available && is_nil(&1.removed_at)))
+            Enum.filter(all(Checkout), &(&1.available && is_nil(&1.removed_at)))
           )
 
       upsert(Integration, [name: "github"], %{
@@ -335,7 +333,7 @@ defmodule Minions.Integrations.GitHub do
         error:
           if(failures > 0,
             do:
-              "#{failures} PR or directory lookups could not sync. Check access, rescan, or link the PR explicitly.",
+              "#{failures} PR or checkout lookups could not sync. Check access, rescan, or link the PR explicitly.",
             else: nil
           ),
         synced_at: now()
@@ -364,7 +362,7 @@ defmodule Minions.Integrations.GitHub do
   end
 
   # A finished PR stays linked until a new one is opened on the branch. Only work
-  # items in a directory are checked, so finished work costs no GitHub calls.
+  # items in a checkout are checked, so finished work costs no GitHub calls.
   defp follow(item, pr) do
     if find(Reservation, work_item_id: item.id, released_at: nil) do
       prs = branch_pull_requests(item.repository_id, item.branch, GitHubIdentity.env(item))

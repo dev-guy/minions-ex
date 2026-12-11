@@ -1,4 +1,4 @@
-import { directoryRowPath } from "./routes";
+import { checkoutRowPath } from "./routes";
 import React, { useState } from "react";
 import { IconButton } from "./icon_button";
 import { LinkIcon } from "./link_icons";
@@ -33,19 +33,19 @@ export function CopyIconButton({
   );
 }
 
-export const DIRECTORIES_ROW_HINT =
-  "Go to this directory's row in the Directories table";
+export const CHECKOUTS_ROW_HINT =
+  "Go to this checkout's row in the Checkouts table";
 
 export const WORKSPACE_ROW_HINT =
-  "Go to this directory's row in the Workspace table";
+  "Go to this checkout's row in the Workspace table";
 
-// Asks the dashboard to show a directory's row in the Directories table, from
+// Asks the dashboard to show a checkout's row in the Checkouts table, from
 // anywhere on the page: menus, hover cards, the agent inbox and other tables.
-export const SHOW_DIRECTORY_ROW = "minions:show-directory-row";
+export const SHOW_CHECKOUT_ROW = "minions:show-checkout-row";
 
-export function openDirectoryRow(
+export function openCheckoutRow(
   event: React.MouseEvent<HTMLAnchorElement>,
-  directoryId: string,
+  checkoutId: string,
 ) {
   // Modified clicks keep the browser's default, such as a new tab.
   if (
@@ -58,23 +58,23 @@ export function openDirectoryRow(
     return;
   event.preventDefault();
   window.dispatchEvent(
-    new CustomEvent<string>(SHOW_DIRECTORY_ROW, { detail: directoryId }),
+    new CustomEvent<string>(SHOW_CHECKOUT_ROW, { detail: checkoutId }),
   );
 }
 
-// A DirectoryPath link to the directory's Directories row.
-export const directoryRowLink = (directoryId: string, name: string) => ({
-  href: directoryRowPath(directoryId),
-  label: `View ${name} in Directories`,
-  hint: DIRECTORIES_ROW_HINT,
+// A CheckoutPath link to the checkout's Checkouts row.
+export const checkoutRowLink = (checkoutId: string, name: string) => ({
+  href: checkoutRowPath(checkoutId),
+  label: `View ${name} in Checkouts`,
+  hint: CHECKOUTS_ROW_HINT,
   onClick: (event: React.MouseEvent<HTMLAnchorElement>) =>
-    openDirectoryRow(event, directoryId),
+    openCheckoutRow(event, checkoutId),
 });
 
-// Folder icon and short directory name with the full path on hover and a
+// Repo icon and short checkout name with the full path on hover and a
 // copy-path button, followed by any extra controls. When the name is a link,
 // the icon is part of it.
-export function DirectoryPath({
+export function CheckoutPath({
   path,
   title,
   nameClassName,
@@ -88,7 +88,7 @@ export function DirectoryPath({
   // Longer names are cut with an ellipsis; the tooltip has the full path.
   maxNameLength?: number;
   after?: React.ReactNode;
-  // Makes the name a link, e.g. to the directory's Workspace row. The hint
+  // Makes the name a link, e.g. to the checkout's Workspace row. The hint
   // follows the path in the tooltip, saying where the link goes.
   link?: {
     href: string;
@@ -104,34 +104,34 @@ export function DirectoryPath({
       : fullName;
   const nameElement = (
     <strong
-      className={`directory-path-name ${nameClassName || ""}`}
+      className={`checkout-path-name ${nameClassName || ""}`}
       data-tooltip={link ? `${path}\n${link.hint}` : path}
     >
       {name}
     </strong>
   );
   return (
-    <span className="directory-path">
+    <span className="checkout-path">
       {link ? (
         <a
-          className="ticket-link directory-path-link"
+          className="ticket-link checkout-path-link"
           href={link.href}
           aria-label={link.label}
           onClick={link.onClick}
         >
-          <LinkIcon kind="directory" />
+          <LinkIcon kind="checkout" />
           {nameElement}
         </a>
       ) : (
         <>
-          <LinkIcon kind="directory" />
+          <LinkIcon kind="checkout" />
           {nameElement}
         </>
       )}
       <CopyIconButton
         text={path}
         label={`Copy path ${path}`}
-        tooltip="Copy full path of directory"
+        tooltip="Copy full path of checkout"
       />
       {after}
     </span>

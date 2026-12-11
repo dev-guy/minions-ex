@@ -99,8 +99,8 @@ export function RepositoryIdentities({
     <div className="repository-identities">
       <h3>Repository identities</h3>
       <p className="muted">
-        The gh account that acts for each repository's work items, directories
-        and agents. A work item can choose its own.
+        The gh account that acts for each repository's work items, checkouts and
+        agents. A work item can choose its own.
       </p>
       {[...repositories]
         .sort((a, b) => a.name.localeCompare(b.name))

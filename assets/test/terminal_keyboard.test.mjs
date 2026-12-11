@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handleTerminalKey, returnsToLive } from "../js/terminal_keyboard.ts";
+import {
+  handleTerminalKey,
+  pastesImageOnly,
+  returnsToLive,
+} from "../js/terminal_keyboard.ts";
 
 function setup(overrides = {}, selection = "", applicationEscape = false) {
   const sent = [];
@@ -114,4 +118,20 @@ test("unmodified Esc and Enter return to live output", () => {
   assert.equal(returnsToLive(key("q")), false);
   for (const modifier of ["ctrlKey", "altKey", "metaKey", "shiftKey"])
     assert.equal(returnsToLive(key("Enter", { [modifier]: true })), false);
+});
+
+test("only a paste with an image and no text counts as an image paste", () => {
+  const clipboard = (text, items) => ({
+    getData: (type) => (type === "text/plain" ? text : ""),
+    items,
+  });
+  const image = { kind: "file", type: "image/png" };
+  assert.equal(pastesImageOnly(clipboard("", [image])), true);
+  assert.equal(pastesImageOnly(clipboard("caption", [image])), false);
+  assert.equal(pastesImageOnly(clipboard("", [])), false);
+  assert.equal(
+    pastesImageOnly(clipboard("", [{ kind: "file", type: "application/pdf" }])),
+    false,
+  );
+  assert.equal(pastesImageOnly(null), false);
 });

@@ -19,7 +19,7 @@ defmodule Minions.Agents.Actions do
 
   alias Minions.Workflow.{
     Reservation,
-    WorkingDirectory,
+    Checkout,
     WorkItem,
     Repository,
     Ticket,
@@ -59,11 +59,11 @@ defmodule Minions.Agents.Actions do
     # Closed sessions never get a color, so assigning one would recompute it on every poll.
     sessions = SessionColor.assign_missing(open, &update(&1, %{color: &2})) ++ closed
 
-    occupied_directories =
+    occupied_checkouts =
       Session
       |> Ash.Query.filter(owner_id != ^actor.id and is_nil(closed_at))
       |> Ash.read!()
-      |> Enum.map(& &1.directory_id)
+      |> Enum.map(& &1.checkout_id)
       |> Enum.uniq()
 
     runs = index_by(ActionRun, :session_id, Enum.map(sessions, & &1.id))
@@ -72,7 +72,7 @@ defmodule Minions.Agents.Actions do
     tickets = index_by(Ticket, :id, Enum.map(Map.values(items), & &1.ticket_id))
 
     %{
-      occupied_directories: occupied_directories,
+      occupied_checkouts: occupied_checkouts,
       runs:
         sessions
         |> Enum.map(fn session ->
@@ -90,8 +90,8 @@ defmodule Minions.Agents.Actions do
     }
   end
 
-  defp execute("directory_conversations", %{"directory_id" => id} = params, actor) do
-    directory = get(WorkingDirectory, id)
+  defp execute("checkout_conversations", %{"checkout_id" => id} = params, actor) do
+    checkout = get(Checkout, id)
     offset = params["offset"] || 0
     unless is_integer(offset) and offset >= 0, do: fail("invalid_offset", "Invalid session page.")
 
@@ -104,7 +104,7 @@ defmodule Minions.Agents.Actions do
 
     shells =
       ShellSession
-      |> Ash.Query.filter(directory_id == ^id and owner_id == ^owner_id and is_nil(closed_at))
+      |> Ash.Query.filter(checkout_id == ^id and owner_id == ^owner_id and is_nil(closed_at))
       |> Ash.read!()
       |> Enum.filter(&Runtime.alive?(&1.tmux_name))
       |> Enum.map(&{&1.inserted_at, &1.id, {:shell, &1}})
@@ -115,7 +115,7 @@ defmodule Minions.Agents.Actions do
       |> Enum.drop(offset)
       |> Enum.take(11)
 
-    rows = for {_, _, entry} <- Enum.take(entries, 10), do: conversation_row(directory, entry)
+    rows = for {_, _, entry} <- Enum.take(entries, 10), do: conversation_row(checkout, entry)
     %{rows: rows, has_more: length(entries) > 10}
   end
 
@@ -127,19 +127,19 @@ defmodule Minions.Agents.Actions do
 
     rows =
       Session
-      |> Ash.Query.filter(id in ^ids and owner_id == ^owner_id and not is_nil(directory_id))
+      |> Ash.Query.filter(id in ^ids and owner_id == ^owner_id and not is_nil(checkout_id))
       |> Ash.read!()
-      |> Enum.group_by(& &1.directory_id)
-      |> Enum.flat_map(fn {directory_id, sessions} ->
-        directory = get(WorkingDirectory, directory_id)
-        launches = launches(directory_id, actor)
+      |> Enum.group_by(& &1.checkout_id)
+      |> Enum.flat_map(fn {checkout_id, sessions} ->
+        checkout = get(Checkout, checkout_id)
+        launches = launches(checkout_id, actor)
         newest = Map.new(newest_launches(launches), &{conversation_key(&1), &1})
 
         for session <- sessions,
             launch = Enum.find(launches, fn {s, _, _, _} -> s.id == session.id end) do
-          directory
+          checkout
           |> conversation_row({:agent, newest[conversation_key(launch)]})
-          |> Map.merge(%{for_session_id: session.id, directory_id: directory_id})
+          |> Map.merge(%{for_session_id: session.id, checkout_id: checkout_id})
         end
       end)
 
@@ -149,7 +149,7 @@ defmodule Minions.Agents.Actions do
   defp execute("resume_conversation", %{"session_id" => id} = params, actor) do
     source = owned!(id, actor.id)
     # Serialize per checkout and owner, including double clicks from different tabs.
-    :global.trans({{__MODULE__, actor.id, source.directory_id}, self()}, fn ->
+    :global.trans({{__MODULE__, actor.id, source.checkout_id}, self()}, fn ->
       resume_conversation!(source, Map.take(params, ["model", "effort", "yolo"]), actor)
     end)
   end
@@ -247,7 +247,7 @@ defmodule Minions.Agents.Actions do
       end
 
     settings = launch_settings(actor, harness, params["key"] || "plain", params)
-    {_item, _reservation, directory} = params |> launch_target() |> launch_context()
+    {_item, _reservation, checkout} = params |> launch_target() |> launch_context()
 
     run =
       Map.merge(settings, %{
@@ -262,7 +262,7 @@ defmodule Minions.Agents.Actions do
       })
 
     hooks = Minions.Agents.Notifications.launch(harness.key)
-    argv = Runtime.agent_argv(run, directory.path, (hooks && hooks.args) || [])
+    argv = Runtime.agent_argv(run, checkout.path, (hooks && hooks.args) || [])
 
     typed =
       case Harnesses.adapter!(harness.key).prompt_delivery() do
@@ -286,8 +286,8 @@ defmodule Minions.Agents.Actions do
       definition.skill,
       definition.key,
       params,
-      fn item, directory, info ->
-        base = SkillContext.build(item, directory, info)
+      fn item, checkout, info ->
+        base = SkillContext.build(item, checkout, info)
         SkillContext.check_requirements!(definition, base)
         {context, options, _} = SkillContext.prepare(definition, base, strict: true)
         values = SkillForm.validate!(definition, params["values"], context, options)
@@ -319,7 +319,7 @@ defmodule Minions.Agents.Actions do
 
   # A plain run's skill is "plain".
   defp execute("start_harness", %{"work_item_id" => id} = params, actor) do
-    start_run(actor, id, "plain", "plain", params, fn item, _directory, info ->
+    start_run(actor, id, "plain", "plain", params, fn item, _checkout, info ->
       %{
         branch: info.branch,
         repository: get(Repository, item.repository_id).name,
@@ -328,8 +328,8 @@ defmodule Minions.Agents.Actions do
     end)
   end
 
-  defp execute("start_harness", %{"directory_id" => id} = params, actor) do
-    start_run(actor, {:directory, id}, "plain", "plain", params, fn _item, _directory, info ->
+  defp execute("start_harness", %{"checkout_id" => id} = params, actor) do
+    start_run(actor, {:checkout, id}, "plain", "plain", params, fn _item, _checkout, info ->
       %{branch: info.branch, repository: Map.get(info, :name)}
     end)
   end
@@ -347,7 +347,7 @@ defmodule Minions.Agents.Actions do
 
         reservation = session.reservation_id && get(Reservation, session.reservation_id)
         item = reservation && get(WorkItem, reservation.work_item_id)
-        directory = get(WorkingDirectory, session.directory_id)
+        checkout = get(Checkout, session.checkout_id)
 
         label = Harnesses.label(run.agent)
 
@@ -355,10 +355,10 @@ defmodule Minions.Agents.Actions do
         unless Harnesses.get(run.agent) && Harnesses.capabilities(run.agent).retry,
           do: fail("retry_unsupported", "Start a new #{label} session instead.")
 
-        if directory.removed_at,
-          do: fail("directory_removed", "Restore this directory before retrying #{label}.")
+        if checkout.removed_at,
+          do: fail("checkout_removed", "Restore this checkout before retrying #{label}.")
 
-        info = Minions.LocalGit.Discovery.validate!(directory)
+        info = Minions.LocalGit.Discovery.validate!(checkout)
 
         unless Runtime.plain?(run) do
           unless Map.has_key?(run.inputs, "arguments"),
@@ -368,7 +368,7 @@ defmodule Minions.Agents.Actions do
 
           current =
             item
-            |> SkillContext.build(directory, info)
+            |> SkillContext.build(checkout, info)
             |> SkillContext.resolve!(Map.keys(stored))
 
           if Enum.any?(stored, fn {key, value} -> current[key] != value end),
@@ -508,8 +508,8 @@ defmodule Minions.Agents.Actions do
 
   # Correlate only IDs already accepted by the launch-scoped hook ingester.
   # A resumed launch keeps its target even if it hasn't emitted a hook yet.
-  defp conversations(directory_id, actor) do
-    directory_id
+  defp conversations(checkout_id, actor) do
+    checkout_id
     |> launches(actor)
     |> newest_launches()
     |> Enum.sort_by(
@@ -525,13 +525,13 @@ defmodule Minions.Agents.Actions do
   # Takes launches newest first and keeps each conversation's first.
   defp newest_launches(launches), do: Enum.uniq_by(launches, &conversation_key/1)
 
-  # Every launch in a directory with its conversation ID, newest first.
-  defp launches(directory_id, actor) do
+  # Every launch in a checkout with its conversation ID, newest first.
+  defp launches(checkout_id, actor) do
     owner_id = actor.id
 
     sessions =
       Session
-      |> Ash.Query.filter(directory_id == ^directory_id and owner_id == ^owner_id)
+      |> Ash.Query.filter(checkout_id == ^checkout_id and owner_id == ^owner_id)
       |> Ash.read!()
 
     ids = Enum.map(sessions, & &1.id)
@@ -561,14 +561,14 @@ defmodule Minions.Agents.Actions do
     )
   end
 
-  defp conversation_row(directory, {:agent, {session, run, conversation, at}}) do
+  defp conversation_row(checkout, {:agent, {session, run, conversation, at}}) do
     snapshot(session, run)
     |> Map.take([:session_id, :name, :agent, :ticket, :status, :model, :effort, :yolo])
     |> Map.merge(%{
       kind: "agent",
       branch: run.inputs["branch"],
       last_interaction_at: at,
-      conversation_action: conversation_action(directory, session, run, conversation)
+      conversation_action: conversation_action(checkout, session, run, conversation)
     })
   end
 
@@ -589,15 +589,15 @@ defmodule Minions.Agents.Actions do
     }
   end
 
-  defp conversation_action(directory, session, run, id) do
+  defp conversation_action(checkout, session, run, id) do
     harness = Harnesses.get(run.agent)
 
     cond do
       live_conversation?(session, run) ->
         "open"
 
-      directory.removed_at ->
-        "directory_removed"
+      checkout.removed_at ->
+        "checkout_removed"
 
       run.status in ["starting", "resetting"] ->
         "starting"
@@ -611,7 +611,7 @@ defmodule Minions.Agents.Actions do
       not match?({:ok, _}, Ecto.UUID.cast(id)) ->
         "missing_id"
 
-      not is_binary(run.inputs["branch"]) and directory.repository_id ->
+      not is_binary(run.inputs["branch"]) and checkout.repository_id ->
         "unknown_branch"
 
       true ->
@@ -627,19 +627,19 @@ defmodule Minions.Agents.Actions do
   defp live_conversation?(_, _), do: false
 
   defp resume_conversation!(source, choices, actor) do
-    directory = get(WorkingDirectory, source.directory_id)
+    checkout = get(Checkout, source.checkout_id)
 
     {session, run, id, _} =
-      Enum.find(conversations(directory.id, actor), fn {session, _, _, _} ->
+      Enum.find(conversations(checkout.id, actor), fn {session, _, _, _} ->
         session.id == source.id
       end) || fail("stale_conversation", "Refresh the list and select the latest session.")
 
-    case conversation_action(directory, session, run, id) do
+    case conversation_action(checkout, session, run, id) do
       "open" ->
         snapshot(session, run)
 
       "resume" ->
-        target = {:resume, directory.id, session.reservation_id}
+        target = {:resume, checkout.id, session.reservation_id}
         # The operator's choices, else the conversation's own model, effort and
         # YOLO mode rather than the plain profile's. An effort the harness no
         # longer offers falls back to the profile's.
@@ -653,7 +653,7 @@ defmodule Minions.Agents.Actions do
           )
           |> Map.merge(choices)
 
-        start_run(actor, target, "plain", "plain", params, fn _item, _directory, info ->
+        start_run(actor, target, "plain", "plain", params, fn _item, _checkout, info ->
           unless info.branch == run.inputs["branch"],
             do: fail("branch_changed", "Switch to #{run.inputs["branch"]} before resuming.")
 
@@ -700,23 +700,23 @@ defmodule Minions.Agents.Actions do
 
     {session, run, cwd} =
       case transaction(fn ->
-             {item, reservation, directory} = launch_context(item_id)
+             {item, reservation, checkout} = launch_context(item_id)
 
-             if directory.removed_at,
+             if checkout.removed_at,
                do:
                  fail(
-                   "directory_removed",
-                   "Restore this directory before starting #{harness.label}."
+                   "checkout_removed",
+                   "Restore this checkout before starting #{harness.label}."
                  )
 
              if item && item.preparation == "running",
                do: fail("preparation_running", "Wait for branch preparation to finish.")
 
-             info = Minions.LocalGit.Discovery.validate!(directory)
+             info = Minions.LocalGit.Discovery.validate!(checkout)
 
              inputs =
                item
-               |> inputs_for.(directory, info)
+               |> inputs_for.(checkout, info)
                |> Map.put(:additional_prompt, additional_prompt)
 
              Minions.Workflow.Model.remember!(harness, settings.model)
@@ -724,10 +724,10 @@ defmodule Minions.Agents.Actions do
              session =
                create(Session, %{
                  reservation_id: reservation && reservation.id,
-                 directory_id: directory.id,
+                 checkout_id: checkout.id,
                  owner_id: actor.id,
                  color:
-                   SessionColor.pick(Minions.Agents.DirectorySessions.open_colors(directory.id)),
+                   SessionColor.pick(Minions.Agents.CheckoutSessions.open_colors(checkout.id)),
                  tmux_name: "agent-" <> Ash.UUID.generate(),
                  launch_id: notifications && notifications.launch_id
                })
@@ -747,7 +747,7 @@ defmodule Minions.Agents.Actions do
              remember_fullscreen!(actor, agent, settings.fullscreen)
              remember_profile!(profile_base, harness, configured, settings)
 
-             {session, run, directory.path}
+             {session, run, checkout.path}
            end) do
         {:ok, data} -> data
         {:error, error} -> raise error
@@ -809,31 +809,31 @@ defmodule Minions.Agents.Actions do
     end
   end
 
-  # Skill actions run on a ticket's reserved checkout, or on any directory when
+  # Skill actions run on a ticket's reserved checkout, or on any checkout when
   # launched without one.
   defp launch_target(%{"work_item_id" => id}) when is_binary(id), do: id
-  defp launch_target(%{"directory_id" => id}) when is_binary(id), do: {:directory, id}
-  defp launch_target(_), do: fail("invalid_target", "Choose a directory to start this action.")
+  defp launch_target(%{"checkout_id" => id}) when is_binary(id), do: {:checkout, id}
+  defp launch_target(_), do: fail("invalid_target", "Choose a checkout to start this action.")
 
   # The workspace values a skill form starts from, read from the checkout as a start would.
-  defp skill_context({item, _reservation, directory}),
-    do: SkillContext.build(item, directory, Minions.LocalGit.Discovery.validate!(directory))
+  defp skill_context({item, _reservation, checkout}),
+    do: SkillContext.build(item, checkout, Minions.LocalGit.Discovery.validate!(checkout))
 
   defp launch_context({:resume, id, reservation_id}) do
-    current = find(Reservation, directory_id: id, released_at: nil)
+    current = find(Reservation, checkout_id: id, released_at: nil)
     reservation = reservation_id && get(Reservation, reservation_id)
 
     if reservation && (!current || current.work_item_id != reservation.work_item_id),
-      do: fail("reservation_changed", "The directory is no longer reserved for this work item.")
+      do: fail("reservation_changed", "The checkout is no longer reserved for this work item.")
 
     item = current && get(WorkItem, current.work_item_id)
-    {item, reservation && current, get(WorkingDirectory, id)}
+    {item, reservation && current, get(Checkout, id)}
   end
 
-  defp launch_context({:directory, id}) do
-    reservation = find(Reservation, directory_id: id, released_at: nil)
+  defp launch_context({:checkout, id}) do
+    reservation = find(Reservation, checkout_id: id, released_at: nil)
     item = reservation && get(WorkItem, reservation.work_item_id)
-    {item, nil, get(WorkingDirectory, id)}
+    {item, nil, get(Checkout, id)}
   end
 
   defp launch_context(item_id) do
@@ -841,9 +841,9 @@ defmodule Minions.Agents.Actions do
 
     reservation =
       find(Reservation, work_item_id: item.id, released_at: nil) ||
-        fail("not_reserved", "Reserve a directory first.")
+        fail("not_reserved", "Reserve a checkout first.")
 
-    {item, reservation, get(WorkingDirectory, reservation.directory_id)}
+    {item, reservation, get(Checkout, reservation.checkout_id)}
   end
 
   def close!(session) do
@@ -944,14 +944,14 @@ defmodule Minions.Agents.Actions do
   def finish_retry(id, {:error, message}),
     do: update(get(ActionRun, id), %{status: "failed", error: message})
 
-  # An agent acts as its work item's gh identity, else its directory's.
+  # An agent acts as its work item's gh identity, else its checkout's.
   defp identity_env(session) do
     reservation = session.reservation_id && get(Reservation, session.reservation_id)
 
     Minions.Integrations.GitHubIdentity.env(
       if reservation,
         do: get(WorkItem, reservation.work_item_id),
-        else: get(WorkingDirectory, session.directory_id)
+        else: get(Checkout, session.checkout_id)
     )
   end
 
@@ -982,7 +982,7 @@ defmodule Minions.Agents.Actions do
       color: session.color,
       reservation_id: session.reservation_id,
       work_item_id: item && item.id,
-      directory_id: session.directory_id,
+      checkout_id: session.checkout_id,
       ticket: ticket && %{identifier: ticket.identifier, url: ticket.url, title: ticket.title},
       status: run.status,
       skill: run.skill,

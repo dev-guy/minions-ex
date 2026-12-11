@@ -32,7 +32,7 @@ defmodule Minions.Workflow.Recommendations do
       cond do
         item.status == "merged" ->
           {if(reservation,
-             do: "Unreserve the directory when you are finished",
+             do: "Unreserve the checkout when you are finished",
              else: "Work complete"
            ), "You", nil}
 
@@ -67,7 +67,7 @@ defmodule Minions.Workflow.Recommendations do
            "approved"}
 
         item.status == "new" && is_nil(reservation) ->
-          {"Reserve a directory", "You", nil}
+          {"Reserve a checkout", "You", nil}
 
         item.status == "new" && is_nil(item.branch) ->
           {"Prepare the ticket branch", "You", nil}

@@ -79,10 +79,10 @@ export async function loadDashboardReference() {
 }
 export async function loadWorkspace() {
   const h = { headers: headers() };
-  const [directories, items, reservations, prs, recommendations, prReports] =
+  const [checkouts, items, reservations, prs, recommendations, prReports] =
     await Promise.all([
       unwrap(
-        rpc.listWorkingDirectories({
+        rpc.listCheckouts({
           ...h,
           fields: [
             "id",
@@ -154,7 +154,7 @@ export async function loadWorkspace() {
           ...h,
           fields: [
             "id",
-            "directoryId",
+            "checkoutId",
             "workItemId",
             "releasedAt",
             "insertedAt",
@@ -206,14 +206,14 @@ export async function loadWorkspace() {
         }),
       ),
     ]);
-  return { directories, items, reservations, prs, recommendations, prReports };
+  return { checkouts, items, reservations, prs, recommendations, prReports };
 }
 type TicketListOptions = {
   identifier?: string;
   linearStatus?: string;
   cycle?: string;
   archived?: boolean;
-  hasDirectory?: boolean;
+  hasCheckout?: boolean;
   // Columns in precedence order; a leading "-" sorts descending.
   sort?: string[];
 };
@@ -246,12 +246,22 @@ export async function loadTicketPage(
       page: { limit: 25, offset, count: true },
     }),
   );
-  const [statuses, cycles] = await Promise.all([
+  const [statuses, cycles, all] = await Promise.all([
     unwrap(rpc.ticketStatusOptions({ ...h, fields: ["linearStatus"] })),
     unwrap(rpc.ticketCycleOptions({ ...h, fields: ["cycle"] })),
+    // Every tracked ticket, unfiltered, for "X of Y".
+    unwrap(
+      rpc.listTickets({
+        ...h,
+        fields: ["id"],
+        input: {},
+        page: { limit: 1, count: true },
+      }),
+    ),
   ]);
   return {
     ...page,
+    total: all.count ?? page.count,
     cycleOptions: cycles.flatMap((ticket) =>
       ticket.cycle ? [ticket.cycle] : [],
     ),
@@ -347,6 +357,7 @@ export async function loadDashboard(
           results: [],
           count: 0,
           hasMore: false,
+          total: 0,
           linearStatuses: [] as string[],
           cycleOptions: [] as string[],
         }),
@@ -359,7 +370,7 @@ export async function loadDashboard(
     agentSettings,
     reviewCheck,
   } = reference;
-  const { directories, items, reservations, prs, recommendations, prReports } =
+  const { checkouts, items, reservations, prs, recommendations, prReports } =
     workspace;
   const { cycles, events } = historyItemIds.length
     ? await cache.fetchQuery({
@@ -413,10 +424,8 @@ export async function loadDashboard(
     ticketPage,
     tickets,
     repositories,
-    directories: directories.filter((directory) => !directory.removedAt),
-    removedDirectories: directories.filter(
-      (directory) => !!directory.removedAt,
-    ),
+    checkouts: checkouts.filter((checkout) => !checkout.removedAt),
+    removedCheckouts: checkouts.filter((checkout) => !!checkout.removedAt),
     items,
     reservations,
     prs,
@@ -435,7 +444,7 @@ export type Dashboard = Awaited<ReturnType<typeof loadDashboard>>;
 export type Ticket = Dashboard["tickets"][number];
 export type WorkItem = Dashboard["items"][number];
 export type PrReport = Dashboard["prReports"][number];
-// A work item's or directory's view of its PR's report. `id` is the subject's, so
+// A work item's or checkout's view of its PR's report. `id` is the subject's, so
 // DOM ids stay unique; the URL fields say which PR the report describes.
 export type ReviewSubject = Partial<Omit<PrReport, "id" | "url">> & {
   id: string;

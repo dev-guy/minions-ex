@@ -1,17 +1,17 @@
 defmodule Minions.Integrations.PrHealth do
   @moduledoc """
   Refreshes the checks and merge conflicts on PR reports through gh, without running
-  an agent. Covers work items' open PRs and directories' open PRs, Linear ticket or not.
+  an agent. Covers work items' open PRs and checkouts' open PRs, Linear ticket or not.
   """
   import Minions.Workflow.Store
-  alias Minions.Workflow.{PullRequest, ReviewCheck, WorkItem, WorkingDirectory}
+  alias Minions.Workflow.{PullRequest, ReviewCheck, WorkItem, Checkout}
   alias Minions.LocalGit.Command
 
   @finished ["MERGED", "CLOSED"]
 
-  @doc "Refreshes each open PR once, as the first work item or directory showing it."
-  def sync(items, directories \\ []) do
-    (Enum.filter(items, &open_pr?/1) ++ Enum.filter(directories, &open_pr?/1))
+  @doc "Refreshes each open PR once, as the first work item or checkout showing it."
+  def sync(items, checkouts \\ []) do
+    (Enum.filter(items, &open_pr?/1) ++ Enum.filter(checkouts, &open_pr?/1))
     |> Enum.uniq_by(&url/1)
     |> Enum.reduce(0, fn subject, failures ->
       try do
@@ -24,8 +24,8 @@ defmodule Minions.Integrations.PrHealth do
   end
 
   # Merged and closed PRs have no checks or conflicts worth refreshing.
-  defp open_pr?(%WorkingDirectory{} = directory),
-    do: directory.pr_url && is_nil(directory.pr_error) && directory.pr_state not in @finished
+  defp open_pr?(%Checkout{} = checkout),
+    do: checkout.pr_url && is_nil(checkout.pr_error) && checkout.pr_state not in @finished
 
   defp open_pr?(item) do
     case find(PullRequest, work_item_id: item.id) do
@@ -63,7 +63,7 @@ defmodule Minions.Integrations.PrHealth do
     end
   end
 
-  defp reload(%WorkingDirectory{id: id}), do: get(WorkingDirectory, id)
+  defp reload(%Checkout{id: id}), do: get(Checkout, id)
   defp reload(%WorkItem{id: id}), do: get(WorkItem, id)
 
   def fetch(url, env) do

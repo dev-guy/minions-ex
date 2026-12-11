@@ -1,8 +1,6 @@
-export function scrollToWorkspaceDirectory(hash: string) {
+export function scrollToWorkspaceCheckout(hash: string) {
   if (
-    !/^#((workspace|directories|tickets)-directory-|pull-request-row-)/.test(
-      hash,
-    )
+    !/^#((workspace|checkouts|tickets)-checkout-|pull-request-row-)/.test(hash)
   )
     return;
   const row = document.getElementById(hash.slice(1));
@@ -16,7 +14,7 @@ export function scrollToWorkspaceDirectory(hash: string) {
         ?.getBoundingClientRect().height || 0;
     const headerHeight =
       scroller.querySelector("thead")?.getBoundingClientRect().height || 0;
-    // The view's tab bar, as in Directories and Tickets, sticks under the app
+    // The view's tab bar, as in Checkouts and Tickets, sticks under the app
     // header too.
     const tabBarHeight =
       row
@@ -25,8 +23,8 @@ export function scrollToWorkspaceDirectory(hash: string) {
         ?.getBoundingClientRect().height || 0;
     const navigationHeight =
       scroller
-        .closest(".directory-panel")
-        ?.querySelector(".workspace-directory-navigation")
+        .closest(".checkout-panel")
+        ?.querySelector(".workspace-checkout-navigation")
         ?.getBoundingClientRect().height || 0;
     window.scrollTo({
       top:

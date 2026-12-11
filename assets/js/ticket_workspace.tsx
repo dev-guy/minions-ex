@@ -4,7 +4,7 @@ import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 import { rpc, headers, unwrap, type Dashboard, type Ticket } from "./api";
 
 type Folder = { id: string; name: string; children?: Folder[] };
-type Directory = {
+type Checkout = {
   path: string;
   kind: "checkout" | "empty" | "nonempty";
   repository: string | null;
@@ -76,12 +76,12 @@ export function TicketWorkspace({
       numeric: true,
     }),
   );
-  const directory = useQuery({
-    queryKey: ["workspace-directory", path],
+  const checkout = useQuery({
+    queryKey: ["workspace-checkout", path],
     queryFn: async () =>
       (await unwrap(
-        rpc.browseWorkspaceDirectory({ headers: headers(), input: { path } }),
-      )) as Directory,
+        rpc.browseWorkspaceCheckout({ headers: headers(), input: { path } }),
+      )) as Checkout,
     enabled: !!path,
     retry: false,
     staleTime: 0,
@@ -91,11 +91,11 @@ export function TicketWorkspace({
     return () => dialog.current?.close();
   }, []);
   useEffect(() => {
-    if (directory.data) {
-      const data = directory.data;
+    if (checkout.data) {
+      const data = checkout.data;
       setChildren((current) => ({ ...current, [path]: data.children }));
     }
-  }, [directory.data, path]);
+  }, [checkout.data, path]);
   useEffect(() => {
     // A newly loaded child may not have been visible when Arborist first selected it.
     if (path)
@@ -119,11 +119,11 @@ export function TicketWorkspace({
     if (busy) return;
     try {
       const listing = (await unwrap(
-        rpc.browseWorkspaceDirectory({
+        rpc.browseWorkspaceCheckout({
           headers: headers(),
           input: { path: folderPath },
         }),
-      )) as Directory;
+      )) as Checkout;
       setChildren((current) => ({
         ...current,
         [folderPath]: listing.children,
@@ -139,14 +139,14 @@ export function TicketWorkspace({
     children: (children[folder.id] || []).map(folders),
   });
   const data = roots.map((root) => folders({ id: root.path, name: root.path }));
-  const current = directory.data;
+  const current = checkout.data;
   const adding = !ticket && mode === "add";
   const checkingOut = !ticket && mode === "checkout";
   const valid =
     !!current &&
     (adding || current.kind !== "nonempty") &&
-    !directory.isFetching &&
-    !directory.isError;
+    !checkout.isFetching &&
+    !checkout.isError;
   return (
     <dialog
       ref={dialog}
@@ -160,12 +160,12 @@ export function TicketWorkspace({
     >
       <h2 id="ticket-workspace-title">
         {ticket
-          ? `Choose a directory · ${ticket.identifier}`
+          ? `Choose a checkout · ${ticket.identifier}`
           : adding
-            ? "Add directory"
+            ? "Add checkout"
             : checkingOut
               ? "Checkout repository"
-              : "Create directory"}
+              : "Create checkout"}
       </h2>
       {ticket && <p>{ticket.title}</p>}
       <p>
@@ -177,12 +177,13 @@ export function TicketWorkspace({
       </p>
       {roots.length === 0 ? (
         <p role="status">
-          Add an enabled scan root in Directories before choosing a folder.
+          Add an enabled directory in Settings → Directories before choosing a
+          folder.
         </p>
       ) : (
         <div
-          className="workspace-directory-picker"
-          aria-label="Workspace directories"
+          className="workspace-checkout-picker"
+          aria-label="Workspace checkouts"
           aria-busy={busy}
         >
           <Tree<Folder>
@@ -207,21 +208,21 @@ export function TicketWorkspace({
         </div>
       )}
       {path && (
-        <p className="workspace-directory-path">
-          <strong>Selected directory</strong>
+        <p className="workspace-checkout-path">
+          <strong>Selected checkout</strong>
           <code>{path}</code>
         </p>
       )}
-      {directory.isFetching && <p role="status">Checking folder…</p>}
-      {directory.isError && (
+      {checkout.isFetching && <p role="status">Checking folder…</p>}
+      {checkout.isError && (
         <p role="alert">
-          {directory.error.message}{" "}
-          <button type="button" onClick={() => void directory.refetch()}>
+          {checkout.error.message}{" "}
+          <button type="button" onClick={() => void checkout.refetch()}>
             Retry
           </button>
         </p>
       )}
-      {current && !directory.isError && !directory.isFetching && (
+      {current && !checkout.isError && !checkout.isFetching && (
         <>
           {current.kind === "checkout" && (
             <p>
@@ -254,17 +255,17 @@ export function TicketWorkspace({
                 setError("");
                 try {
                   const created = await unwrap(
-                    rpc.createWorkspaceDirectory({
+                    rpc.createWorkspaceCheckout({
                       headers: headers(),
                       input: { parent: path, name: folderName },
                     }),
                   );
                   const listing = (await unwrap(
-                    rpc.browseWorkspaceDirectory({
+                    rpc.browseWorkspaceCheckout({
                       headers: headers(),
                       input: { path },
                     }),
-                  )) as Directory;
+                  )) as Checkout;
                   setChildren((current) => ({
                     ...current,
                     [path]: listing.children,
@@ -367,7 +368,7 @@ export function TicketWorkspace({
                 )}
                 {item.branch_mismatch && (
                   <small>
-                    The selected directory is on another branch. Reserving
+                    The selected checkout is on another branch. Reserving
                     preserves both branches.
                   </small>
                 )}
@@ -418,7 +419,7 @@ export function TicketWorkspace({
             try {
               if (adding) {
                 await unwrap(
-                  rpc.addWorkspaceDirectory({
+                  rpc.addWorkspaceCheckout({
                     headers: headers(),
                     input: { path },
                   }),
@@ -429,7 +430,7 @@ export function TicketWorkspace({
               }
               if (!ticket) {
                 await unwrap(
-                  rpc.prepareWorkspaceDirectory({
+                  rpc.prepareWorkspaceCheckout({
                     headers: headers(),
                     input: { path, repositoryId: repositoryId || undefined },
                   }),
@@ -454,7 +455,7 @@ export function TicketWorkspace({
                 setChoices(result.work_items as Choice[]);
                 setChoice("");
                 // A clone may now exist: inspect again before the next submission.
-                await directory.refetch();
+                await checkout.refetch();
               } else {
                 done();
                 close();
@@ -465,7 +466,7 @@ export function TicketWorkspace({
                   ? error.message
                   : "Could not start workspace",
               );
-              await directory.refetch();
+              await checkout.refetch();
             } finally {
               setBusy(false);
             }
@@ -474,7 +475,7 @@ export function TicketWorkspace({
           {busy
             ? "Working…"
             : adding
-              ? "Add directory"
+              ? "Add checkout"
               : current?.kind === "empty"
                 ? ticket
                   ? "Clone and reserve"
@@ -482,8 +483,8 @@ export function TicketWorkspace({
                     ? "Checkout repository"
                     : "Clone repository"
                 : ticket
-                  ? "Reserve directory"
-                  : "Add directory"}
+                  ? "Reserve checkout"
+                  : "Add checkout"}
         </button>
       </div>
     </dialog>

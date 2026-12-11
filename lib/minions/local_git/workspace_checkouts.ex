@@ -1,8 +1,8 @@
-defmodule Minions.LocalGit.WorkspaceDirectories do
-  @moduledoc "Browses and prepares ticket directories beneath enabled scan roots."
+defmodule Minions.LocalGit.WorkspaceCheckouts do
+  @moduledoc "Browses and prepares ticket checkouts beneath enabled scan roots."
   import Minions.Workflow.Store
   alias Minions.LocalGit.{Command, Discovery, Paths}
-  alias Minions.Workflow.{Repository, Reservation, WorkingDirectory}
+  alias Minions.Workflow.{Repository, Reservation, Checkout}
 
   def browse_scan_roots(path) do
     path = Paths.canonical!(path || System.user_home!())
@@ -21,7 +21,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
   def browse(path) do
     path = directory!(path)
     entries = entries!(path)
-    info = Discovery.inspect_directory(path)
+    info = Discovery.inspect_checkout(path)
 
     children =
       entries
@@ -68,7 +68,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
     path = directory!(path)
 
     :global.trans({{__MODULE__, path}, self()}, fn ->
-      case Discovery.inspect_directory(path) do
+      case Discovery.inspect_checkout(path) do
         nil -> clone!(path, repository_id)
         info -> register!(info)
       end
@@ -80,20 +80,20 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
     entries!(path)
 
     :global.trans({{__MODULE__, path}, self()}, fn ->
-      case Discovery.inspect_directory(path) do
-        nil -> register_directory!(path)
+      case Discovery.inspect_checkout(path) do
+        nil -> register_checkout!(path)
         info -> register!(info)
       end
     end)
   end
 
-  defp register_directory!(path) do
-    {:ok, directory} =
+  defp register_checkout!(path) do
+    {:ok, checkout} =
       transaction(fn ->
-        existing = find(WorkingDirectory, path: path)
+        existing = find(Checkout, path: path)
 
         if existing && existing.removed_at,
-          do: fail("directory_removed", "Restore this directory before adding it again.")
+          do: fail("checkout_removed", "Restore this checkout before adding it again.")
 
         if existing && existing.repository_id,
           do:
@@ -102,7 +102,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
               "This registered checkout is no longer a supported GitHub checkout."
             )
 
-        upsert(WorkingDirectory, [path: path], %{
+        upsert(Checkout, [path: path], %{
           path: path,
           kind: "directory",
           title: (existing && existing.title) || Path.basename(path),
@@ -112,7 +112,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
         })
       end)
 
-    directory
+    checkout
   end
 
   defp clone!(path, repository_id) do
@@ -144,7 +144,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
          ) do
       {_, 0} ->
         info =
-          Discovery.inspect_directory(path) ||
+          Discovery.inspect_checkout(path) ||
             fail("invalid_checkout", "The cloned repository could not be verified.")
 
         register!(info)
@@ -158,7 +158,7 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
   end
 
   defp register!(info) do
-    {:ok, directory} =
+    {:ok, checkout} =
       transaction(fn ->
         repository =
           upsert(Repository, [name: info.name], %{
@@ -167,13 +167,13 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
             default_branch: "main"
           })
 
-        existing = find(WorkingDirectory, path: info.path)
+        existing = find(Checkout, path: info.path)
 
         if existing && existing.removed_at,
-          do: fail("directory_removed", "Restore this directory in Settings before reserving it.")
+          do: fail("checkout_removed", "Restore this checkout in Settings before reserving it.")
 
-        if existing && find(Reservation, directory_id: existing.id, released_at: nil),
-          do: fail("directory_reserved", "This directory is already reserved.")
+        if existing && find(Reservation, checkout_id: existing.id, released_at: nil),
+          do: fail("checkout_reserved", "This checkout is already reserved.")
 
         attrs =
           info
@@ -186,10 +186,10 @@ defmodule Minions.LocalGit.WorkspaceDirectories do
             title: (existing && existing.title) || Path.basename(info.path)
           })
 
-        upsert(WorkingDirectory, [path: info.path], attrs)
+        upsert(Checkout, [path: info.path], attrs)
       end)
 
-    directory
+    checkout
   end
 
   defp directory!(path) do

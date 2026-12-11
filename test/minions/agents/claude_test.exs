@@ -1,7 +1,7 @@
 defmodule Minions.Agents.ClaudeTest do
   use Minions.DataCase, async: false
   alias Minions.Agents.{Actions, ActionRun, Runtime, Session}
-  alias Minions.Workflow.{Repository, Reservation, Store, Ticket, WorkingDirectory, WorkItem}
+  alias Minions.Workflow.{Repository, Reservation, Store, Ticket, Checkout, WorkItem}
   alias Minions.LocalGit.{Command, Paths}
 
   @moduletag skip: is_nil(System.find_executable("tmux"))
@@ -13,10 +13,10 @@ defmodule Minions.Agents.ClaudeTest do
     root = Path.join(System.tmp_dir!(), "minions-claude-#{Ash.UUID.generate()}")
     File.mkdir_p!(root)
     root = Paths.canonical!(root)
-    checkout = Path.join(root, "checkout")
-    File.mkdir_p!(checkout)
-    Command.git!(checkout, ["init", "-b", "main"])
-    Command.git!(checkout, ["remote", "add", "origin", "https://github.com/example/claude.git"])
+    repo_path = Path.join(root, "checkout")
+    File.mkdir_p!(repo_path)
+    Command.git!(repo_path, ["init", "-b", "main"])
+    Command.git!(repo_path, ["remote", "add", "origin", "https://github.com/example/claude.git"])
     Store.create(Minions.Workflow.ScanRoot, %{path: root})
 
     repository =
@@ -25,9 +25,9 @@ defmodule Minions.Agents.ClaudeTest do
         remote: "https://github.com/example/claude.git"
       })
 
-    directory =
-      Store.create(WorkingDirectory, %{
-        path: checkout,
+    checkout =
+      Store.create(Checkout, %{
+        path: repo_path,
         kind: "clone",
         repository_id: repository.id
       })
@@ -52,7 +52,7 @@ defmodule Minions.Agents.ClaudeTest do
       File.rm_rf!(root)
     end)
 
-    %{owner: owner, directory: directory, repository: repository, root: root, launch: launch}
+    %{owner: owner, checkout: checkout, repository: repository, root: root, launch: launch}
   end
 
   test "Claude starts in the checkout with its prompt and run settings", ctx do
@@ -65,7 +65,7 @@ defmodule Minions.Agents.ClaudeTest do
                "start_harness",
                %{
                  "harness" => "claude",
-                 "directory_id" => ctx.directory.id,
+                 "checkout_id" => ctx.checkout.id,
                  "model" => "sonnet",
                  "effort" => "max",
                  "yolo" => true,
@@ -99,7 +99,7 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:ok, run} =
              Actions.run(
                "start_harness",
-               %{"harness" => "claude", "directory_id" => ctx.directory.id, "fullscreen" => true},
+               %{"harness" => "claude", "checkout_id" => ctx.checkout.id, "fullscreen" => true},
                ctx.owner
              )
 
@@ -129,7 +129,7 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:ok, run} =
              Actions.run(
                "start_harness",
-               %{"harness" => "claude", "directory_id" => ctx.directory.id},
+               %{"harness" => "claude", "checkout_id" => ctx.checkout.id},
                ctx.owner
              )
 
@@ -146,7 +146,7 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:ok, run} =
              Actions.run(
                "start_harness",
-               %{"harness" => "claude", "directory_id" => ctx.directory.id},
+               %{"harness" => "claude", "checkout_id" => ctx.checkout.id},
                ctx.owner
              )
 
@@ -162,7 +162,7 @@ defmodule Minions.Agents.ClaudeTest do
     assert {:error, %{code: "invalid_effort"}} =
              Actions.run(
                "start_harness",
-               %{"harness" => "claude", "directory_id" => ctx.directory.id, "effort" => "ultra"},
+               %{"harness" => "claude", "checkout_id" => ctx.checkout.id, "effort" => "ultra"},
                ctx.owner
              )
   end
@@ -178,7 +178,7 @@ defmodule Minions.Agents.ClaudeTest do
       })
 
     item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: ctx.repository.id})
-    Store.create(Reservation, %{work_item_id: item.id, directory_id: ctx.directory.id})
+    Store.create(Reservation, %{work_item_id: item.id, checkout_id: ctx.checkout.id})
 
     # Codex settings for the same action must not leak into the Claude run.
     Minions.Agents.Profiles.save!(

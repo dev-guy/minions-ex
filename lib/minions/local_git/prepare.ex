@@ -1,6 +1,6 @@
 defmodule Minions.LocalGit.Prepare do
   import Minions.Workflow.Store
-  alias Minions.Workflow.{Actions, WorkItem, WorkingDirectory, Ticket}
+  alias Minions.Workflow.{Actions, WorkItem, Checkout, Ticket}
   alias Minions.LocalGit.{Command, Discovery}
 
   def run(id), do: locked(id, fn -> prepare(id) end)
@@ -19,8 +19,8 @@ defmodule Minions.LocalGit.Prepare do
               Actions.active_reservation(id) ||
                 fail("not_reserved", "The reservation no longer exists.")
 
-            directory = get(WorkingDirectory, reservation.directory_id)
-            info = Discovery.validate!(directory)
+            checkout = get(Checkout, reservation.checkout_id)
+            info = Discovery.validate!(checkout)
             ticket = get(Ticket, item.ticket_id)
             succeeded = info.branch == ticket.identifier
 
@@ -60,7 +60,7 @@ defmodule Minions.LocalGit.Prepare do
   defp prepare(id) do
     # A durable running marker survives process failure. An interrupted attempt is
     # never retried automatically: its branch must first be inspected by the user.
-    {:ok, {item, directory, branch}} =
+    {:ok, {item, checkout, branch}} =
       transaction(fn ->
         item = get(WorkItem, id)
 
@@ -68,43 +68,43 @@ defmodule Minions.LocalGit.Prepare do
           do:
             fail(
               "already_prepared",
-              "Preparation already ran or was interrupted. Inspect the recorded branch and directory before further Git changes."
+              "Preparation already ran or was interrupted. Inspect the recorded branch and checkout before further Git changes."
             )
 
         reservation =
-          Actions.active_reservation(id) || fail("not_reserved", "Reserve a directory first.")
+          Actions.active_reservation(id) || fail("not_reserved", "Reserve a checkout first.")
 
-        if Minions.Agents.DirectorySessions.open_agent?(reservation.directory_id),
+        if Minions.Agents.CheckoutSessions.open_agent?(reservation.checkout_id),
           do: fail("agent_active", "Stop the agent sessions before preparing another branch.")
 
-        directory = get(WorkingDirectory, reservation.directory_id)
+        checkout = get(Checkout, reservation.checkout_id)
         ticket = get(Ticket, item.ticket_id)
 
         if not Regex.match?(~r/^[A-Z][A-Z0-9]*-\d+$/, ticket.identifier),
           do: fail("invalid_branch", "Ticket identifier must be an uppercase TEAM-number.")
 
-        safe!(directory, ticket.identifier)
+        safe!(checkout, ticket.identifier)
         update(item, %{preparation: "running", preparation_error: nil})
 
         Actions.event(item, "branch_preparation_started", %{
-          evidence: %{path: directory.path, branch: ticket.identifier}
+          evidence: %{path: checkout.path, branch: ticket.identifier}
         })
 
-        {item, directory, ticket.identifier}
+        {item, checkout, ticket.identifier}
       end)
 
     result =
       try do
         Command.git!(
-          directory.path,
+          checkout.path,
           ["fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"],
           env: Minions.Integrations.GitHubIdentity.env(item)
         )
 
-        safe!(directory, branch)
-        update_main!(directory.path)
+        safe!(checkout, branch)
+        update_main!(checkout.path)
 
-        Command.git!(directory.path, [
+        Command.git!(checkout.path, [
           "switch",
           "--no-guess",
           "--create",
@@ -124,10 +124,10 @@ defmodule Minions.LocalGit.Prepare do
         case result do
           {:ok, _} ->
             update(current, %{branch: branch, preparation: "succeeded", preparation_error: nil})
-            update(directory, %{branch: branch, dirty: false, observed_at: now()})
+            update(checkout, %{branch: branch, dirty: false, observed_at: now()})
 
             Actions.event(item, "branch_prepared", %{
-              evidence: %{branch: branch, path: directory.path}
+              evidence: %{branch: branch, path: checkout.path}
             })
 
           {:error, message} ->
@@ -185,8 +185,8 @@ defmodule Minions.LocalGit.Prepare do
     end
   end
 
-  defp safe!(directory, branch) do
-    info = Discovery.validate!(directory)
+  defp safe!(checkout, branch) do
+    info = Discovery.validate!(checkout)
 
     if info.dirty,
       do:
@@ -199,15 +199,15 @@ defmodule Minions.LocalGit.Prepare do
       ~w(MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply BISECT_LOG sequencer),
       fn marker ->
         marker_path =
-          Command.git!(directory.path, ["rev-parse", "--git-path", marker])
-          |> Path.expand(directory.path)
+          Command.git!(checkout.path, ["rev-parse", "--git-path", marker])
+          |> Path.expand(checkout.path)
 
         if File.exists?(marker_path),
           do: fail("git_operation_active", "Finish or abort the current Git operation first.")
       end
     )
 
-    case Command.git(directory.path, ["show-ref", "--verify", "--quiet", "refs/heads/#{branch}"]) do
+    case Command.git(checkout.path, ["show-ref", "--verify", "--quiet", "refs/heads/#{branch}"]) do
       {_, 0} ->
         fail(
           "branch_exists",

@@ -15,7 +15,7 @@ defmodule Minions.Integrations.RefreshScheduler do
 
     [
       github: settings.github_minutes,
-      directories: settings.directory_scan_minutes,
+      checkouts: settings.checkout_scan_minutes,
       harness_usage: settings.harness_usage_minutes,
       # TicketRefresh checks each snapshot against the saved interval. Check
       # every minute so recently tracked tickets do not wait an extra interval.

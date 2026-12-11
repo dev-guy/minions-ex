@@ -9,9 +9,9 @@ defmodule Minions.Agents.SkillContext do
   """
   import Minions.Workflow.Store
   alias Minions.Agents.{SkillSources, SkillTemplate}
-  alias Minions.Workflow.{ReviewCheck, Repository, Ticket, WorkingDirectory, WorkItem}
+  alias Minions.Workflow.{ReviewCheck, Repository, Ticket, Checkout, WorkItem}
 
-  @eager ~w(ticket.identifier ticket.url ticket.title pr.url pr.branch branch repository directory.path)
+  @eager ~w(ticket.identifier ticket.url ticket.title pr.url pr.branch branch repository checkout.path)
   @release ~w(release.latest.tag release.latest.name release.latest.url)
   @lazy @release ++ ~w(git.tag)
   @keys @eager ++ @lazy
@@ -20,10 +20,10 @@ defmodule Minions.Agents.SkillContext do
   @option_sources [:releases, :tags, :branches]
   def option_sources, do: @option_sources
 
-  def build(item, directory, info) do
+  def build(item, checkout, info) do
     ticket = item && get(Ticket, item.ticket_id)
     repository = if item, do: get(Repository, item.repository_id).name, else: Map.get(info, :name)
-    pr = pr(item, directory, repository, info.branch)
+    pr = pr(item, checkout, repository, info.branch)
 
     %{
       "ticket.identifier" => ticket && ticket.identifier,
@@ -33,24 +33,24 @@ defmodule Minions.Agents.SkillContext do
       "pr.branch" => pr && pr.branch,
       "branch" => info.branch,
       "repository" => repository,
-      "directory.path" => directory.path
+      "checkout.path" => checkout.path
     }
   end
 
-  defp pr(nil, directory, repository, _branch), do: directory_pr(directory, repository)
+  defp pr(nil, checkout, repository, _branch), do: checkout_pr(checkout, repository)
 
   # The stored PR can lag a branch switch, a newly opened PR or a reservation
   # that reused an older work item until the next sync, so a PR on another branch
   # is refreshed once before it is used. Syncing the checkout first lets the work
   # item follow it to its ticket's branch and that branch's PR. A missing PR waits
   # for the regular sync, which keeps building the context free of GitHub calls.
-  defp pr(item, directory, repository, branch) do
-    case item_pr(item, directory, repository) do
+  defp pr(item, checkout, repository, branch) do
+    case item_pr(item, checkout, repository) do
       %{branch: other} = stale when other != branch ->
         try do
-          Minions.Integrations.GitHub.sync_directories([get(WorkingDirectory, directory.id)])
+          Minions.Integrations.GitHub.sync_checkouts([get(Checkout, checkout.id)])
           Minions.Integrations.GitHub.refresh_work_item(get(WorkItem, item.id))
-          item_pr(item, get(WorkingDirectory, directory.id), repository)
+          item_pr(item, get(Checkout, checkout.id), repository)
         rescue
           Minions.Workflow.Error -> stale
         end
@@ -61,17 +61,17 @@ defmodule Minions.Agents.SkillContext do
   end
 
   # Until the PR sync links the ticket's PR, the checkout's own scan stands in for it.
-  defp item_pr(item, directory, repository) do
+  defp item_pr(item, checkout, repository) do
     ReviewCheck.target(item)
   rescue
-    Minions.Workflow.Error -> directory_pr(directory, repository)
+    Minions.Workflow.Error -> checkout_pr(checkout, repository)
   end
 
-  defp directory_pr(%{pr_number: number} = directory, repository)
+  defp checkout_pr(%{pr_number: number} = checkout, repository)
        when is_integer(number) and is_binary(repository),
-       do: %{url: "https://github.com/#{repository}/pull/#{number}", branch: directory.branch}
+       do: %{url: "https://github.com/#{repository}/pull/#{number}", branch: checkout.branch}
 
-  defp directory_pr(_directory, _repository), do: nil
+  defp checkout_pr(_checkout, _repository), do: nil
 
   @doc """
   The context with the values `definition` reads resolved, the dynamic options of
@@ -143,7 +143,7 @@ defmodule Minions.Agents.SkillContext do
   end
 
   defp read(:git_tag, context) do
-    with {:ok, tag} <- SkillSources.nearest_tag(context["directory.path"]),
+    with {:ok, tag} <- SkillSources.nearest_tag(context["checkout.path"]),
          do: {:ok, %{"git.tag" => tag}}
   end
 
@@ -168,8 +168,8 @@ defmodule Minions.Agents.SkillContext do
   end
 
   defp options_of(:releases, context), do: SkillSources.releases(context["repository"])
-  defp options_of(:tags, context), do: SkillSources.tags(context["directory.path"])
-  defp options_of(:branches, context), do: SkillSources.branches(context["directory.path"])
+  defp options_of(:tags, context), do: SkillSources.tags(context["checkout.path"])
+  defp options_of(:branches, context), do: SkillSources.branches(context["checkout.path"])
 
   defp value_names(definition) do
     defaults =
@@ -196,14 +196,14 @@ defmodule Minions.Agents.SkillContext do
         do:
           fail(
             "pr_required",
-            "#{definition.label} needs a PR. Refresh the directory or open one."
+            "#{definition.label} needs a PR. Refresh the checkout or open one."
           )
 
       if context["pr.branch"] != context["branch"],
         do:
           fail(
             "branch_changed",
-            "The checkout is on #{context["branch"] || "a detached HEAD"}, but its PR is on #{context["pr.branch"]}. Rescan the directory or link its PR."
+            "The checkout is on #{context["branch"] || "a detached HEAD"}, but its PR is on #{context["pr.branch"]}. Rescan the checkout or link its PR."
           )
     end
 

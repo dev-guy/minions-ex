@@ -348,13 +348,13 @@ defmodule Minions.Agents.TerminalTest do
   test "a Codex that exits cleanly closes its session and records the exit", ctx do
     owner = Ash.Seed.seed!(Minions.Accounts.User, %{email: "terminal-owner@example.test"})
 
-    directory =
-      Ash.Seed.seed!(Minions.Workflow.WorkingDirectory, %{path: ctx.root, kind: "clone"})
+    checkout =
+      Ash.Seed.seed!(Minions.Workflow.Checkout, %{path: ctx.root, kind: "clone"})
 
     session =
       Ash.Seed.seed!(Minions.Agents.Session, %{
         owner_id: owner.id,
-        directory_id: directory.id,
+        checkout_id: checkout.id,
         tmux_name: ctx.session.tmux_name
       })
 

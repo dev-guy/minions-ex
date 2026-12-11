@@ -13,5 +13,7 @@ defmodule Minions.Workflow.Plan.QueueWorkItem do
     attribute :branch, :string, public?: true
     attribute :status, :string, public?: true, allow_nil?: false
     attribute :next_step, :string, public?: true
+    # The checkout reserved for this work item, if any.
+    attribute :checkout_id, :uuid, public?: true
   end
 end

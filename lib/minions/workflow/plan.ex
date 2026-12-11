@@ -1,7 +1,7 @@
 defmodule Minions.Workflow.Plan do
   @moduledoc """
-  A named, ordered selection of tracked tickets, optionally for one Linear
-  cycle (`Ticket.cycle`). Execution state lives on work items; `queue` only
+  A named, ordered selection of tracked tickets, optionally for Linear cycles.
+  Each team numbers its own cycles, so a plan names one cycle per team. Execution state lives on work items; `queue` only
   reports it and never reserves or starts anything.
   """
 
@@ -30,12 +30,15 @@ defmodule Minions.Workflow.Plan do
 
     create :create do
       primary? true
-      accept [:name, :cycle]
+      accept [:name, :cycles]
+      change {Minions.Workflow.Plan.UniqueCycles, []}
     end
 
-    # Separate from :configure so renaming the cycle doesn't refuse an open edit.
-    update :set_cycle do
-      accept [:cycle]
+    # Separate from :configure so changing cycles doesn't refuse an open edit.
+    update :set_cycles do
+      accept [:cycles]
+      require_atomic? false
+      change {Minions.Workflow.Plan.UniqueCycles, []}
     end
 
     update :configure do
@@ -64,9 +67,14 @@ defmodule Minions.Workflow.Plan do
       allow_nil?: false,
       constraints: [trim?: true, min_length: 1, max_length: 100]
 
-    # A Linear cycle name, matching Ticket.cycle; any name is allowed so a plan
-    # can name a cycle before minions has synced a ticket in it.
-    attribute :cycle, :string, public?: true, constraints: [trim?: true, max_length: 100]
+    # "CORE · Cycle 42": a team key and a cycle name matching Ticket.cycle. A
+    # name without a team matches that cycle name on every team. Any name is
+    # allowed so a plan can name a cycle before minions syncs a ticket in it.
+    attribute :cycles, {:array, :string},
+      public?: true,
+      allow_nil?: false,
+      default: [],
+      constraints: [max_length: 20, items: [trim?: true, min_length: 1, max_length: 100]]
 
     attribute :entries, {:array, Minions.Workflow.PlanEntry},
       public?: true,

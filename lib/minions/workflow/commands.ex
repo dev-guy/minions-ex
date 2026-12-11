@@ -42,9 +42,9 @@ defmodule Minions.Workflow.Commands do
     end
 
     action :check_pr_reviews, :map do
-      # A work item's PR, or a directory's PR when it has no work item.
+      # A work item's PR, or a checkout's PR when it has no work item.
       argument :work_item_id, :uuid, allow_nil?: true
-      argument :directory_id, :uuid, allow_nil?: true
+      argument :checkout_id, :uuid, allow_nil?: true
       argument :model, :string
       argument :effort, :string
       argument :yolo, :boolean, default: false
@@ -54,12 +54,12 @@ defmodule Minions.Workflow.Commands do
         subject =
           case input.arguments do
             %{work_item_id: id} when is_binary(id) -> id
-            %{directory_id: id} when is_binary(id) -> {:directory, id}
+            %{checkout_id: id} when is_binary(id) -> {:checkout, id}
             _ -> nil
           end
 
         if is_nil(subject),
-          do: Minions.Workflow.Store.fail("invalid_target", "Choose a work item or directory.")
+          do: Minions.Workflow.Store.fail("invalid_target", "Choose a work item or checkout.")
 
         Minions.Workflow.ReviewCheck.enqueue(
           subject,
@@ -211,7 +211,7 @@ defmodule Minions.Workflow.Commands do
       argument :git_active_seconds, :integer, allow_nil?: false
       argument :git_idle_seconds, :integer, allow_nil?: false
       argument :github_minutes, :integer, allow_nil?: false
-      argument :directory_scan_minutes, :integer, allow_nil?: false
+      argument :checkout_scan_minutes, :integer, allow_nil?: false
       argument :ticket_minutes, :integer, allow_nil?: false, default: 15
       argument :harness_usage_minutes, :integer, allow_nil?: false, default: 120
 
@@ -328,21 +328,21 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :update_directory_comment, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :update_checkout_comment, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
       argument :comment, :string, constraints: [max_length: 50_000]
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:update_directory_comment, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:update_checkout_comment, input.arguments, context.actor)
       end
     end
 
-    action :rename_directory, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :rename_checkout, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
       argument :title, :string, allow_nil?: false, constraints: [min_length: 1, max_length: 120]
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:rename_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:rename_checkout, input.arguments, context.actor)
       end
     end
 
@@ -354,11 +354,11 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :refresh_directory, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :refresh_checkout, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:refresh_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:refresh_checkout, input.arguments, context.actor)
       end
     end
 
@@ -374,19 +374,19 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :remove_directory, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :remove_checkout, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:remove_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:remove_checkout, input.arguments, context.actor)
       end
     end
 
-    action :restore_directory, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :restore_checkout, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:restore_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:restore_checkout, input.arguments, context.actor)
       end
     end
 
@@ -427,37 +427,37 @@ defmodule Minions.Workflow.Commands do
       end
     end
 
-    action :browse_workspace_directory, :map do
+    action :browse_workspace_checkout, :map do
       argument :path, :string, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:browse_workspace_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:browse_workspace_checkout, input.arguments, context.actor)
       end
     end
 
-    action :create_workspace_directory, :map do
+    action :create_workspace_checkout, :map do
       argument :parent, :string, allow_nil?: false
       argument :name, :string, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:create_workspace_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:create_workspace_checkout, input.arguments, context.actor)
       end
     end
 
-    action :add_workspace_directory, :map do
+    action :add_workspace_checkout, :map do
       argument :path, :string, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:add_workspace_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:add_workspace_checkout, input.arguments, context.actor)
       end
     end
 
-    action :prepare_workspace_directory, :map do
+    action :prepare_workspace_checkout, :map do
       argument :path, :string, allow_nil?: false
       argument :repository_id, :uuid
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:prepare_workspace_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:prepare_workspace_checkout, input.arguments, context.actor)
       end
     end
 
@@ -484,51 +484,51 @@ defmodule Minions.Workflow.Commands do
 
     action :reservation_work_items, :map do
       argument :issue_id, :uuid, allow_nil?: false
-      argument :directory_id, :uuid, allow_nil?: false
+      argument :checkout_id, :uuid, allow_nil?: false
 
       run fn input, context ->
         Minions.Workflow.Actions.run(:reservation_work_items, input.arguments, context.actor)
       end
     end
 
-    action :reserve_linear_directory, :map do
+    action :reserve_linear_checkout, :map do
       argument :issue_id, :uuid, allow_nil?: false
-      argument :directory_id, :uuid, allow_nil?: false
+      argument :checkout_id, :uuid, allow_nil?: false
       argument :work_item_id, :uuid
       argument :create_new, :boolean, default: false, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:reserve_linear_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:reserve_linear_checkout, input.arguments, context.actor)
       end
     end
 
-    action :reserve_existing_directory, :map do
+    action :reserve_existing_checkout, :map do
       argument :ticket_id, :uuid, allow_nil?: false
-      argument :directory_id, :uuid, allow_nil?: false
+      argument :checkout_id, :uuid, allow_nil?: false
       argument :work_item_id, :uuid
       argument :create_new, :boolean, default: false, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:reserve_existing_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:reserve_existing_checkout, input.arguments, context.actor)
       end
     end
 
-    action :reserve_directory, :map do
+    action :reserve_checkout, :map do
       argument :work_item_id, :uuid, allow_nil?: false
-      argument :directory_id, :uuid, allow_nil?: false
+      argument :checkout_id, :uuid, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:reserve_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:reserve_checkout, input.arguments, context.actor)
       end
     end
 
-    action :release_directory, :map do
+    action :release_checkout, :map do
       argument :work_item_id, :uuid, allow_nil?: false
       argument :confirm_open_sessions, :boolean, default: false, allow_nil?: false
       argument :stop_open_sessions, :boolean, default: false, allow_nil?: false
 
       run fn input, context ->
-        Minions.Workflow.Actions.run(:release_directory, input.arguments, context.actor)
+        Minions.Workflow.Actions.run(:release_checkout, input.arguments, context.actor)
       end
     end
 
@@ -590,20 +590,20 @@ defmodule Minions.Workflow.Commands do
 
     action :branch_pull_requests, :map do
       argument :work_item_id, :uuid, allow_nil?: true
-      argument :directory_id, :uuid, allow_nil?: true
+      argument :checkout_id, :uuid, allow_nil?: true
 
       run fn input, context ->
         Minions.Workflow.Actions.run(:branch_pull_requests, input.arguments, context.actor)
       end
     end
 
-    action :choose_directory_pull_request, :map do
-      argument :directory_id, :uuid, allow_nil?: false
+    action :choose_checkout_pull_request, :map do
+      argument :checkout_id, :uuid, allow_nil?: false
       argument :number, :integer, allow_nil?: false, constraints: [min: 1]
 
       run fn input, context ->
         Minions.Workflow.Actions.run(
-          :choose_directory_pull_request,
+          :choose_checkout_pull_request,
           input.arguments,
           context.actor
         )

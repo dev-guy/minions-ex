@@ -90,12 +90,12 @@ defmodule Minions.Agents.HarnessSettingsTest do
                    %{
                      "harness" => key,
                      "key" => "implement",
-                     "directory_id" => Ash.UUID.generate()
+                     "checkout_id" => Ash.UUID.generate()
                    },
                    ctx.owner
                  )
 
-        # It gets past the harness checks to the missing directory.
+        # It gets past the harness checks to the missing checkout.
         refute Map.get(error, :code) in ["harness_not_allowed", "harness_not_supported"]
       end
     end
@@ -107,7 +107,7 @@ defmodule Minions.Agents.HarnessSettingsTest do
         assert {:error, %{code: "harness_not_allowed"} = error} =
                  Actions.run(
                    operation,
-                   %{"harness" => "codex", "key" => "implement", "directory_id" => "x"},
+                   %{"harness" => "codex", "key" => "implement", "checkout_id" => "x"},
                    ctx.owner
                  )
 

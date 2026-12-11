@@ -31,7 +31,10 @@ defmodule Minions.Workflow.Plan.Queue do
   defp load_tickets(ids, context) do
     Ticket
     |> Ash.Query.filter(id in ^Enum.uniq(ids))
-    |> Ash.Query.load(work_items: :repository, additional_work_items: :repository)
+    |> Ash.Query.load(
+      work_items: [:repository, :active_reservation],
+      additional_work_items: [:repository, :active_reservation]
+    )
     |> Ash.read!(Ash.Context.to_opts(context))
     |> Map.new(&{&1.id, &1})
   end
@@ -84,7 +87,8 @@ defmodule Minions.Workflow.Plan.Queue do
       repository: item.repository.name,
       branch: item.branch,
       status: item.status,
-      next_step: next_step(item.status, item.testing)
+      next_step: next_step(item.status, item.testing),
+      checkout_id: item.active_reservation && item.active_reservation.checkout_id
     }
   end
 

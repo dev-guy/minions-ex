@@ -1,7 +1,7 @@
 defmodule Minions.LocalGit.Discovery do
   import Minions.Workflow.Store
   alias Minions.LocalGit.{Command, Paths}
-  alias Minions.Workflow.{Repository, ScanRoot, WorkingDirectory}
+  alias Minions.Workflow.{Repository, ScanRoot, Checkout}
   @skip ~w(node_modules deps _build .next .cache .turbo .venv venv vendor dist build coverage)
 
   def normalize(remote) do
@@ -14,7 +14,7 @@ defmodule Minions.LocalGit.Discovery do
     end
   end
 
-  def inspect_directory(path) do
+  def inspect_checkout(path) do
     with {"true", 0} <- Command.git(path, ["rev-parse", "--is-inside-work-tree"]),
          {root, 0} <- Command.git(path, ["rev-parse", "--show-toplevel"]),
          true <- Paths.canonical!(root) == path,
@@ -73,14 +73,14 @@ defmodule Minions.LocalGit.Discovery do
     roots = all(ScanRoot) |> Enum.filter(& &1.enabled)
     results = Enum.map(roots, &scan_root/1)
 
-    directories =
-      all(WorkingDirectory)
+    checkouts =
+      all(Checkout)
       |> Enum.filter(fn dir ->
         is_nil(dir.removed_at) && dir.available &&
           Enum.any?(roots, &Paths.within?(dir.path, &1.path))
       end)
 
-    Minions.Integrations.GitHub.sync_directories(directories)
+    Minions.Integrations.GitHub.sync_checkouts(checkouts)
     %{roots: length(roots), discovered: Enum.sum(Enum.map(results, & &1))}
   end
 
@@ -92,14 +92,14 @@ defmodule Minions.LocalGit.Discovery do
         roots = all(ScanRoot) |> Enum.filter(& &1.enabled)
 
         refreshed =
-          all(WorkingDirectory)
-          |> Enum.filter(fn directory ->
-            is_nil(directory.removed_at) &&
-              Enum.any?(roots, &Paths.within?(directory.path, &1.path)) &&
-              (force? || is_nil(directory.observed_at) ||
-                 DateTime.diff(now(), directory.observed_at) >= 10)
+          all(Checkout)
+          |> Enum.filter(fn checkout ->
+            is_nil(checkout.removed_at) &&
+              Enum.any?(roots, &Paths.within?(checkout.path, &1.path)) &&
+              (force? || is_nil(checkout.observed_at) ||
+                 DateTime.diff(now(), checkout.observed_at) >= 10)
           end)
-          |> Enum.count(&refresh_directory/1)
+          |> Enum.count(&refresh_checkout/1)
 
         %{refreshed: refreshed}
       after
@@ -110,18 +110,18 @@ defmodule Minions.LocalGit.Discovery do
     end
   end
 
-  def refresh_known_directory(id) do
-    directory = get(WorkingDirectory, id)
+  def refresh_known_checkout(id) do
+    checkout = get(Checkout, id)
 
-    if refresh_directory(directory),
-      do: get(WorkingDirectory, id),
-      else: fail("directory_changed", "This directory changed during refresh. Try again.")
+    if refresh_checkout(checkout),
+      do: get(Checkout, id),
+      else: fail("checkout_changed", "This checkout changed during refresh. Try again.")
   end
 
-  defp refresh_directory(directory) do
+  defp refresh_checkout(checkout) do
     attrs =
       try do
-        info = validate!(directory)
+        info = validate!(checkout)
 
         %{
           branch: info.branch,
@@ -137,18 +137,18 @@ defmodule Minions.LocalGit.Discovery do
           %{available: false, error: Exception.message(error), observed_at: now()}
       end
 
-    # A branch change clears the PR in WorkingDirectory.BranchPullRequest.
+    # A branch change clears the PR in Checkout.BranchPullRequest.
     attrs =
       if attrs.available,
         do: attrs,
-        else: Map.merge(attrs, Minions.Workflow.WorkingDirectory.BranchPullRequest.cleared())
+        else: Map.merge(attrs, Minions.Workflow.Checkout.BranchPullRequest.cleared())
 
     {:ok, refreshed?} =
       transaction(fn ->
-        current = get(WorkingDirectory, directory.id)
+        current = get(Checkout, checkout.id)
 
         # A scan or branch preparation may have completed during the Git reads.
-        if current.updated_at == directory.updated_at do
+        if current.updated_at == checkout.updated_at do
           update(current, attrs)
           true
         else
@@ -163,12 +163,12 @@ defmodule Minions.LocalGit.Discovery do
     try do
       Paths.canonical!(root.path)
       paths = walk(root.path, 0)
-      records = Enum.map(paths, &inspect_directory/1) |> Enum.reject(&is_nil/1)
+      records = Enum.map(paths, &inspect_checkout/1) |> Enum.reject(&is_nil/1)
 
       {:ok, _} =
         transaction(fn ->
-          directories = all(WorkingDirectory)
-          existing_by_path = Map.new(directories, &{&1.path, &1})
+          checkouts = all(Checkout)
+          existing_by_path = Map.new(checkouts, &{&1.path, &1})
 
           repos =
             records
@@ -194,10 +194,10 @@ defmodule Minions.LocalGit.Discovery do
 
             cond do
               is_nil(existing) ->
-                create(WorkingDirectory, attrs)
+                create(Checkout, attrs)
 
               existing.repository_id != repo.id &&
-                  find(Minions.Workflow.Reservation, directory_id: existing.id, released_at: nil) ->
+                  find(Minions.Workflow.Reservation, checkout_id: existing.id, released_at: nil) ->
                 update(existing, %{
                   available: false,
                   error: "Remote identity changed while reserved. Unreserve and rescan."
@@ -210,14 +210,14 @@ defmodule Minions.LocalGit.Discovery do
 
           seen = MapSet.new(records, & &1.path)
 
-          directories
+          checkouts
           |> Enum.filter(&Paths.within?(&1.path, root.path))
-          |> Enum.each(fn directory ->
-            if not MapSet.member?(seen, directory.path) do
-              if directory.kind == "directory" do
-                refresh_directory(directory)
+          |> Enum.each(fn checkout ->
+            if not MapSet.member?(seen, checkout.path) do
+              if checkout.kind == "directory" do
+                refresh_checkout(checkout)
               else
-                update(directory, %{
+                update(checkout, %{
                   available: false,
                   error: "Checkout missing, inaccessible, or remote unsupported.",
                   observed_at: now()
@@ -277,8 +277,8 @@ defmodule Minions.LocalGit.Discovery do
     end
   end
 
-  def validate!(%{kind: "directory", repository_id: nil} = directory) do
-    path = Paths.allowed!(directory.path)
+  def validate!(%{kind: "directory", repository_id: nil} = checkout) do
+    path = Paths.allowed!(checkout.path)
     if !File.dir?(path), do: fail("not_a_directory", "Choose an accessible directory.")
 
     case File.ls(path) do
@@ -290,14 +290,14 @@ defmodule Minions.LocalGit.Discovery do
     end
   end
 
-  def validate!(directory) do
-    path = Paths.allowed!(directory.path)
+  def validate!(checkout) do
+    path = Paths.allowed!(checkout.path)
 
     info =
-      inspect_directory(path) ||
+      inspect_checkout(path) ||
         fail("invalid_checkout", "This is no longer a supported GitHub checkout.")
 
-    repo = get(Repository, directory.repository_id)
+    repo = get(Repository, checkout.repository_id)
 
     if info.name != repo.name,
       do:

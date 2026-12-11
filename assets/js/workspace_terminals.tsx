@@ -1,5 +1,5 @@
 import { SessionHistoryButtons } from "./terminal_history_menu";
-import { DirectoryConversations } from "./directory_conversations";
+import { CheckoutConversations } from "./checkout_conversations";
 import { useOpenShell } from "./new_workspace_terminal";
 import { AgentDialog, AgentSessionActions } from "./agent_actions";
 import { useSkillDefinitions, type ActionKind } from "./skills";
@@ -31,7 +31,7 @@ import {
   useBrowserFullScreen,
   useSessionFullScreen,
 } from "./session_full_screen";
-import { CopyIconButton, directoryRowLink } from "./directory_path";
+import { CopyIconButton, checkoutRowLink } from "./checkout_path";
 import {
   WorkspaceContextHeader,
   type WorkspaceContext,
@@ -43,8 +43,8 @@ type Shell = {
   status: string;
   closed: boolean;
 };
-type Directory = Pick<
-  Dashboard["directories"][number],
+type Checkout = Pick<
+  Dashboard["checkouts"][number],
   "id" | "title" | "path"
 > & {
   prUrl?: string | null;
@@ -54,7 +54,7 @@ type Directory = Pick<
 export function WorkspaceTerminals({
   workItemId,
   repository = "",
-  directory,
+  checkout,
   ticket,
   openNew = false,
   launch,
@@ -65,7 +65,7 @@ export function WorkspaceTerminals({
   initialSession?: { sessionId: string; kind: "agent" | "shell" };
   workItemId?: string | null;
   repository?: string;
-  directory: Directory;
+  checkout: Checkout;
   ticket?: WorkspaceContext["ticket"];
   openNew?: boolean;
   // Opens the launch form; a new sequence reopens the same kind.
@@ -76,7 +76,7 @@ export function WorkspaceTerminals({
   const [launchKind, setLaunchKind] = useState<ActionKind | null>(null);
   const skills = useSkillDefinitions();
   const harnesses = useHarnesses();
-  const workspaceSessions = useWorkspaceSessions(directory.id);
+  const workspaceSessions = useWorkspaceSessions(checkout.id);
   const [selectedAgent, setSelectedAgent] = useState<string | null>(
     initialSession?.kind === "agent" ? initialSession.sessionId : null,
   );
@@ -91,7 +91,7 @@ export function WorkspaceTerminals({
   const fullScreen = useSessionFullScreen();
   const [terminalPreview, setTerminalPreview] =
     useState<TerminalPreferences | null>(null);
-  const viewId = `workspace-terminal-${directory.id}`;
+  const viewId = `workspace-terminal-${checkout.id}`;
   const terminals = workspaceSessions.terminals;
   const current =
     terminals.find((terminal) => terminal.session_id === selected) ||
@@ -115,7 +115,7 @@ export function WorkspaceTerminals({
       setSelected(key.slice(6));
     }
   };
-  const openShell = useOpenShell(directory.id);
+  const openShell = useOpenShell(checkout.id);
   const startSession = async (type: SessionType["id"]) => {
     if (type !== "shell") {
       setLaunchKind(type);
@@ -240,7 +240,7 @@ export function WorkspaceTerminals({
   // With no sessions left the strip still shows +, so the panel stays open.
   const sessionTabs = (
     <SessionTabs
-      directoryId={directory.id}
+      checkoutId={checkout.id}
       sessions={workspaceSessions.sessions}
       selected={currentSessionKey}
       onSelect={(session) => selectSession(sessionKey(session))}
@@ -264,7 +264,7 @@ export function WorkspaceTerminals({
         <AgentDialog
           workItemId={workItemId}
           repository={repository}
-          directory={{ ...directory, prUrl: directory.prUrl ?? null }}
+          checkout={{ ...checkout, prUrl: checkout.prUrl ?? null }}
           ticket={ticket ? { ...ticket, url: ticket.url ?? null } : undefined}
           kind={launchKind}
           close={() => setLaunchKind(null)}
@@ -277,18 +277,18 @@ export function WorkspaceTerminals({
       )}
       {/* The open-session shortcut and the session browser share one row. */}
       {!initialSession && (
-        <div className="directory-session-buttons">
+        <div className="checkout-session-buttons">
           {workspaceSessions.sessions.length > 0 && (
             <button
-              id={`workspace-sessions-${directory.id}`}
+              id={`workspace-sessions-${checkout.id}`}
               className="secondary small session-count-button"
               title="Open sessions"
-              aria-label={`Open sessions for ${directory.title || directory.path}`}
+              aria-label={`Open sessions for ${checkout.title || checkout.path}`}
               onClick={() => {
                 const sessions = workspaceSessions.sessions;
                 selectSession(
                   sessionKey(
-                    lastVisitedSession(directory.id, sessions) || sessions[0],
+                    lastVisitedSession(checkout.id, sessions) || sessions[0],
                   ),
                 );
                 setBrowsing(true);
@@ -300,15 +300,15 @@ export function WorkspaceTerminals({
               Sessions
             </button>
           )}
-          <DirectoryConversations
-            id={directory.id}
-            path={directory.path}
+          <CheckoutConversations
+            id={checkout.id}
+            path={checkout.path}
             name={
-              directory.title ||
-              directory.path.split("/").filter(Boolean).at(-1) ||
-              directory.path
+              checkout.title ||
+              checkout.path.split("/").filter(Boolean).at(-1) ||
+              checkout.path
             }
-            branch={directory.branch}
+            branch={checkout.branch}
             label={
               workspaceSessions.sessions.length > 0
                 ? "Browse"
@@ -328,7 +328,7 @@ export function WorkspaceTerminals({
               className={`agent-dialog agent-dialog-wide ${activeSession || sessions.isSuccess ? "agent-dialog-terminal" : ""} ${fullScreen ? "agent-dialog-fullscreen" : ""}`}
               role={fullScreen ? "dialog" : "region"}
               aria-modal={fullScreen || undefined}
-              aria-labelledby={`terminal-title-${directory.id}`}
+              aria-labelledby={`terminal-title-${checkout.id}`}
               tabIndex={-1}
             >
               <header className="agent-heading">
@@ -339,25 +339,25 @@ export function WorkspaceTerminals({
                       leading={
                         <span className="terminal-title-icons">
                           <SessionHistoryButtons
-                            id={`session-history-${directory.id}`}
+                            id={`session-history-${checkout.id}`}
                             current={currentSessionKey}
                             onSelect={close}
                             disabled={busy}
                           />
                         </span>
                       }
-                      directory={directory}
-                      directoryLink={directoryRowLink(
-                        directory.id,
-                        directory.title || directory.path,
+                      checkout={checkout}
+                      checkoutLink={checkoutRowLink(
+                        checkout.id,
+                        checkout.title || checkout.path,
                       )}
                       ticket={agent ? agent.ticket || ticket : ticket}
-                      prUrl={directory.prUrl || agent?.prUrl}
+                      prUrl={checkout.prUrl || agent?.prUrl}
                       trailing={
                         tmuxInfo && (
                           <span className="terminal-title-icons">
                             <IconButton
-                              id={`tmux-session-info-${directory.id}`}
+                              id={`tmux-session-info-${checkout.id}`}
                               icon="hero-information-circle"
                               label={`tmux session ${tmuxInfo}`}
                               tooltip={tmuxInfo}
@@ -375,10 +375,10 @@ export function WorkspaceTerminals({
                     {workItemId && (
                       <WorkItemStatusSelect workItemId={workItemId} />
                     )}
-                    <TerminalComment directoryId={directory.id} />
+                    <TerminalComment checkoutId={checkout.id} />
                     {/* The session tab shows the name; keep it for screen readers. */}
                     <h2
-                      id={`terminal-title-${directory.id}`}
+                      id={`terminal-title-${checkout.id}`}
                       className="sr-only"
                     >
                       {activeSession?.name || "Terminal sessions"}
@@ -407,7 +407,7 @@ export function WorkspaceTerminals({
                   >
                     <TerminalSettings
                       compact
-                      idPrefix={`terminal-${activeSession?.session_id ?? directory.id}`}
+                      idPrefix={`terminal-${activeSession?.session_id ?? checkout.id}`}
                       onPreview={setTerminalPreview}
                       onSaved={() => setTerminalPreview(null)}
                     />
@@ -439,12 +439,12 @@ export function WorkspaceTerminals({
                           setSessionFullScreen(!fullScreen)
                         }
                         historyContext={{
-                          directoryId: directory.id,
-                          directoryName:
-                            directory.title ||
-                            directory.path.split("/").filter(Boolean).at(-1) ||
-                            directory.path,
-                          path: directory.path,
+                          checkoutId: checkout.id,
+                          checkoutName:
+                            checkout.title ||
+                            checkout.path.split("/").filter(Boolean).at(-1) ||
+                            checkout.path,
+                          path: checkout.path,
                           name: activeSession.name,
                           ticket: agent?.ticket || ticket,
                         }}

@@ -1,6 +1,6 @@
 defmodule Minions.ReservationConcurrencyTest do
   use ExUnit.Case, async: false
-  alias Minions.Workflow.{Store, Ticket, Repository, WorkItem, WorkingDirectory}
+  alias Minions.Workflow.{Store, Ticket, Repository, WorkItem, Checkout}
 
   test "two independent database connections cannot reserve one checkout" do
     suffix = Ash.UUID.generate()
@@ -13,8 +13,8 @@ defmodule Minions.ReservationConcurrencyTest do
             remote: "https://github.com/race/#{suffix}.git"
           })
 
-        directory =
-          Store.create(WorkingDirectory, %{
+        checkout =
+          Store.create(Checkout, %{
             repository_id: repository.id,
             path: "/tmp/#{suffix}",
             kind: "clone"
@@ -35,18 +35,18 @@ defmodule Minions.ReservationConcurrencyTest do
             &Store.create(WorkItem, %{ticket_id: &1.id, repository_id: repository.id})
           )
 
-        %{repository: repository, directory: directory, tickets: tickets, items: items}
+        %{repository: repository, checkout: checkout, tickets: tickets, items: items}
       end)
 
     on_exit(fn ->
       Ecto.Adapters.SQL.Sandbox.unboxed_run(Minions.Repo, fn ->
-        Minions.Repo.query!("DELETE FROM reservations WHERE directory_id = $1::text::uuid", [
-          fixture.directory.id
+        Minions.Repo.query!("DELETE FROM reservations WHERE checkout_id = $1::text::uuid", [
+          fixture.checkout.id
         ])
 
         Enum.each(fixture.items, &Ash.destroy!/1)
         Enum.each(fixture.tickets, &Ash.destroy!/1)
-        Ash.destroy!(fixture.directory)
+        Ash.destroy!(fixture.checkout)
         Ash.destroy!(fixture.repository)
       end)
     end)
@@ -63,8 +63,8 @@ defmodule Minions.ReservationConcurrencyTest do
             receive do
               :insert ->
                 Minions.Repo.query(
-                  "INSERT INTO reservations (work_item_id, directory_id) VALUES ($1::text::uuid, $2::text::uuid)",
-                  [item.id, fixture.directory.id]
+                  "INSERT INTO reservations (work_item_id, checkout_id) VALUES ($1::text::uuid, $2::text::uuid)",
+                  [item.id, fixture.checkout.id]
                 )
             end
           end)

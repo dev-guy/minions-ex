@@ -7,13 +7,13 @@ defmodule Minions.ReservationReuseTest do
     Store,
     Ticket,
     WorkItem,
-    WorkingDirectory,
+    Checkout,
     Reservation,
     PullRequest,
     WorkItemTicket
   }
 
-  alias Minions.Agents.{Session, ShellSession, ActionRun, DirectorySessions}
+  alias Minions.Agents.{Session, ShellSession, ActionRun, CheckoutSessions}
   alias Minions.LocalGit.{Command, Paths}
 
   setup do
@@ -48,7 +48,7 @@ defmodule Minions.ReservationReuseTest do
 
         Command.git!(path, ["remote", "add", "origin", repo.remote])
 
-        Store.create(WorkingDirectory, %{
+        Store.create(Checkout, %{
           path: path,
           branch: branch,
           kind: "clone",
@@ -75,7 +75,7 @@ defmodule Minions.ReservationReuseTest do
     Store.create(WorkItemTicket, %{work_item_id: item.id, ticket_id: additional.id})
 
     reservation =
-      Store.create(Reservation, %{work_item_id: item.id, directory_id: original.id})
+      Store.create(Reservation, %{work_item_id: item.id, checkout_id: original.id})
 
     pr =
       Store.create(PullRequest, %{
@@ -116,7 +116,7 @@ defmodule Minions.ReservationReuseTest do
     reserved =
       Store.create(WorkItem, %{ticket_id: ctx.ticket.id, repository_id: ctx.item.repository_id})
 
-    Store.create(Reservation, %{work_item_id: reserved.id, directory_id: ctx.original.id})
+    Store.create(Reservation, %{work_item_id: reserved.id, checkout_id: ctx.original.id})
 
     other_repo =
       Store.create(Minions.Workflow.Repository, %{
@@ -153,7 +153,7 @@ defmodule Minions.ReservationReuseTest do
              reserve(ctx, %{issue_id: ctx.additional.linear_id, work_item_id: ctx.item.id})
 
     assert id == ctx.item.id
-    assert Actions.active_reservation(id).directory_id == ctx.target.id
+    assert Actions.active_reservation(id).checkout_id == ctx.target.id
     after_move = Store.get(WorkItem, id)
 
     for key <- [
@@ -201,7 +201,7 @@ defmodule Minions.ReservationReuseTest do
                Commands
                |> Ash.ActionInput.for_action(
                  :reservation_work_items,
-                 %{issue_id: issue_id, directory_id: ctx.target.id},
+                 %{issue_id: issue_id, checkout_id: ctx.target.id},
                  actor: ctx.owner
                )
                |> Ash.run_action()
@@ -224,7 +224,7 @@ defmodule Minions.ReservationReuseTest do
     assert {:error, %{errors: [%{code: "work_item_unavailable"}]}} =
              reserve(ctx, %{work_item_id: ctx.item.id})
 
-    assert Actions.active_reservation(ctx.item.id).directory_id == ctx.original.id
+    assert Actions.active_reservation(ctx.item.id).checkout_id == ctx.original.id
     assert length(Store.all(Reservation)) == 1
     assert {:ok, %{work_item_id: id}} = reserve(ctx)
     refute id == ctx.item.id
@@ -233,16 +233,16 @@ defmodule Minions.ReservationReuseTest do
   test "a stale choice is rejected after the work item is reserved elsewhere", ctx do
     unreserve(ctx)
     assert {:ok, %{requires_work_item_choice: true}} = reserve(ctx)
-    Store.create(Reservation, %{work_item_id: ctx.item.id, directory_id: ctx.original.id})
+    Store.create(Reservation, %{work_item_id: ctx.item.id, checkout_id: ctx.original.id})
 
     assert {:error, %{errors: [%{code: "work_item_unavailable"}]}} =
              reserve(ctx, %{work_item_id: ctx.item.id})
 
-    assert Actions.active_reservation(ctx.item.id).directory_id == ctx.original.id
+    assert Actions.active_reservation(ctx.item.id).checkout_id == ctx.original.id
     assert length(Store.all(WorkItem)) == 1
   end
 
-  test "unrelated choices and contradictory choices cannot reserve a directory", ctx do
+  test "unrelated choices and contradictory choices cannot reserve a checkout", ctx do
     unreserve(ctx)
 
     unrelated =
@@ -260,7 +260,7 @@ defmodule Minions.ReservationReuseTest do
     assert is_nil(Actions.active_reservation(ctx.item.id))
   end
 
-  test "unreserving warns about open sessions and leaves both session kinds in the original directory",
+  test "unreserving warns about open sessions and leaves both session kinds in the original checkout",
        ctx do
     agent =
       Store.create(Session, %{
@@ -282,37 +282,37 @@ defmodule Minions.ReservationReuseTest do
     shell =
       Store.create(ShellSession, %{
         owner_id: ctx.owner.id,
-        directory_id: ctx.original.id,
+        checkout_id: ctx.original.id,
         tmux_name: "test-shell",
         name: "Server"
       })
 
     assert {:ok, %{requires_session_confirmation: true, open_sessions: 2}} =
-             Actions.run(:release_directory, %{work_item_id: ctx.item.id}, ctx.owner)
+             Actions.run(:release_checkout, %{work_item_id: ctx.item.id}, ctx.owner)
 
     assert is_nil(Store.get(Reservation, ctx.reservation.id).released_at)
 
     assert {:ok, %{}} =
              Actions.run(
-               :release_directory,
+               :release_checkout,
                %{work_item_id: ctx.item.id, confirm_open_sessions: true},
                ctx.owner
              )
 
     assert {:ok, %{work_item_id: id}} = reserve(ctx, %{work_item_id: ctx.item.id})
     assert id == ctx.item.id
-    assert DirectorySessions.open_count(ctx.original.id) == 2
-    assert DirectorySessions.open_count(ctx.target.id) == 0
-    assert Store.get(ShellSession, shell.id).directory_id == ctx.original.id
+    assert CheckoutSessions.open_count(ctx.original.id) == 2
+    assert CheckoutSessions.open_count(ctx.target.id) == 0
+    assert Store.get(ShellSession, shell.id).checkout_id == ctx.original.id
     assert Store.get(Session, agent.id).reservation_id == ctx.reservation.id
     assert is_nil(Store.get(Session, agent.id).closed_at)
 
-    assert {:ok, %{directory_id: directory_id, work_item_id: ^id}} =
+    assert {:ok, %{checkout_id: checkout_id, work_item_id: ^id}} =
              Minions.Agents.Actions.run("attach", %{"session_id" => agent.id}, ctx.owner)
 
-    assert directory_id == ctx.original.id
+    assert checkout_id == ctx.original.id
 
-    assert {:ok, %{runs: [%{directory_id: ^directory_id}]}} =
+    assert {:ok, %{runs: [%{checkout_id: ^checkout_id}]}} =
              Minions.Agents.Actions.run("list", %{}, ctx.owner)
   end
 
@@ -339,7 +339,7 @@ defmodule Minions.ReservationReuseTest do
     shell =
       Store.create(ShellSession, %{
         owner_id: ctx.owner.id,
-        directory_id: ctx.original.id,
+        checkout_id: ctx.original.id,
         tmux_name: "test-stop-shell",
         name: "Server"
       })
@@ -349,14 +349,14 @@ defmodule Minions.ReservationReuseTest do
     others_shell =
       Store.create(ShellSession, %{
         owner_id: other.id,
-        directory_id: ctx.original.id,
+        checkout_id: ctx.original.id,
         tmux_name: "test-other-shell",
         name: "Other"
       })
 
     assert {:ok, %{}} =
              Actions.run(
-               :release_directory,
+               :release_checkout,
                %{work_item_id: ctx.item.id, stop_open_sessions: true},
                ctx.owner
              )
@@ -366,7 +366,7 @@ defmodule Minions.ReservationReuseTest do
     assert Store.get(ActionRun, run.id).status == "stopped"
     refute is_nil(Store.get(ShellSession, shell.id).closed_at)
     assert is_nil(Store.get(ShellSession, others_shell.id).closed_at)
-    assert DirectorySessions.open_count(ctx.original.id) == 1
+    assert CheckoutSessions.open_count(ctx.original.id) == 1
   end
 
   defp ticket(identifier),
@@ -378,14 +378,13 @@ defmodule Minions.ReservationReuseTest do
       })
 
   defp unreserve(ctx),
-    do:
-      assert({:ok, _} = Actions.run(:release_directory, %{work_item_id: ctx.item.id}, ctx.owner))
+    do: assert({:ok, _} = Actions.run(:release_checkout, %{work_item_id: ctx.item.id}, ctx.owner))
 
   defp reserve(ctx, overrides \\ %{}) do
     Commands
     |> Ash.ActionInput.for_action(
-      :reserve_linear_directory,
-      Map.merge(%{issue_id: ctx.ticket.linear_id, directory_id: ctx.target.id}, overrides),
+      :reserve_linear_checkout,
+      Map.merge(%{issue_id: ctx.ticket.linear_id, checkout_id: ctx.target.id}, overrides),
       actor: ctx.owner
     )
     |> Ash.run_action()

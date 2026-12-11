@@ -1,13 +1,13 @@
 import React from "react";
-import { CopyIconButton } from "./directory_path";
+import { CopyIconButton } from "./checkout_path";
 import { githubBranchUrl, useRepositoryName } from "./github_links";
 import { RefreshIconButton } from "./refresh_icon_button";
 import { headers, rpc, unwrap } from "./api";
 
 // Re-reads the checkout's branch from disk (and its PR from GitHub), for when
 // it changed since the last scan.
-export const refreshDirectory = (directoryId: string) => () =>
-  unwrap(rpc.refreshDirectory({ headers: headers(), input: { directoryId } }));
+export const refreshCheckout = (checkoutId: string) => () =>
+  unwrap(rpc.refreshCheckout({ headers: headers(), input: { checkoutId } }));
 
 // A checkout's Git branch as a monospace chip with copy-name and refresh
 // buttons. When the repository is known, the chip links to the branch on
@@ -15,18 +15,18 @@ export const refreshDirectory = (directoryId: string) => () =>
 export function BranchName({
   branch,
   repositoryId,
-  directoryId,
+  checkoutId,
 }: {
   branch?: string | null;
   repositoryId?: string | null;
-  directoryId?: string | null;
+  checkoutId?: string | null;
 }) {
   const repository = useRepositoryName(repositoryId);
   if (!repositoryId) return null;
-  const refresh = directoryId ? (
+  const refresh = checkoutId ? (
     <RefreshIconButton
       label="Refresh branch"
-      refresh={refreshDirectory(directoryId)}
+      refresh={refreshCheckout(checkoutId)}
     />
   ) : null;
   if (!branch)

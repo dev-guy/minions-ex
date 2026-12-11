@@ -1,5 +1,5 @@
 import React from "react";
-import { CopyIconButton } from "./directory_path";
+import { CopyIconButton } from "./checkout_path";
 import { followLink } from "./routes";
 
 // A link to a page outside the app (Linear, GitHub), with an optional tooltip

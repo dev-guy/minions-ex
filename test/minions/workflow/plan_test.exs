@@ -2,7 +2,15 @@ defmodule Minions.Workflow.PlanTest do
   use Minions.DataCase, async: true
 
   alias Minions.Workflow
-  alias Minions.Workflow.{Repository, Ticket, WorkItem, WorkItemTicket}
+
+  alias Minions.Workflow.{
+    Repository,
+    Reservation,
+    Ticket,
+    Checkout,
+    WorkItem,
+    WorkItemTicket
+  }
 
   setup do
     %{actor: Ash.Seed.seed!(Minions.Accounts.User, %{username: "planner"})}
@@ -42,34 +50,55 @@ defmodule Minions.Workflow.PlanTest do
     assert id == plan.id
   end
 
-  test "a plan names a Linear cycle that can change without refusing an open edit",
+  test "a plan names Linear cycles that can change without refusing an open edit",
        %{actor: actor} do
     first = ticket("CORE-1", "First")
-    plan = Workflow.create_plan!("Week 1", %{cycle: "Cycle 42"}, actor: actor)
-    assert plan.cycle == "Cycle 42"
 
-    plan = Workflow.set_plan_cycle!(plan, " Cycle 43 ", actor: actor)
-    assert {plan.cycle, plan.version} == {"Cycle 43", 1}
+    plan =
+      Workflow.create_plan!("Week 1", %{cycles: ["CORE · Cycle 42", "GROW · Cycle 7"]},
+        actor: actor
+      )
+
+    assert plan.cycles == ["CORE · Cycle 42", "GROW · Cycle 7"]
+
+    plan =
+      Workflow.set_plan_cycles!(plan, [" CORE · Cycle 43 ", "CORE · Cycle 43", "GROW · Cycle 8"],
+        actor: actor
+      )
+
+    assert {plan.cycles, plan.version} == {["CORE · Cycle 43", "GROW · Cycle 8"], 1}
 
     assert Workflow.configure_plan!(plan, [entry(first)], 1, actor: actor).version == 2
-    assert Workflow.set_plan_cycle!(plan, nil, actor: actor).cycle == nil
+    assert Workflow.set_plan_cycles!(plan, [], actor: actor).cycles == []
   end
 
-  test "unplanned lists unarchived tickets in the plan's cycle that it leaves out",
+  test "unplanned lists unarchived tickets in the plan's cycles that it leaves out",
        %{actor: actor} do
     planned = ticket("CORE-1", "Planned", false, "Cycle 42")
     ticket("CORE-2", "Left out", false, "Cycle 42")
     ticket("CORE-3", "Archived", true, "Cycle 42")
     ticket("CORE-4", "Another cycle", false, "Cycle 43")
+    ticket("GROW-1", "Other team's cycle", false, "Cycle 7")
+    ticket("GROW-2", "Same number, other team", false, "Cycle 42")
 
-    plan = Workflow.create_plan!("Week 1", %{cycle: "Cycle 42"}, actor: actor)
+    plan =
+      Workflow.create_plan!("Week 1", %{cycles: ["CORE · Cycle 42", "GROW · Cycle 7"]},
+        actor: actor
+      )
+
     plan = Workflow.configure_plan!(plan, [entry(planned)], 1, actor: actor)
 
-    assert [%{identifier: "CORE-2"}] =
-             Workflow.get_plan!(plan.id, load: [:unplanned], actor: actor).unplanned
+    unplanned = fn plan ->
+      Workflow.get_plan!(plan.id, load: [:unplanned], actor: actor).unplanned
+    end
 
-    no_cycle = Workflow.create_plan!("Anything", actor: actor)
-    assert Workflow.get_plan!(no_cycle.id, load: [:unplanned], actor: actor).unplanned == []
+    assert Enum.map(unplanned.(plan), & &1.identifier) == ["CORE-2", "GROW-1"]
+
+    # A cycle without a team, as older plans have, matches every team.
+    any_team = Workflow.create_plan!("Any team", %{cycles: ["Cycle 42"]}, actor: actor)
+    assert Enum.map(unplanned.(any_team), & &1.identifier) == ["CORE-1", "CORE-2", "GROW-2"]
+
+    assert unplanned.(Workflow.create_plan!("Anything", actor: actor)) == []
   end
 
   test "the queue keeps order and combines primary and additional work items", %{actor: actor} do
@@ -89,6 +118,19 @@ defmodule Minions.Workflow.PlanTest do
     assert %{state: :ready, reason: "work_item_ready"} = first_row
     assert [%{id: api_id}, %{id: frontend_id, next_step: "verify"}] = first_row.work_items
     assert {api_id, frontend_id} == {api.id, frontend.id}
+  end
+
+  test "a queued work item names its reserved checkout", %{actor: actor} do
+    ticket = ticket("CORE-10", "Ticket")
+    item = work_item(ticket, "frontend", "new")
+    checkout = Ash.Seed.seed!(Checkout, %{path: "/tmp/plan-checkout", kind: "clone"})
+    Ash.Seed.seed!(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
+
+    plan = Workflow.create_plan!("Week 1", actor: actor)
+    plan = Workflow.configure_plan!(plan, [entry(ticket)], 1, actor: actor)
+
+    assert [%{work_items: [%{checkout_id: checkout_id}]}] = queue(plan, actor)
+    assert checkout_id == checkout.id
   end
 
   test "prerequisites stay blocked until production evidence exists", %{actor: actor} do

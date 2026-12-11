@@ -51,7 +51,7 @@ config :minions, Oban, testing: :manual
 # Agents start immediately unless a test exercises the resize gate.
 config :minions, :agent_start_timeout_ms, 0
 
-config :minions, :directory_pr_lookup, fn _repo, _branch -> [] end
+config :minions, :checkout_pr_lookup, fn _repo, _branch -> [] end
 
 if File.exists?(Path.join(__DIR__, "database.secret.exs")) do
   import_config "database.secret.exs"

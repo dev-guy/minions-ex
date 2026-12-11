@@ -13,7 +13,7 @@
       "type": "uuid"
     },
     {
-      "allow_nil?": true,
+      "allow_nil?": false,
       "default": "nil",
       "generated?": false,
       "precision": null,
@@ -21,43 +21,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "pr_url",
-      "type": "text"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "pr_number",
-      "type": "bigint"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "pr_error",
-      "type": "text"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "title",
+      "source": "name",
       "type": "text"
     },
     {
@@ -69,19 +33,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "path",
-      "type": "text"
-    },
-    {
-      "allow_nil?": false,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "kind",
+      "source": "tmux_name",
       "type": "text"
     },
     {
@@ -93,43 +45,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "branch",
-      "type": "text"
-    },
-    {
-      "allow_nil?": false,
-      "default": "false",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "dirty",
-      "type": "boolean"
-    },
-    {
-      "allow_nil?": false,
-      "default": "true",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "available",
-      "type": "boolean"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "error",
+      "source": "color",
       "type": "text"
     },
     {
@@ -141,7 +57,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "observed_at",
+      "source": "closed_at",
       "type": "utc_datetime_usec"
     },
     {
@@ -154,18 +70,6 @@
       "scale": null,
       "size": null,
       "source": "inserted_at",
-      "type": "utc_datetime_usec"
-    },
-    {
-      "allow_nil?": false,
-      "default": "fragment(\"(now() AT TIME ZONE 'utc')\")",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "updated_at",
       "type": "utc_datetime_usec"
     },
     {
@@ -189,16 +93,49 @@
           "global": null,
           "strategy": null
         },
-        "name": "working_directories_repository_id_fkey",
+        "name": "shell_sessions_checkout_id_fkey",
         "on_delete": null,
         "on_update": null,
         "primary_key?": true,
         "schema": "public",
-        "table": "repositories"
+        "table": "checkouts"
       },
       "scale": null,
       "size": null,
-      "source": "repository_id",
+      "source": "checkout_id",
+      "type": "uuid"
+    },
+    {
+      "allow_nil?": false,
+      "default": "nil",
+      "generated?": false,
+      "precision": null,
+      "primary_key?": false,
+      "references": {
+        "deferrable": false,
+        "destination_attribute": "id",
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null,
+        "index?": false,
+        "index_where": null,
+        "match_tenant?": false,
+        "match_type": null,
+        "match_with": null,
+        "multitenancy": {
+          "attribute": null,
+          "global": null,
+          "strategy": null
+        },
+        "name": "shell_sessions_owner_id_fkey",
+        "on_delete": null,
+        "on_update": null,
+        "primary_key?": true,
+        "schema": "public",
+        "table": "users"
+      },
+      "scale": null,
+      "size": null,
+      "source": "owner_id",
       "type": "uuid"
     }
   ],
@@ -208,23 +145,8 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "B3E0A078E7AEF88681119E63C5802335FF834013523112B8F6D17BEE2889D1E3",
-  "identities": [
-    {
-      "all_tenants?": false,
-      "base_filter": null,
-      "index_name": "working_directories_path_index",
-      "keys": [
-        {
-          "type": "atom",
-          "value": "path"
-        }
-      ],
-      "name": "path",
-      "nils_distinct?": true,
-      "where": null
-    }
-  ],
+  "hash": "9CA3DA16C48C5405977D525BFC0C1FD046CA2000F7AC1C2F4BEEFF55858CEDF8",
+  "identities": [],
   "multitenancy": {
     "attribute": null,
     "global": null,
@@ -232,6 +154,6 @@
   },
   "repo": "Elixir.Minions.Repo",
   "schema": null,
-  "table": "working_directories",
+  "table": "shell_sessions",
   "temporal": null
 }

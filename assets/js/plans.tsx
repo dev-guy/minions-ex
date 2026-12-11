@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { headers, rpc, unwrap } from "./api";
 import {
@@ -7,7 +7,7 @@ import {
   useLinearTicketSearch,
   type LinearTicketNode,
 } from "./linear_ticket_search";
-import { followLink, ticketRowPath, type PlansTab } from "./routes";
+import { followLink, routePath, ticketRowPath, type PlansTab } from "./routes";
 
 type Ticket = {
   id: string;
@@ -63,7 +63,7 @@ function usePlan(id: string) {
           fields: [
             "id",
             "name",
-            "cycle",
+            "cycles",
             "version",
             {
               queue: [
@@ -81,6 +81,7 @@ function usePlan(id: string) {
                     "branch",
                     "status",
                     "nextStep",
+                    "checkoutId",
                   ],
                 },
               ],
@@ -94,51 +95,131 @@ function usePlan(id: string) {
   });
 }
 
-// Linear cycles of tracked tickets, offered when naming a plan's cycle.
-function useCycleOptions() {
+// "CORE · Cycle 42": each team numbers its own cycles, so a plan names a
+// cycle with its team. A name without a team matches every team's cycle.
+const SEPARATOR = " · ";
+const MAX_CYCLES = 20;
+
+// Every Linear cycle, labelled "TEAM · name".
+function useLinearCycles() {
   return useQuery({
-    queryKey: ["ticketCycleOptions"],
+    queryKey: ["linear-cycles"],
     queryFn: async () =>
       (
-        await unwrap(
-          rpc.ticketCycleOptions({ headers: headers(), fields: ["cycle"] }),
-        )
-      ).flatMap((ticket) => (ticket.cycle ? [ticket.cycle] : [])),
-    staleTime: 60_000,
+        (await unwrap(
+          rpc.linearSearchOptions({
+            headers: headers(),
+            input: { kind: "cycle", teamPrefixes: [] },
+          }),
+        )) as { options: { id: string; label: string }[] }
+      ).options,
+    staleTime: 300_000,
+    retry: false,
   });
 }
 
-function CycleInput({
+// Linear's cycles plus those of tracked tickets, so cycles still show when
+// Linear can't be reached.
+function useCycleOptions() {
+  const linear = useLinearCycles();
+  const tracked = useQuery({
+    queryKey: ["ticketTeamCycleOptions"],
+    queryFn: async () =>
+      (
+        await unwrap(
+          rpc.ticketTeamCycleOptions({
+            headers: headers(),
+            fields: ["teamKey", "cycle"],
+          }),
+        )
+      ).flatMap(({ teamKey, cycle }) =>
+        cycle ? [teamKey ? `${teamKey}${SEPARATOR}${cycle}` : cycle] : [],
+      ),
+    staleTime: 60_000,
+  });
+  return [
+    ...new Set([
+      ...(linear.data ?? []).map((option) => option.label),
+      ...(tracked.data ?? []),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+function CyclesInput({
   id,
   value,
   onChange,
   disabled,
 }: {
   id: string;
-  value: string;
-  onChange: (value: string) => void;
+  value: string[];
+  onChange: (value: string[]) => void;
   disabled?: boolean;
 }) {
   const options = useCycleOptions();
+  const [draft, setDraft] = useState("");
+  const cycle = draft.trim();
+  const full = value.length >= MAX_CYCLES;
+  const add = () => {
+    if (!cycle || full) return;
+    if (!value.includes(cycle)) onChange([...value, cycle]);
+    setDraft("");
+  };
   return (
-    <>
+    <div className="plan-cycles" id={id}>
+      {value.length > 0 && (
+        <ul className="plan-cycle-list" aria-label="Linear cycles">
+          {value.map((item) => (
+            <li key={item} className="plan-cycle">
+              {item}
+              <button
+                type="button"
+                className="plan-cycle-remove"
+                aria-label={`Remove ${item}`}
+                disabled={disabled}
+                onClick={() =>
+                  onChange(value.filter((other) => other !== item))
+                }
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <input
-        id={id}
+        id={`${id}-input`}
         list={`${id}-options`}
-        aria-label="Linear cycle"
-        placeholder="Linear cycle (optional)"
+        aria-label="Add a Linear cycle"
+        placeholder={full ? "Cycle limit reached" : "Team · Cycle (optional)"}
         autoComplete="off"
         maxLength={100}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
+        value={draft}
+        disabled={disabled || full}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          add();
+        }}
       />
       <datalist id={`${id}-options`}>
-        {options.data?.map((cycle) => (
-          <option key={cycle} value={cycle} />
-        ))}
+        {options
+          .filter((option) => !value.includes(option))
+          .map((option) => (
+            <option key={option} value={option} />
+          ))}
       </datalist>
-    </>
+      <button
+        type="button"
+        id={`${id}-add`}
+        className="secondary small"
+        disabled={disabled || full || !cycle}
+        onClick={add}
+      >
+        Add cycle
+      </button>
+    </div>
   );
 }
 
@@ -158,6 +239,39 @@ function LinearJump({ url }: { url: string | null }) {
   ) : null;
 }
 
+// "Next step available" opens the work item's row in the Workspace table.
+function PlanState({
+  row,
+}: {
+  row: {
+    state: string;
+    reason: string;
+    workItems: { nextStep: string | null; checkoutId: string | null }[];
+  };
+}) {
+  const text = `${row.state === "ready" ? "Ready" : "Waiting"}: ${
+    REASONS[row.reason] ?? readable(row.reason)
+  }`;
+  const checkoutId =
+    row.reason === "work_item_ready"
+      ? row.workItems.find((item) => item.nextStep && item.checkoutId)
+          ?.checkoutId
+      : null;
+  const className = `plan-state plan-state-${row.state}`;
+  return checkoutId ? (
+    <a
+      className={className}
+      href={routePath({ view: "work", checkoutId })}
+      onClick={followLink}
+      title="Open in the Workspace table"
+    >
+      {text}
+    </a>
+  ) : (
+    <span className={className}>{text}</span>
+  );
+}
+
 function TicketName({ entry }: { entry: Entry }) {
   return entry.identifier ? (
     <span className="plan-ticket-name">
@@ -171,24 +285,31 @@ function TicketName({ entry }: { entry: Entry }) {
   );
 }
 
-function NewPlanForm({ onCreated }: { onCreated: (id: string) => void }) {
+function NewPlanForm({
+  onCreated,
+  disabled,
+}: {
+  onCreated: (id: string) => void;
+  disabled: boolean;
+}) {
   const cache = useQueryClient();
   const [name, setName] = useState("");
-  const [cycle, setCycle] = useState("");
+  const [cycles, setCycles] = useState<string[]>([]);
   const create = useMutation({
     mutationFn: () =>
       unwrap(
         rpc.createPlan({
           headers: headers(),
-          input: { name, cycle: cycle.trim() || null },
+          input: { name, cycles },
           fields: ["id"],
         }),
       ),
-    onSuccess: (plan) => {
+    onSuccess: async (plan) => {
       setName("");
-      setCycle("");
+      setCycles([]);
+      // The list must hold the plan before the path names it.
+      await cache.invalidateQueries({ queryKey: plansKey, exact: true });
       onCreated(plan.id);
-      void cache.invalidateQueries({ queryKey: plansKey, exact: true });
     },
   });
   return (
@@ -197,7 +318,7 @@ function NewPlanForm({ onCreated }: { onCreated: (id: string) => void }) {
       className="plans-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (name.trim()) create.mutate();
+        if (!disabled && name.trim()) create.mutate();
       }}
     >
       <input
@@ -210,13 +331,19 @@ function NewPlanForm({ onCreated }: { onCreated: (id: string) => void }) {
         autoComplete="off"
         maxLength={100}
         value={name}
+        disabled={disabled}
         onChange={(event) => setName(event.target.value)}
       />
-      <CycleInput id="new-plan-cycle" value={cycle} onChange={setCycle} />
+      <CyclesInput
+        id="new-plan-cycles"
+        value={cycles}
+        onChange={setCycles}
+        disabled={disabled}
+      />
       <button
         id="create-plan"
         className="secondary"
-        disabled={create.isPending}
+        disabled={disabled || create.isPending}
       >
         Create plan
       </button>
@@ -229,42 +356,42 @@ function NewPlanForm({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function PlanCycleForm({ id, cycle }: { id: string; cycle: string | null }) {
+function PlanCyclesForm({ id, cycles }: { id: string; cycles: string[] }) {
   const cache = useQueryClient();
-  const [value, setValue] = useState(cycle ?? "");
+  const [value, setValue] = useState(cycles);
   const save = useMutation({
     mutationFn: () =>
       unwrap(
-        rpc.setPlanCycle({
+        rpc.setPlanCycles({
           headers: headers(),
           identity: id,
-          input: { cycle: value.trim() || null },
+          input: { cycles: value },
         }),
       ),
     onSuccess: () => cache.invalidateQueries({ queryKey: planKey(id) }),
   });
-  const changed = value.trim() !== (cycle ?? "");
+  const changed = value.join("\n") !== cycles.join("\n");
   return (
     <form
-      id="plan-cycle-form"
+      id="plan-cycles-form"
       className="plans-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (changed) save.mutate();
       }}
     >
-      <CycleInput
-        id="plan-cycle"
+      <CyclesInput
+        id="plan-cycles"
         value={value}
         onChange={setValue}
         disabled={save.isPending}
       />
       <button
-        id="save-plan-cycle"
+        id="save-plan-cycles"
         className="secondary"
         disabled={!changed || save.isPending}
       >
-        Set cycle
+        Save cycles
       </button>
       {save.error && (
         <p role="alert" className="error">
@@ -275,38 +402,31 @@ function PlanCycleForm({ id, cycle }: { id: string; cycle: string | null }) {
   );
 }
 
-// Linear cycle IDs named `cycle`: one per team that has a cycle by that name.
-function useLinearCycleIds(cycle: string | null) {
-  return useQuery({
-    queryKey: ["linear-cycle-ids", cycle],
-    queryFn: async () => {
-      const { options } = (await unwrap(
-        rpc.linearSearchOptions({
-          headers: headers(),
-          input: { kind: "cycle", teamPrefixes: [] },
-        }),
-      )) as { options: { id: string; label: string }[] };
-      return options
-        .filter((option) => option.label.endsWith(` · ${cycle}`))
-        .map((option) => option.id);
-    },
-    enabled: Boolean(cycle),
-    staleTime: 300_000,
-    retry: false,
-  });
+const matchesCycle = (label: string, cycle: string) =>
+  label === cycle ||
+  (!cycle.includes(SEPARATOR) && label.endsWith(`${SEPARATOR}${cycle}`));
+
+// Linear cycle IDs for the plan's cycles.
+function useLinearCycleIds(cycles: string[]) {
+  const linear = useLinearCycles();
+  return (linear.data ?? [])
+    .filter((option) =>
+      cycles.some((cycle) => matchesCycle(option.label, cycle)),
+    )
+    .map((option) => option.id);
 }
 
 function TicketPicker({
   entries,
-  cycle,
+  cycles,
   onAdd,
 }: {
   entries: Entry[];
-  cycle: string | null;
+  cycles: string[];
   onAdd: (ticket: Ticket) => void;
 }) {
   const [inCycle, setInCycle] = useState(true);
-  const cycleIds = useLinearCycleIds(cycle).data ?? [];
+  const cycleIds = useLinearCycleIds(cycles);
   const limited = inCycle && cycleIds.length > 0;
   const search = useLinearTicketSearch({
     source: "linear",
@@ -354,7 +474,6 @@ function TicketPicker({
         emptyText="No Linear tickets matched."
         disabled={add.isPending}
         controls={
-          cycle &&
           cycleIds.length > 0 && (
             <label className="plan-in-cycle">
               <input
@@ -363,7 +482,7 @@ function TicketPicker({
                 checked={inCycle}
                 onChange={(event) => setInCycle(event.target.checked)}
               />
-              Only {cycle}
+              Only {cycles.length === 1 ? cycles[0] : "the plan's cycles"}
             </label>
           )
         }
@@ -412,13 +531,13 @@ function TicketPicker({
 
 function PlanEditor({
   planId,
-  cycle,
+  cycles,
   version,
   initial,
   onDone,
 }: {
   planId: string;
-  cycle: string | null;
+  cycles: string[];
   version: number;
   initial: Entry[];
   onDone: () => void;
@@ -463,7 +582,7 @@ function PlanEditor({
     <div className="plan-editor" id="plan-editor">
       <TicketPicker
         entries={entries}
-        cycle={cycle}
+        cycles={cycles}
         onAdd={(ticket) =>
           setEntries((current) => [
             ...current,
@@ -673,17 +792,33 @@ function PlanTabs({
 
 export function PlansView({
   tab,
-  onTab,
+  planId,
+  onRoute,
+  summary,
 }: {
   tab: PlansTab;
-  onTab: (tab: PlansTab) => void;
+  // The plan the path names; without one, or naming no plan, the first plan.
+  planId?: string;
+  onRoute: (
+    route: { tab: PlansTab; planId?: string },
+    options?: { replace?: boolean },
+  ) => void;
+  summary?: ReactNode;
 }) {
   const plans = usePlans();
-  const [chosen, setChosen] = useState("");
   // Bumped when an edit is saved or cancelled, so the editor starts over.
   const [draft, setDraft] = useState(0);
   const editing = tab === "edit";
-  const selected = chosen || plans.data?.[0]?.id || "";
+  const named = plans.data?.some((p) => p.id === planId);
+  const selected =
+    (plans.data ? (named ? planId : plans.data[0]?.id) : planId) ?? "";
+  // The path always names the plan shown.
+  useEffect(() => {
+    if (plans.data && selected && selected !== planId)
+      onRoute({ tab, planId: selected }, { replace: true });
+  }, [plans.data, selected, planId, tab, onRoute]);
+  const onTab = (next: PlansTab) => onRoute({ tab: next, planId: selected });
+  const choose = (id: string) => onRoute({ tab, planId: id });
   const plan = usePlan(selected);
   const entries: Entry[] = plan.data?.queue ?? [];
   const unplanned = plan.data?.unplanned ?? [];
@@ -695,15 +830,15 @@ export function PlansView({
 
   return (
     <section className="panel plans" id="plans">
-      <p className="muted">Choose and order the tickets for a plan.</p>
-      <div className="plans-form">
+      {summary}
+      <div className="plans-header">
         <select
           id="plan-select"
           aria-label="Plan"
           value={selected}
           // Switching plans would drop the ticket edit in progress.
           disabled={editing}
-          onChange={(event) => setChosen(event.target.value)}
+          onChange={(event) => choose(event.target.value)}
         >
           {!selected && <option value="">No plans yet</option>}
           {plans.data?.map((p) => (
@@ -712,6 +847,8 @@ export function PlansView({
             </option>
           ))}
         </select>
+        {/* Creating a plan switches to it, which would drop an open edit. */}
+        <NewPlanForm onCreated={choose} disabled={editing} />
       </div>
       {error && (
         <p role="alert" className="error">
@@ -732,7 +869,7 @@ export function PlansView({
           <PlanEditor
             key={`${plan.data.id}:${plan.data.version}:${draft}`}
             planId={plan.data.id}
-            cycle={plan.data.cycle}
+            cycles={plan.data.cycles}
             version={plan.data.version}
             initial={entries}
             onDone={finishEdit}
@@ -750,19 +887,21 @@ export function PlansView({
         hidden={editing}
       >
         {plan.data && (
-          <PlanCycleForm
-            key={`${plan.data.id}:${plan.data.cycle ?? ""}`}
+          <PlanCyclesForm
+            key={`${plan.data.id}:${plan.data.cycles.join("\n")}`}
             id={plan.data.id}
-            cycle={plan.data.cycle}
+            cycles={plan.data.cycles}
           />
         )}
-        <NewPlanForm onCreated={setChosen} />
         {plan.data && unplanned.length > 0 && (
           <details className="plan-unplanned" id="plan-unplanned">
             <summary>
               {unplanned.length} {unplanned.length === 1 ? "ticket" : "tickets"}{" "}
-              in {plan.data.cycle} {unplanned.length === 1 ? "isn't" : "aren't"}{" "}
-              in this plan
+              in{" "}
+              {plan.data.cycles.length === 1
+                ? plan.data.cycles[0]
+                : "the plan's cycles"}{" "}
+              {unplanned.length === 1 ? "isn't" : "aren't"} in this plan
             </summary>
             <ul>
               {unplanned.map((ticket) => (
@@ -792,10 +931,7 @@ export function PlansView({
               >
                 <div className="plan-entry-head">
                   <TicketName entry={row} />
-                  <span className={`plan-state plan-state-${row.state}`}>
-                    {row.state === "ready" ? "Ready" : "Waiting"}:{" "}
-                    {REASONS[row.reason] ?? readable(row.reason)}
-                  </span>
+                  <PlanState row={row} />
                 </div>
                 {row.dependsOn.length > 0 && (
                   <p className="muted">

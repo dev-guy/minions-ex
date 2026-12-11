@@ -8,7 +8,7 @@ defmodule Minions.Workflow.RefreshSettings do
     :git_active_seconds,
     :git_idle_seconds,
     :github_minutes,
-    :directory_scan_minutes,
+    :checkout_scan_minutes,
     :ticket_minutes,
     :harness_usage_minutes
   ]
@@ -17,7 +17,7 @@ defmodule Minions.Workflow.RefreshSettings do
     git_idle_seconds: 60,
     github_minutes: 5,
     ticket_minutes: 15,
-    directory_scan_minutes: 60,
+    checkout_scan_minutes: 60,
     harness_usage_minutes: 120
   }
 
@@ -64,7 +64,7 @@ defmodule Minions.Workflow.RefreshSettings do
       default: 15,
       constraints: [min: 1, max: 1440]
 
-    attribute :directory_scan_minutes, :integer,
+    attribute :checkout_scan_minutes, :integer,
       allow_nil?: false,
       default: 60,
       constraints: [min: 1, max: 1440]

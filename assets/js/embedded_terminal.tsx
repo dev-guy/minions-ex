@@ -10,6 +10,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import {
   handleTerminalKey,
   isCopyShortcut,
+  pastesImageOnly,
   returnsToLive,
 } from "./terminal_keyboard";
 import { attachTerminalDragSelection } from "./terminal_mouse";
@@ -449,6 +450,14 @@ export function EmbeddedTerminal({
       passive: true,
     });
     element.addEventListener("mouseup", scrollGesture, true);
+    // Capture, so xterm's own paste handler never sends an empty paste.
+    const imagePaste = (event: ClipboardEvent) => {
+      if (!pastesImageOnly(event.clipboardData)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      terminal.input("\x16");
+    };
+    element.addEventListener("paste", imagePaste, true);
     const observer = new ResizeObserver(resize);
     resizeRef.current = resize;
     observer.observe(container.current!);
@@ -599,6 +608,7 @@ export function EmbeddedTerminal({
       if (scrollCheckRef.current) clearTimeout(scrollCheckRef.current);
       element.removeEventListener("wheel", scrollGesture, true);
       element.removeEventListener("mouseup", scrollGesture, true);
+      element.removeEventListener("paste", imagePaste, true);
       observer.disconnect();
       detachDragSelection();
       input.dispose();

@@ -150,7 +150,7 @@ defmodule Minions.Agents.HarnessesTest do
 
   describe "launching" do
     test "a missing, unknown or disabled harness fails instead of running Codex", ctx do
-      target = %{"directory_id" => Ash.UUID.generate()}
+      target = %{"checkout_id" => Ash.UUID.generate()}
 
       for params <- [target, Map.put(target, "harness", "nope")] do
         assert {:error, %{code: "unknown_harness"}} =
@@ -168,7 +168,7 @@ defmodule Minions.Agents.HarnessesTest do
 
     test "an effort outside the harness's list fails", ctx do
       params = %{
-        "directory_id" => Ash.UUID.generate(),
+        "checkout_id" => Ash.UUID.generate(),
         "harness" => "claude",
         "effort" => "ultra"
       }

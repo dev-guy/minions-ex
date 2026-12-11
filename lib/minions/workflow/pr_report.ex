@@ -1,7 +1,7 @@
 defmodule Minions.Workflow.PrReport do
   @moduledoc """
   A PR's health: the latest agent review check and the latest GitHub snapshot of its
-  checks and merge conflicts. Keyed by PR URL, so a work item and a directory showing
+  checks and merge conflicts. Keyed by PR URL, so a work item and a checkout showing
   the same PR share one report, and a PR needs no Linear ticket to be checked.
   """
   use Ash.Resource,

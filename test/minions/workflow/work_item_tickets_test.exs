@@ -13,7 +13,7 @@ defmodule Minions.WorkItemTicketsTest do
     Ticket,
     WorkItem,
     WorkItemTicket,
-    WorkingDirectory
+    Checkout
   }
 
   setup do
@@ -34,14 +34,14 @@ defmodule Minions.WorkItemTicketsTest do
         branch: primary.identifier
       })
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/multiple-tickets",
         kind: "clone",
         repository_id: repo.id
       })
 
-    reservation = Store.create(Reservation, %{work_item_id: item.id, directory_id: directory.id})
+    reservation = Store.create(Reservation, %{work_item_id: item.id, checkout_id: checkout.id})
 
     pr =
       Store.create(PullRequest, %{
@@ -164,7 +164,7 @@ defmodule Minions.WorkItemTicketsTest do
 
   test "ticket links and history survive release", ctx do
     assert {:ok, _} = add(ctx)
-    assert {:ok, _} = Actions.run(:release_directory, %{work_item_id: ctx.item.id}, ctx.actor)
+    assert {:ok, _} = Actions.run(:release_checkout, %{work_item_id: ctx.item.id}, ctx.actor)
     assert [%{id: id}] = Ash.load!(ctx.item, :additional_tickets).additional_tickets
     assert id == ctx.extra.id
     assert Store.get(Reservation, ctx.reservation.id).released_at

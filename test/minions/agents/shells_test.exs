@@ -3,7 +3,7 @@ defmodule Minions.Agents.ShellsTest do
   import Phoenix.ChannelTest
   @endpoint MinionsWeb.Endpoint
   alias Minions.Agents.{Actions, Runtime, ShellSession, Terminal}
-  alias Minions.Workflow.{Repository, Store, TmuxSettings, WorkingDirectory}
+  alias Minions.Workflow.{Repository, Store, TmuxSettings, Checkout}
   alias Minions.LocalGit.{Command, Paths}
 
   setup do
@@ -21,10 +21,10 @@ defmodule Minions.Agents.ShellsTest do
     root = Path.join(System.tmp_dir!(), "minions-shell-#{Ash.UUID.generate()}")
     File.mkdir_p!(root)
     root = Paths.canonical!(root)
-    checkout = Path.join(root, "a checkout's directory")
-    File.mkdir_p!(checkout)
-    Command.git!(checkout, ["init", "-b", "main"])
-    Command.git!(checkout, ["remote", "add", "origin", "https://github.com/example/shells.git"])
+    repo_path = Path.join(root, "a checkout's checkout")
+    File.mkdir_p!(repo_path)
+    Command.git!(repo_path, ["init", "-b", "main"])
+    Command.git!(repo_path, ["remote", "add", "origin", "https://github.com/example/shells.git"])
     Store.create(Minions.Workflow.ScanRoot, %{path: root})
 
     repository =
@@ -33,15 +33,15 @@ defmodule Minions.Agents.ShellsTest do
         remote: "https://github.com/example/shells.git"
       })
 
-    directory =
-      Store.create(WorkingDirectory, %{
-        path: checkout,
+    checkout =
+      Store.create(Checkout, %{
+        path: repo_path,
         kind: "clone",
         repository_id: repository.id
       })
 
     on_exit(fn -> File.rm_rf!(root) end)
-    %{owner: owner, other: other, directory: directory}
+    %{owner: owner, other: other, checkout: checkout}
   end
 
   test "listing, attachment and stop are owner scoped and closed terminals cannot reconnect",
@@ -50,15 +50,15 @@ defmodule Minions.Agents.ShellsTest do
       Store.create(ShellSession, %{
         name: "Tests",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: ctx.directory.id,
+        checkout_id: ctx.checkout.id,
         owner_id: ctx.owner.id
       })
 
     assert {:ok, %{terminals: []}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.other)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.other)
 
     assert {:ok, %{terminals: [%{name: "Tests"}]}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.owner)
 
     assert {:error, %{code: "unauthorized"}} = Actions.run("open_terminal", %{}, nil)
 
@@ -96,7 +96,7 @@ defmodule Minions.Agents.ShellsTest do
       Store.create(ShellSession, %{
         name: "Tests",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: ctx.directory.id,
+        checkout_id: ctx.checkout.id,
         owner_id: ctx.owner.id
       })
 
@@ -115,7 +115,7 @@ defmodule Minions.Agents.ShellsTest do
     assert is_nil(renamed.closed_at)
 
     assert {:ok, %{terminals: [%{name: "Server"}]}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.owner)
 
     for name <- [nil, "", "   ", String.duplicate("x", 81)] do
       assert {:error, _} =
@@ -135,7 +135,7 @@ defmodule Minions.Agents.ShellsTest do
       Store.create(ShellSession, %{
         name: "Tests",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: ctx.directory.id,
+        checkout_id: ctx.checkout.id,
         owner_id: ctx.owner.id
       })
 
@@ -159,7 +159,7 @@ defmodule Minions.Agents.ShellsTest do
       Store.create(ShellSession, %{
         name: "Tests",
         tmux_name: "shell-#{Ash.UUID.generate()}",
-        directory_id: ctx.directory.id,
+        checkout_id: ctx.checkout.id,
         owner_id: ctx.owner.id
       })
 
@@ -206,7 +206,7 @@ defmodule Minions.Agents.ShellsTest do
                Ash.create(ShellSession, %{
                  name: name,
                  tmux_name: "unused",
-                 directory_id: ctx.directory.id,
+                 checkout_id: ctx.checkout.id,
                  owner_id: ctx.owner.id
                })
     end
@@ -215,7 +215,7 @@ defmodule Minions.Agents.ShellsTest do
              Ash.create(ShellSession, %{
                name: " Server ",
                tmux_name: "unused",
-               directory_id: ctx.directory.id,
+               checkout_id: ctx.checkout.id,
                owner_id: ctx.owner.id
              })
   end
@@ -233,12 +233,12 @@ defmodule Minions.Agents.ShellsTest do
     item =
       Store.create(Minions.Workflow.WorkItem, %{
         ticket_id: ticket.id,
-        repository_id: ctx.directory.repository_id
+        repository_id: ctx.checkout.repository_id
       })
 
     reservation =
       Store.create(Minions.Workflow.Reservation, %{
-        directory_id: ctx.directory.id,
+        checkout_id: ctx.checkout.id,
         work_item_id: item.id
       })
 
@@ -264,7 +264,7 @@ defmodule Minions.Agents.ShellsTest do
     refute first.session_id == second.session_id
 
     assert {:ok, %{terminals: [%{name: "Server"}, %{name: "Tests"}]}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.owner)
 
     assert {:ok, %{runs: [%{session_id: agent_id}]}} = Actions.run("list", %{}, ctx.owner)
     assert agent_id == agent.id
@@ -276,7 +276,7 @@ defmodule Minions.Agents.ShellsTest do
     assert :ok = Terminal.input(terminal, "printf '\\nCWD:%s\\n' \"$PWD\"\r")
     assert_output("CWD:/")
     assert {:ok, history} = Terminal.history(terminal)
-    assert history =~ "CWD:#{ctx.directory.path}"
+    assert history =~ "CWD:#{ctx.checkout.path}"
 
     assert :ok =
              Terminal.input(
@@ -330,7 +330,7 @@ defmodule Minions.Agents.ShellsTest do
              Actions.run("stop_terminal", %{"session_id" => second.session_id}, ctx.owner)
 
     assert {:ok, %{terminals: []}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.owner)
   end
 
   @tag skip: is_nil(System.find_executable("tmux"))
@@ -357,7 +357,7 @@ defmodule Minions.Agents.ShellsTest do
     refute is_nil(Store.get(ShellSession, first.session_id).closed_at)
 
     assert {:ok, %{terminals: [%{session_id: remaining_id}]}} =
-             Actions.run("list_terminals", %{"directory_id" => ctx.directory.id}, ctx.owner)
+             Actions.run("list_terminals", %{"checkout_id" => ctx.checkout.id}, ctx.owner)
 
     assert remaining_id == second.session_id
     assert Runtime.alive?(Store.get(ShellSession, second.session_id).tmux_name)
@@ -369,7 +369,7 @@ defmodule Minions.Agents.ShellsTest do
   @tag skip: is_nil(System.find_executable("tmux"))
   test "blank and omitted names generate distinct saved terminal names", ctx do
     first = open_shell(ctx, "   ")
-    params = %{"directory_id" => ctx.directory.id}
+    params = %{"checkout_id" => ctx.checkout.id}
     assert {:ok, second} = Actions.run("open_terminal", params, ctx.owner)
     session = Store.get(ShellSession, second.session_id)
     on_exit(fn -> Runtime.stop(session.tmux_name) end)
@@ -381,11 +381,11 @@ defmodule Minions.Agents.ShellsTest do
   end
 
   @tag skip: is_nil(System.find_executable("tmux"))
-  test "plain directories can open and attach a terminal", ctx do
-    path = Path.join(Path.dirname(ctx.directory.path), "plain folder")
+  test "plain checkouts can open and attach a terminal", ctx do
+    path = Path.join(Path.dirname(ctx.checkout.path), "plain folder")
     File.mkdir!(path)
-    directory = Minions.LocalGit.WorkspaceDirectories.add(path)
-    shell = open_shell(%{ctx | directory: directory}, "Notes")
+    checkout = Minions.LocalGit.WorkspaceCheckouts.add(path)
+    shell = open_shell(%{ctx | checkout: checkout}, "Notes")
 
     assert {:ok, %{token: token}} =
              Actions.run("attach_terminal", %{"session_id" => shell.session_id}, ctx.owner)
@@ -423,23 +423,23 @@ defmodule Minions.Agents.ShellsTest do
     assert history_limit.(second) == "3000"
   end
 
-  test "removed and unavailable directories cannot start new shells", ctx do
-    Store.update(ctx.directory, %{removed_at: Store.now()})
+  test "removed and unavailable checkouts cannot start new shells", ctx do
+    Store.update(ctx.checkout, %{removed_at: Store.now()})
 
-    assert {:error, %{code: "directory_removed"}} =
+    assert {:error, %{code: "checkout_removed"}} =
              Actions.run(
                "open_terminal",
-               %{"directory_id" => ctx.directory.id, "name" => "Server"},
+               %{"checkout_id" => ctx.checkout.id, "name" => "Server"},
                ctx.owner
              )
 
-    Store.update(Store.get(WorkingDirectory, ctx.directory.id), %{removed_at: nil})
-    File.rm_rf!(ctx.directory.path)
+    Store.update(Store.get(Checkout, ctx.checkout.id), %{removed_at: nil})
+    File.rm_rf!(ctx.checkout.path)
 
     assert {:error, _} =
              Actions.run(
                "open_terminal",
-               %{"directory_id" => ctx.directory.id, "name" => "Server"},
+               %{"checkout_id" => ctx.checkout.id, "name" => "Server"},
                ctx.owner
              )
 
@@ -451,20 +451,20 @@ defmodule Minions.Agents.ShellsTest do
     shell = open_shell(ctx, "Activity")
     session = Store.get(ShellSession, shell.session_id)
     terminal = start_supervised!({Terminal, session}, id: :activity_shell)
-    assert is_nil(Store.get(WorkingDirectory, ctx.directory.id).last_terminal_used_at)
+    assert is_nil(Store.get(Checkout, ctx.checkout.id).last_terminal_used_at)
 
     Terminal.subscribe(terminal)
-    attached_at = Store.get(WorkingDirectory, ctx.directory.id).last_terminal_used_at
+    attached_at = Store.get(Checkout, ctx.checkout.id).last_terminal_used_at
     assert %DateTime{} = attached_at
     assert {:error, _} = Terminal.input(terminal, "rejected")
-    assert Store.get(WorkingDirectory, ctx.directory.id).last_terminal_used_at == attached_at
+    assert Store.get(Checkout, ctx.checkout.id).last_terminal_used_at == attached_at
 
     assert :ok = Terminal.control(terminal)
     assert :ok = Terminal.input(terminal, "printf activity")
     assert :ok = Terminal.input(terminal, "\r")
     # Stopping the browser bridge must flush the last input before its timer fires.
     stop_supervised!(:activity_shell)
-    used_at = Store.get(WorkingDirectory, ctx.directory.id).last_terminal_used_at
+    used_at = Store.get(Checkout, ctx.checkout.id).last_terminal_used_at
     assert DateTime.compare(used_at, attached_at) == :gt
     assert Runtime.alive?(session.tmux_name)
   end
@@ -473,7 +473,7 @@ defmodule Minions.Agents.ShellsTest do
     assert {:ok, shell} =
              Actions.run(
                "open_terminal",
-               %{"directory_id" => ctx.directory.id, "name" => name},
+               %{"checkout_id" => ctx.checkout.id, "name" => name},
                ctx.owner
              )
 

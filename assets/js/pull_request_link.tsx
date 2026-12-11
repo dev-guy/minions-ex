@@ -4,10 +4,10 @@ import { headers, loadWorkspace, rpc, unwrap } from "./api";
 import { ExternalLink } from "./external_link";
 import { LinkIcon } from "./link_icons";
 import { RefreshIconButton } from "./refresh_icon_button";
-import { refreshDirectory } from "./branch_name";
+import { refreshCheckout } from "./branch_name";
 import { pullRequestRowPath } from "./routes";
 
-// Reads the PR's title, and what to refresh it through (its directory, else
+// Reads the PR's title, and what to refresh it through (its checkout, else
 // its work item), from the cached workspace without fetching it.
 function useCachedPullRequest(href: string) {
   const workspace = useQuery({
@@ -17,19 +17,17 @@ function useCachedPullRequest(href: string) {
   });
   const url = href.toLowerCase();
   const data = workspace.data;
-  const directory = data?.directories.find(
-    (d) => d.prUrl?.toLowerCase() === url,
-  );
+  const checkout = data?.checkouts.find((d) => d.prUrl?.toLowerCase() === url);
   const pr = data?.prs.find((p) => p.url.toLowerCase() === url);
   const workItemId = pr?.workItemId;
-  // The directory whose Pull Requests row shows this PR: its own, else the one
+  // The checkout whose Pull Requests row shows this PR: its own, else the one
   // its work item reserves.
-  const rowDirectoryId =
-    directory?.id ??
+  const rowCheckoutId =
+    checkout?.id ??
     data?.reservations.find((r) => r.workItemId === workItemId && !r.releasedAt)
-      ?.directoryId;
-  const refresh = directory?.available
-    ? refreshDirectory(directory.id)
+      ?.checkoutId;
+  const refresh = checkout?.available
+    ? refreshCheckout(checkout.id)
     : workItemId
       ? () =>
           unwrap(
@@ -39,18 +37,18 @@ function useCachedPullRequest(href: string) {
             }),
           )
       : undefined;
-  return { title: directory?.prTitle || pr?.title, refresh, rowDirectoryId };
+  return { title: checkout?.prTitle || pr?.title, refresh, rowCheckoutId };
 }
 
 // A GitHub pull request link with "#number: title" on hover, followed by a
-// refresh button when the PR belongs to a directory or work item. With `icon`,
+// refresh button when the PR belongs to a checkout or work item. With `icon`,
 // the PR glyph leads the label inside the link.
 export function PullRequestLink({
   href,
   title,
   icon = false,
   refreshable = true,
-  directoryId,
+  checkoutId,
   to,
   children,
 }: {
@@ -61,7 +59,7 @@ export function PullRequestLink({
   refreshable?: boolean;
   // The checkout to refresh the PR through when the cached workspace doesn't
   // say how.
-  directoryId?: string;
+  checkoutId?: string;
   // Where the PR number goes in the app; by default the PR's row in the Pull
   // Requests table. False links only to GitHub.
   to?: string | false;
@@ -82,7 +80,7 @@ export function PullRequestLink({
       title={title}
       icon={icon}
       refreshable={refreshable}
-      directoryId={directoryId}
+      checkoutId={checkoutId}
       to={to}
     >
       {children}
@@ -95,7 +93,7 @@ function TitledPullRequestLink({
   title,
   icon,
   refreshable,
-  directoryId,
+  checkoutId,
   to,
   children,
 }: {
@@ -103,7 +101,7 @@ function TitledPullRequestLink({
   title?: string | null;
   icon: boolean;
   refreshable: boolean;
-  directoryId?: string;
+  checkoutId?: string;
   to?: string | false;
   children: React.ReactNode;
 }) {
@@ -117,8 +115,8 @@ function TitledPullRequestLink({
         to === false
           ? undefined
           : to ||
-            (cached.rowDirectoryId
-              ? pullRequestRowPath(cached.rowDirectoryId)
+            (cached.rowCheckoutId
+              ? pullRequestRowPath(cached.rowCheckoutId)
               : undefined)
       }
       jumpLabel="Open in GitHub"
@@ -131,7 +129,7 @@ function TitledPullRequestLink({
     </ExternalLink>
   );
   const refresh =
-    cached.refresh ?? (directoryId ? refreshDirectory(directoryId) : undefined);
+    cached.refresh ?? (checkoutId ? refreshCheckout(checkoutId) : undefined);
   if (!refreshable || !refresh) return link;
   return (
     <span className="pull-request-link-actions">

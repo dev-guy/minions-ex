@@ -1,7 +1,7 @@
 defmodule Minions.Agents.NotificationsTest do
   use Minions.DataCase, async: false
   alias Minions.Agents.{ActionRun, Notification, Notifications, Session}
-  alias Minions.Workflow.{Repository, Store, WorkingDirectory}
+  alias Minions.Workflow.{Repository, Store, Checkout}
 
   @fixtures Path.expand("../../fixtures/agent_hooks", __DIR__)
 
@@ -23,12 +23,12 @@ defmodule Minions.Agents.NotificationsTest do
         remote: "https://github.com/example/inbox"
       })
 
-    directory =
-      Store.create(WorkingDirectory, %{path: root, kind: "clone", repository_id: repo.id})
+    checkout =
+      Store.create(Checkout, %{path: root, kind: "clone", repository_id: repo.id})
 
-    codex = launch(owner, directory, "codex")
-    claude = launch(owner, directory, "claude")
-    antigravity = launch(owner, directory, "antigravity")
+    codex = launch(owner, checkout, "codex")
+    claude = launch(owner, checkout, "claude")
+    antigravity = launch(owner, checkout, "antigravity")
 
     %{
       root: root,
@@ -40,11 +40,11 @@ defmodule Minions.Agents.NotificationsTest do
     }
   end
 
-  defp launch(owner, directory, agent) do
+  defp launch(owner, checkout, agent) do
     session =
       Store.create(Session, %{
         owner_id: owner.id,
-        directory_id: directory.id,
+        checkout_id: checkout.id,
         tmux_name: "agent-#{Ash.UUID.generate()}",
         launch_id: Ash.UUID.generate()
       })

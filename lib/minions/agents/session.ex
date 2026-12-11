@@ -11,7 +11,7 @@ defmodule Minions.Agents.Session do
 
     create :create do
       primary? true
-      accept [:tmux_name, :reservation_id, :directory_id, :owner_id, :color, :launch_id]
+      accept [:tmux_name, :reservation_id, :checkout_id, :owner_id, :color, :launch_id]
 
       change fn changeset, _context ->
         case Ash.Changeset.get_attribute(changeset, :reservation_id) do
@@ -23,8 +23,8 @@ defmodule Minions.Agents.Session do
 
             Ash.Changeset.force_change_attribute(
               changeset,
-              :directory_id,
-              reservation.directory_id
+              :checkout_id,
+              reservation.checkout_id
             )
         end
       end
@@ -55,7 +55,7 @@ defmodule Minions.Agents.Session do
 
   relationships do
     belongs_to :reservation, Minions.Workflow.Reservation
-    belongs_to :directory, Minions.Workflow.WorkingDirectory, allow_nil?: false
+    belongs_to :checkout, Minions.Workflow.Checkout, allow_nil?: false
     belongs_to :owner, Minions.Accounts.User, allow_nil?: false
   end
 

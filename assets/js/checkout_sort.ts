@@ -1,6 +1,6 @@
 export type SortKey =
   | "priority"
-  | "directory"
+  | "checkout"
   | "root"
   | "repository"
   | "ticket"
@@ -8,8 +8,8 @@ export type SortKey =
   | "branch"
   | "gitStatus"
   | "status";
-export type DirectorySort = ColumnSort<SortKey>;
-export type DirectorySortValues = {
+export type CheckoutSort = ColumnSort<SortKey>;
+export type CheckoutSortValues = {
   priority: number | null;
   approvals: number | null;
   // Clean, local commits, uncommitted changes, then both; null without Git status.
@@ -18,7 +18,7 @@ export type DirectorySortValues = {
   // Position in the workflow, New first.
   status: number | null;
   reserved: boolean;
-  directory: string;
+  checkout: string;
   root: string | null;
   repository: string | null;
   ticket: TicketSortKey | null;
@@ -44,7 +44,7 @@ export function ticketSortKey(ticket: {
 
 export type ColumnSort<K extends string> = { key: K; descending: boolean };
 
-export function toggleDirectorySort<K extends string>(
+export function toggleCheckoutSort<K extends string>(
   sorts: ColumnSort<K>[],
   key: K,
   multiple: boolean,
@@ -59,10 +59,10 @@ export function toggleDirectorySort<K extends string>(
   );
 }
 
-export function compareDirectories(
-  left: DirectorySortValues,
-  right: DirectorySortValues,
-  sorts: DirectorySort[],
+export function compareCheckouts(
+  left: CheckoutSortValues,
+  right: CheckoutSortValues,
+  sorts: CheckoutSort[],
 ): number {
   // Keep active work visible above unused checkouts.
   if (left.reserved !== right.reserved) return left.reserved ? -1 : 1;

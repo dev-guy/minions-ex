@@ -58,7 +58,7 @@ defmodule Minions.Agents.NotificationDrainerTest do
     assert :sys.get_state(pid).checked_at > earlier
   end
 
-  test "a directory minions can't create is reported with a pointer to the log", ctx do
+  test "a checkout minions can't create is reported with a pointer to the log", ctx do
     File.write!(ctx.root, "a file where the directory should be")
     start(enabled: true, root: ctx.root, node_executable: "/bin/sh")
 

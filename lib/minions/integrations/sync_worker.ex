@@ -13,7 +13,7 @@ defmodule Minions.Integrations.SyncWorker do
   def new(args, opts) do
     queue =
       case Map.get(args, :kind) || Map.get(args, "kind") do
-        "directories" -> :directory_scans
+        "checkouts" -> :checkout_scans
         "tracked_tickets" -> :ticket_sync
         "harness_usage" -> :harness_usage
         _ -> :github_sync
@@ -29,7 +29,7 @@ defmodule Minions.Integrations.SyncWorker do
   # Old jobs may still be retried in :sync. Forward them without doing slow work
   # in the shared queue; job insertion retains the normal uniqueness rules.
   def perform(%Oban.Job{queue: "sync", args: %{"kind" => kind} = args})
-      when kind in ["github", "directories"] do
+      when kind in ["github", "checkouts"] do
     case args |> new() |> Oban.insert() do
       {:ok, _job} -> :ok
       {:error, changeset} -> {:error, changeset}
@@ -40,7 +40,7 @@ defmodule Minions.Integrations.SyncWorker do
     case kind do
       "tracked_tickets" -> Minions.Integrations.TicketRefresh.sync()
       "github" -> Minions.Workflow.Actions.run(:sync_github, %{})
-      "directories" -> Minions.Workflow.Actions.run(:rescan, %{})
+      "checkouts" -> Minions.Workflow.Actions.run(:rescan, %{})
       "harness_usage" -> Minions.Agents.HarnessUsage.refresh_all()
     end
     |> finish()

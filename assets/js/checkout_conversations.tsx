@@ -12,7 +12,7 @@ import {
 import { useOpenSession } from "./terminal_history_menu";
 import { workspaceSessionsKey } from "./workspace_sessions";
 
-export function DirectoryConversations({
+export function CheckoutConversations({
   id,
   path,
   name,
@@ -37,15 +37,15 @@ export function DirectoryConversations({
   const client = useQueryClient();
   const harnesses = useHarnesses().data;
   const terminal = useOpenSession();
-  const key = ["directory-conversations", id];
+  const key = ["checkout-conversations", id];
   const rowsKey = [...key, page, includeStopped];
   const query = useQuery({
     queryKey: rowsKey,
     queryFn: () =>
       action<{ rows: Conversation[]; has_more: boolean }>(
-        "directory_conversations",
+        "checkout_conversations",
         {
-          directory_id: id,
+          checkout_id: id,
           offset: page * 10,
           include_stopped: includeStopped,
         },
@@ -83,8 +83,8 @@ export function DirectoryConversations({
       terminal.open({
         kind: row.kind,
         sessionId: run.session_id,
-        directoryId: id,
-        directoryName: name,
+        checkoutId: id,
+        checkoutName: name,
         path,
         name:
           run.name ||
@@ -112,7 +112,7 @@ export function DirectoryConversations({
         id={`browse-sessions-${id}`}
         className="secondary small"
         type="button"
-        title="Browse and resume this directory's sessions"
+        title="Browse and resume this checkout's sessions"
         aria-haspopup="dialog"
         aria-label={`Browse sessions for ${name}`}
         onClick={() => {
@@ -128,14 +128,14 @@ export function DirectoryConversations({
       {open && (
         <dialog
           ref={dialog}
-          className="directory-conversations-dialog"
-          aria-labelledby={`directory-conversations-${id}`}
+          className="checkout-conversations-dialog"
+          aria-labelledby={`checkout-conversations-${id}`}
           onClose={() => setOpen(false)}
           onCancel={(event) => {
             if (pending) event.preventDefault();
           }}
         >
-          <h3 id={`directory-conversations-${id}`}>Sessions · {name}</h3>
+          <h3 id={`checkout-conversations-${id}`}>Sessions · {name}</h3>
           <p>
             <code>{path}</code>
           </p>
@@ -153,7 +153,7 @@ export function DirectoryConversations({
             />
           ) : (
             <>
-              <label className="directory-conversations-toggle">
+              <label className="checkout-conversations-toggle">
                 <input
                   type="checkbox"
                   checked={includeStopped}
@@ -168,14 +168,14 @@ export function DirectoryConversations({
               {query.isPending && <p role="status">Loading sessions…</p>}
               {query.isError && <p role="alert">Could not load sessions.</p>}
               {query.data?.rows.length === 0 && (
-                <p>No sessions to show for this directory.</p>
+                <p>No sessions to show for this checkout.</p>
               )}
               {error && (
                 <p className="error" role="alert">
                   {error}
                 </p>
               )}
-              <ul className="directory-conversations-list">
+              <ul className="checkout-conversations-list">
                 {query.data?.rows.map((row) => {
                   const live = row.conversation_action === "open";
                   const resumable = row.conversation_action === "resume";
@@ -247,7 +247,7 @@ export function DirectoryConversations({
               </ul>
               <div className="dialog-footer">
                 {(page > 0 || query.data?.has_more) && (
-                  <div className="actions directory-conversations-pagination">
+                  <div className="actions checkout-conversations-pagination">
                     <button
                       type="button"
                       className="secondary small"

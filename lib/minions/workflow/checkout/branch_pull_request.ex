@@ -1,10 +1,10 @@
-defmodule Minions.Workflow.WorkingDirectory.BranchPullRequest do
+defmodule Minions.Workflow.Checkout.BranchPullRequest do
   @moduledoc """
-  Keeps a directory's PR in step with its branch.
+  Keeps a checkout's PR in step with its branch.
 
   A PR belongs to the branch it was found for, so a branch change clears it
   (along with any PR the user chose) and queues a lookup for the new branch,
-  which may have no PR at all. Discovering a new directory looks up its PR
+  which may have no PR at all. Discovering a new checkout looks up its PR
   separately.
   """
   use Ash.Resource.Change
@@ -23,7 +23,7 @@ defmodule Minions.Workflow.WorkingDirectory.BranchPullRequest do
     pr_approval_synced_at: nil
   }
 
-  @doc "The PR attributes of a directory with no PR."
+  @doc "The PR attributes of a checkout with no PR."
   def cleared, do: @pull_request_fields
 
   @impl true
@@ -58,7 +58,7 @@ defmodule Minions.Workflow.WorkingDirectory.BranchPullRequest do
         end
 
       {:ok, _expression} ->
-        {:not_atomic, "a directory's PR is cleared only when its branch is set to a value"}
+        {:not_atomic, "a checkout's PR is cleared only when its branch is set to a value"}
     end
   end
 
@@ -71,13 +71,13 @@ defmodule Minions.Workflow.WorkingDirectory.BranchPullRequest do
   end
 
   defp queue_lookup(changeset) do
-    Ash.Changeset.after_action(changeset, fn _changeset, directory ->
+    Ash.Changeset.after_action(changeset, fn _changeset, checkout ->
       {:ok, _job} =
-        %{directory_id: directory.id}
-        |> Minions.Integrations.DirectoryPullRequestWorker.new()
+        %{checkout_id: checkout.id}
+        |> Minions.Integrations.CheckoutPullRequestWorker.new()
         |> Oban.insert()
 
-      {:ok, directory}
+      {:ok, checkout}
     end)
   end
 end

@@ -15,7 +15,7 @@ defmodule Minions.DeleteTicketTest do
     Ticket,
     WorkItem,
     WorkItemTicket,
-    WorkingDirectory
+    Checkout
   }
 
   setup do
@@ -30,14 +30,14 @@ defmodule Minions.DeleteTicketTest do
 
     item = Store.create(WorkItem, %{ticket_id: ticket.id, repository_id: repository.id})
 
-    directory =
-      Store.create(WorkingDirectory, %{
+    checkout =
+      Store.create(Checkout, %{
         path: "/tmp/delete-ticket",
         kind: "clone",
         repository_id: repository.id
       })
 
-    %{actor: actor, ticket: ticket, item: item, directory: directory}
+    %{actor: actor, ticket: ticket, item: item, checkout: checkout}
   end
 
   test "deletes an unreserved ticket and its unshared workflow records", ctx do
@@ -58,7 +58,7 @@ defmodule Minions.DeleteTicketTest do
     for resource <- [Ticket, WorkItem, Event, ReviewCycle, PullRequest],
         do: assert(Store.all(resource) == [])
 
-    assert Store.get(WorkingDirectory, ctx.directory.id)
+    assert Store.get(Checkout, ctx.checkout.id)
     assert [_] = Store.all(Repository)
   end
 
@@ -74,7 +74,7 @@ defmodule Minions.DeleteTicketTest do
     test "rejects deletion with #{if released?, do: "past", else: "active"} reservations, including additional tickets",
          ctx do
       reservation =
-        Store.create(Reservation, %{work_item_id: ctx.item.id, directory_id: ctx.directory.id})
+        Store.create(Reservation, %{work_item_id: ctx.item.id, checkout_id: ctx.checkout.id})
 
       if @released, do: Store.update(reservation, %{released_at: Store.now()})
       extra = ticket("DELETE-2")
@@ -95,7 +95,7 @@ defmodule Minions.DeleteTicketTest do
     other =
       Store.create(WorkItem, %{ticket_id: ctx.ticket.id, repository_id: ctx.item.repository_id})
 
-    Store.create(Reservation, %{work_item_id: other.id, directory_id: ctx.directory.id})
+    Store.create(Reservation, %{work_item_id: other.id, checkout_id: ctx.checkout.id})
     assert {:error, %{code: "ticket_has_reservations"}} = delete_ticket(ctx.ticket, ctx.actor)
     assert Store.get(WorkItem, ctx.item.id)
     assert Store.get(WorkItem, other.id)

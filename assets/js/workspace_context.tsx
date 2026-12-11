@@ -1,13 +1,13 @@
 import React from "react";
 import { PullRequestLink } from "./pull_request_link";
-import { BranchName, refreshDirectory } from "./branch_name";
+import { BranchName, refreshCheckout } from "./branch_name";
 import { RefreshIconButton } from "./refresh_icon_button";
-import { DirectoryPath } from "./directory_path";
+import { CheckoutPath } from "./checkout_path";
 import { TicketLink, type TicketLinkTicket } from "./ticket_link";
 import { IconLabeled } from "./link_icons";
 
 export type WorkspaceContext = {
-  directory?: {
+  checkout?: {
     // Enables the branch's refresh button.
     id?: string;
     title?: string | null;
@@ -20,19 +20,19 @@ export type WorkspaceContext = {
   showPath?: boolean;
   // False leaves out the branch and PR refresh buttons.
   refreshable?: boolean;
-  // Makes the directory name a link, e.g. to its Workspace row.
-  directoryLink?: React.ComponentProps<typeof DirectoryPath>["link"];
+  // Makes the checkout name a link, e.g. to its Workspace row.
+  checkoutLink?: React.ComponentProps<typeof CheckoutPath>["link"];
   leading?: React.ReactNode;
   trailing?: React.ReactNode;
 };
 
 export function WorkspaceContextHeader({
-  directory,
+  checkout,
   ticket,
   prUrl,
   showPath = true,
   refreshable = true,
-  directoryLink,
+  checkoutLink,
   leading,
   trailing,
 }: WorkspaceContext) {
@@ -41,11 +41,11 @@ export function WorkspaceContextHeader({
     <div className="stack-tight">
       <div className="actions workspace-context-links">
         {leading}
-        {directory && (
-          <DirectoryPath
-            path={directory.path}
-            title={directory.title}
-            link={directoryLink}
+        {checkout && (
+          <CheckoutPath
+            path={checkout.path}
+            title={checkout.title}
+            link={checkoutLink}
           />
         )}
         <IconLabeled kind="ticket">
@@ -55,12 +55,12 @@ export function WorkspaceContextHeader({
             <span className="muted">No ticket</span>
           )}
         </IconLabeled>
-        {directory?.repositoryId && (
+        {checkout?.repositoryId && (
           <IconLabeled kind="branch">
             <BranchName
-              branch={directory.branch}
-              repositoryId={directory.repositoryId}
-              directoryId={refreshable ? directory.id : undefined}
+              branch={checkout.branch}
+              repositoryId={checkout.repositoryId}
+              checkoutId={refreshable ? checkout.id : undefined}
             />
           </IconLabeled>
         )}
@@ -70,7 +70,7 @@ export function WorkspaceContextHeader({
               href={prUrl}
               icon
               refreshable={refreshable}
-              directoryId={directory?.id}
+              checkoutId={checkout?.id}
             >
               {prNumber ? `#${prNumber}` : "PR"}
             </PullRequestLink>
@@ -80,10 +80,10 @@ export function WorkspaceContextHeader({
                 <span className="muted">No PR</span>
               </IconLabeled>
               {/* Finds a PR opened since the last scan. */}
-              {refreshable && directory?.id && directory.repositoryId && (
+              {refreshable && checkout?.id && checkout.repositoryId && (
                 <RefreshIconButton
                   label="Refresh PR"
-                  refresh={refreshDirectory(directory.id)}
+                  refresh={refreshCheckout(checkout.id)}
                 />
               )}
             </span>
@@ -91,8 +91,8 @@ export function WorkspaceContextHeader({
         </span>
         {trailing}
       </div>
-      {directory && showPath && (
-        <code className="agent-directory-path">{directory.path}</code>
+      {checkout && showPath && (
+        <code className="agent-checkout-path">{checkout.path}</code>
       )}
     </div>
   );

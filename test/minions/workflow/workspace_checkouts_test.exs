@@ -1,7 +1,7 @@
-defmodule Minions.WorkspaceDirectoriesTest do
+defmodule Minions.WorkspaceCheckoutsTest do
   use Minions.DataCase, async: false
 
-  alias Minions.LocalGit.{Command, Paths, WorkspaceDirectories}
+  alias Minions.LocalGit.{Command, Paths, WorkspaceCheckouts}
 
   alias Minions.Workflow.{
     Actions,
@@ -25,7 +25,7 @@ defmodule Minions.WorkspaceDirectoriesTest do
       Store.create(Ticket, %{
         linear_id: Ash.UUID.generate(),
         identifier: "PICK-1",
-        title: "Pick a directory"
+        title: "Pick a checkout"
       })
 
     on_exit(fn -> File.rm_rf!(root) end)
@@ -45,14 +45,14 @@ defmodule Minions.WorkspaceDirectoriesTest do
              Actions.run(:browse_scan_roots, %{path: parent}, actor)
 
     assert Enum.any?(siblings, &(&1.path == root))
-    assert %{children: folders, parent: ^parent} = WorkspaceDirectories.browse_scan_roots(root)
+    assert %{children: folders, parent: ^parent} = WorkspaceCheckouts.browse_scan_roots(root)
     assert Enum.map(folders, & &1.name) == [".hidden", "child"]
     assert [%{path: ^root}] = Store.all(ScanRoot)
   end
 
   test "scan root picker starts at home and reports invalid paths", %{root: root, actor: actor} do
     home = Paths.canonical!(System.user_home!())
-    assert %{path: ^home} = WorkspaceDirectories.browse_scan_roots(nil)
+    assert %{path: ^home} = WorkspaceCheckouts.browse_scan_roots(nil)
     File.write!(Path.join(root, "file"), "contents")
     assert {:error, _} = Actions.run(:browse_scan_roots, %{path: Path.join(root, "file")}, actor)
 
@@ -66,8 +66,8 @@ defmodule Minions.WorkspaceDirectoriesTest do
     File.mkdir!(empty)
     File.mkdir!(hidden)
     File.write!(Path.join(root, "file"), "contents")
-    assert %{kind: "empty", children: []} = WorkspaceDirectories.browse(empty)
-    assert %{kind: "nonempty", children: folders} = WorkspaceDirectories.browse(root)
+    assert %{kind: "empty", children: []} = WorkspaceCheckouts.browse(empty)
+    assert %{kind: "nonempty", children: folders} = WorkspaceCheckouts.browse(root)
     assert Enum.map(folders, & &1.name) == [".hidden", "empty"]
   end
 
@@ -90,10 +90,10 @@ defmodule Minions.WorkspaceDirectoriesTest do
         :symlink -> File.ln_s!(Path.join(root, "missing"), entry)
       end
 
-      assert %{kind: "nonempty"} = WorkspaceDirectories.browse(path)
+      assert %{kind: "nonempty"} = WorkspaceCheckouts.browse(path)
 
       assert_raise Minions.Workflow.Error, ~r/not empty/, fn ->
-        WorkspaceDirectories.prepare(path, nil)
+        WorkspaceCheckouts.prepare(path, nil)
       end
 
       assert {:ok, [^name]} = File.ls(path)
@@ -105,36 +105,36 @@ defmodule Minions.WorkspaceDirectoriesTest do
 
     for path <- [Path.join(root, ".."), Path.join(root, "escape")] do
       assert_raise Minions.Workflow.Error, ~r/outside/, fn ->
-        WorkspaceDirectories.browse(path)
+        WorkspaceCheckouts.browse(path)
       end
     end
 
     [scan_root] = Store.all(ScanRoot)
     Store.update(scan_root, %{enabled: false})
-    assert_raise Minions.Workflow.Error, ~r/outside/, fn -> WorkspaceDirectories.browse(root) end
+    assert_raise Minions.Workflow.Error, ~r/outside/, fn -> WorkspaceCheckouts.browse(root) end
   end
 
   test "creating a folder is confined to the selected parent and never replaces entries", %{
     root: root
   } do
-    assert %{path: path} = WorkspaceDirectories.create_directory(root, "new")
+    assert %{path: path} = WorkspaceCheckouts.create_directory(root, "new")
     assert path == Path.join(root, "new")
     assert File.ls!(path) == []
 
     for name <- ["", ".", "..", "../escape", "nested/child", "back\\slash"] do
       assert_raise Minions.Workflow.Error, fn ->
-        WorkspaceDirectories.create_directory(root, name)
+        WorkspaceCheckouts.create_directory(root, name)
       end
     end
 
     assert_raise Minions.Workflow.Error, ~r/already exists/, fn ->
-      WorkspaceDirectories.create_directory(root, "new")
+      WorkspaceCheckouts.create_directory(root, "new")
     end
   end
 
   test "existing checkout infers its repository and reserves for the ticket", context do
     path = checkout(context.root)
-    assert %{repository: "example/picker", kind: "checkout"} = WorkspaceDirectories.browse(path)
+    assert %{repository: "example/picker", kind: "checkout"} = WorkspaceCheckouts.browse(path)
 
     assert {:ok, result} =
              Actions.run(
@@ -150,7 +150,7 @@ defmodule Minions.WorkspaceDirectoriesTest do
     assert reservation.work_item_id == item.id
     assert item.branch == "main"
 
-    assert {:error, %{code: "directory_reserved"}} =
+    assert {:error, %{code: "checkout_reserved"}} =
              Actions.run(
                :start_ticket_workspace,
                %{ticket_id: context.ticket.id, path: path},
@@ -160,12 +160,12 @@ defmodule Minions.WorkspaceDirectoriesTest do
 
   test "reuse choices preserve an existing workspace", context do
     path = checkout(context.root)
-    directory = WorkspaceDirectories.prepare(path, nil)
+    checkout = WorkspaceCheckouts.prepare(path, nil)
 
     item =
       Store.create(WorkItem, %{
         ticket_id: context.ticket.id,
-        repository_id: directory.repository_id,
+        repository_id: checkout.repository_id,
         branch: "previous",
         status: "in_development"
       })
@@ -194,7 +194,7 @@ defmodule Minions.WorkspaceDirectoriesTest do
                context.actor
              )
 
-    assert %{kind: "empty"} = WorkspaceDirectories.browse(path)
+    assert %{kind: "empty"} = WorkspaceCheckouts.browse(path)
     File.write!(Path.join(path, ".changed"), "keep")
 
     assert {:error, %{code: "directory_not_empty"}} =
@@ -207,7 +207,7 @@ defmodule Minions.WorkspaceDirectoriesTest do
     assert File.read!(Path.join(path, ".changed")) == "keep"
   end
 
-  test "checkout converts a plain directory using the selected repository and retains its identity",
+  test "checkout converts a plain checkout using the selected repository and retains its identity",
        context do
     source = checkout(context.root)
 
@@ -236,24 +236,24 @@ defmodule Minions.WorkspaceDirectoriesTest do
       end)
     end)
 
-    directory = WorkspaceDirectories.add(path)
-    Store.update(directory, %{title: "My directory"})
-    assert is_nil(directory.repository_id)
+    checkout = WorkspaceCheckouts.add(path)
+    Store.update(checkout, %{title: "My checkout"})
+    assert is_nil(checkout.repository_id)
 
-    assert {:ok, %{id: directory_id, path: ^path}} =
+    assert {:ok, %{id: checkout_id, path: ^path}} =
              Minions.Workflow.Commands
              |> Ash.ActionInput.for_action(
-               :prepare_workspace_directory,
+               :prepare_workspace_checkout,
                %{path: path, repository_id: repo.id},
                actor: context.actor
              )
              |> Ash.run_action()
 
-    assert directory_id == directory.id
-    updated = Store.get(Minions.Workflow.WorkingDirectory, directory.id)
+    assert checkout_id == checkout.id
+    updated = Store.get(Minions.Workflow.Checkout, checkout.id)
     assert updated.repository_id == repo.id
     assert updated.kind == "clone"
-    assert updated.title == "My directory"
+    assert updated.title == "My checkout"
     assert Store.all(Reservation) == []
 
     assert {:ok, %{work_item_id: id}} =
@@ -264,26 +264,26 @@ defmodule Minions.WorkspaceDirectoriesTest do
              )
 
     assert Store.get(WorkItem, id).repository_id == repo.id
-    assert %{kind: "checkout", repository: "example/picker"} = WorkspaceDirectories.browse(path)
+    assert %{kind: "checkout", repository: "example/picker"} = WorkspaceCheckouts.browse(path)
   end
 
-  test "directory picker registers a checkout without reserving a ticket", context do
+  test "checkout picker registers a checkout without reserving a ticket", context do
     path = checkout(context.root)
 
     assert {:ok, %{id: id, path: ^path}} =
              Commands
-             |> Ash.ActionInput.for_action(:prepare_workspace_directory, %{path: path},
+             |> Ash.ActionInput.for_action(:prepare_workspace_checkout, %{path: path},
                actor: context.actor
              )
              |> Ash.run_action()
 
-    assert Store.get(Minions.Workflow.WorkingDirectory, id).available
+    assert Store.get(Minions.Workflow.Checkout, id).available
     assert Store.all(Reservation) == []
     assert Store.all(WorkItem) == []
 
     assert {:error, %{code: "outside_scan_roots"}} =
              Actions.run(
-               :prepare_workspace_directory,
+               :prepare_workspace_checkout,
                %{path: Path.dirname(context.root)},
                context.actor
              )
@@ -296,58 +296,58 @@ defmodule Minions.WorkspaceDirectoriesTest do
 
     assert {:ok, %{id: id, path: ^path}} =
              Commands
-             |> Ash.ActionInput.for_action(:add_workspace_directory, %{path: path},
+             |> Ash.ActionInput.for_action(:add_workspace_checkout, %{path: path},
                actor: context.actor
              )
              |> Ash.run_action()
 
-    directory = Store.get(Minions.Workflow.WorkingDirectory, id)
-    assert directory.kind == "directory"
-    assert is_nil(directory.repository_id)
-    assert directory.available
-    assert %{path: ^path, branch: nil} = Minions.LocalGit.Discovery.validate!(directory)
-    assert {:ok, %{}} = Actions.run(:refresh_directory, %{directory_id: id})
+    checkout = Store.get(Minions.Workflow.Checkout, id)
+    assert checkout.kind == "directory"
+    assert is_nil(checkout.repository_id)
+    assert checkout.available
+    assert %{path: ^path, branch: nil} = Minions.LocalGit.Discovery.validate!(checkout)
+    assert {:ok, %{}} = Actions.run(:refresh_checkout, %{checkout_id: id})
     assert %{discovered: 0} = Minions.LocalGit.Discovery.scan()
-    assert Store.get(Minions.Workflow.WorkingDirectory, id).available
+    assert Store.get(Minions.Workflow.Checkout, id).available
     assert File.read!(Path.join(path, "notes.txt")) == "Keep this file"
     refute File.exists?(Path.join(path, ".git"))
 
-    assert {:ok, %{id: ^id}} = Actions.run(:add_workspace_directory, %{path: path}, context.actor)
+    assert {:ok, %{id: ^id}} = Actions.run(:add_workspace_checkout, %{path: path}, context.actor)
 
     assert {:error, %{code: "repository_required"}} =
-             Actions.run(:reserve_existing_directory, %{
+             Actions.run(:reserve_existing_checkout, %{
                ticket_id: context.ticket.id,
-               directory_id: id
+               checkout_id: id
              })
 
     File.rm_rf!(path)
-    assert {:error, _} = Actions.run(:refresh_directory, %{directory_id: id})
-    refute Store.get(Minions.Workflow.WorkingDirectory, id).available
+    assert {:error, _} = Actions.run(:refresh_checkout, %{checkout_id: id})
+    refute Store.get(Minions.Workflow.Checkout, id).available
   end
 
-  test "adding folders rejects paths outside roots and removed directories", context do
+  test "adding folders rejects paths outside roots and removed checkouts", context do
     assert {:error, %{code: "outside_scan_roots"}} =
              Actions.run(
-               :add_workspace_directory,
+               :add_workspace_checkout,
                %{path: Path.dirname(context.root)},
                context.actor
              )
 
     assert {:ok, %{id: id}} =
-             Actions.run(:add_workspace_directory, %{path: context.root}, context.actor)
+             Actions.run(:add_workspace_checkout, %{path: context.root}, context.actor)
 
-    Store.update(Store.get(Minions.Workflow.WorkingDirectory, id), %{removed_at: Store.now()})
+    Store.update(Store.get(Minions.Workflow.Checkout, id), %{removed_at: Store.now()})
 
-    assert {:error, %{code: "directory_removed"}} =
-             Actions.run(:add_workspace_directory, %{path: context.root}, context.actor)
+    assert {:error, %{code: "checkout_removed"}} =
+             Actions.run(:add_workspace_checkout, %{path: context.root}, context.actor)
   end
 
-  test "directory RPC commands require authentication", %{root: root} do
+  test "checkout RPC commands require authentication", %{root: root} do
     for {action, args} <- [
-          browse_workspace_directory: %{path: root},
-          create_workspace_directory: %{parent: root, name: "unauthorized"},
-          prepare_workspace_directory: %{path: root},
-          add_workspace_directory: %{path: root},
+          browse_workspace_checkout: %{path: root},
+          create_workspace_checkout: %{parent: root, name: "unauthorized"},
+          prepare_workspace_checkout: %{path: root},
+          add_workspace_checkout: %{path: root},
           start_ticket_workspace: %{ticket_id: Ash.UUID.generate(), path: root}
         ] do
       assert {:error, %Ash.Error.Forbidden{}} =

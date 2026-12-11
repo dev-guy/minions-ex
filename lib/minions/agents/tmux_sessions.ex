@@ -76,7 +76,7 @@ defmodule Minions.Agents.TmuxSessions do
                       do: record.owner_id == actor_id,
                       else: os_user == System.get_env("USER")
                     ),
-                  directory: panes |> Enum.map(&Enum.at(&1, 7)) |> Enum.uniq() |> Enum.join(", "),
+                  checkout: panes |> Enum.map(&Enum.at(&1, 7)) |> Enum.uniq() |> Enum.join(", "),
                   command: panes |> Enum.map(&Enum.at(&1, 6)) |> Enum.uniq() |> Enum.join(", "),
                   status:
                     if(Enum.all?(panes, &(Enum.at(&1, 5) == "1")), do: "Ended", else: "Running"),
@@ -161,7 +161,7 @@ defmodule Minions.Agents.TmuxSessions do
         MapSet.new()
 
       {"error connecting to " <> detail, 1} ->
-        if String.ends_with?(detail, " (No such file or directory)"),
+        if String.ends_with?(detail, " (No such file or checkout)"),
           do: MapSet.new(),
           else: fail("tmux_unavailable", "Could not verify the application's tmux server.")
 
@@ -177,7 +177,7 @@ defmodule Minions.Agents.TmuxSessions do
       session_id: record.id,
       kind: if(match?(%Session{}, record), do: "agent", else: "shell"),
       agent: Map.get(harnesses, record.id),
-      directory_id: record.directory_id,
+      checkout_id: record.checkout_id,
       name: record.name
     }
   end
@@ -235,23 +235,23 @@ defmodule Minions.Agents.TmuxSessions do
       Application.get_env(:minions, :tmux_socket_roots) ||
         Enum.uniq([System.get_env("TMUX_TMPDIR") || "/tmp", System.tmp_dir!()])
 
-    directories =
+    checkouts =
       roots
       |> Enum.flat_map(fn root -> Path.wildcard(Path.join(root, "tmux-*")) end)
       |> Enum.filter(&Regex.match?(~r/^tmux-\d+$/, Path.basename(&1)))
 
     results =
-      Enum.map(directories, fn directory ->
-        case File.ls(directory) do
+      Enum.map(checkouts, fn checkout ->
+        case File.ls(checkout) do
           {:ok, names} ->
-            {Enum.map(names, &Path.join(directory, &1)), []}
+            {Enum.map(names, &Path.join(checkout, &1)), []}
 
           {:error, reason} ->
             {[],
              [
                %{
-                 socket: directory,
-                 user: uid_user(String.replace_prefix(Path.basename(directory), "tmux-", "")),
+                 socket: checkout,
+                 user: uid_user(String.replace_prefix(Path.basename(checkout), "tmux-", "")),
                  error:
                    "Cannot enumerate this user's tmux servers (#{reason}). Administrator access may be required."
                }

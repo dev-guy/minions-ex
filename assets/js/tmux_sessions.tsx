@@ -12,8 +12,8 @@ import { BranchName } from "./branch_name";
 import { IconLabeled } from "./link_icons";
 import { StopSessionDialog } from "./stop_session_dialog";
 import { useTerminalPreview } from "./terminal_preview";
-import { DirectoryPath } from "./directory_path";
-import { DirectoryCommentCell } from "./rich_comment";
+import { CheckoutPath } from "./checkout_path";
+import { CheckoutCommentCell } from "./rich_comment";
 import { ElapsedTime } from "./elapsed_time";
 import { formatDateTime } from "./dates";
 import { WorkspaceChoiceFilter, WorkspaceSearchFilter } from "./choice_filter";
@@ -22,9 +22,9 @@ import { PullRequestLink } from "./pull_request_link";
 import {
   compareColumns,
   ticketSortKey,
-  toggleDirectorySort,
+  toggleCheckoutSort,
   type ColumnSort,
-} from "./directory_sort";
+} from "./checkout_sort";
 
 type TmuxSession = {
   key: string;
@@ -34,7 +34,7 @@ type TmuxSession = {
   user: string;
   os_user: string;
   mine: boolean;
-  directory: string;
+  checkout: string;
   command: string;
   status: string;
   attached: boolean;
@@ -46,13 +46,13 @@ type TmuxSession = {
     kind: "agent" | "shell";
     // The harness key of an agent session.
     agent: string | null;
-    directory_id: string;
+    checkout_id: string;
     name: string | null;
   } | null;
 };
 type SessionSortKey =
   | "user"
-  | "directory"
+  | "checkout"
   | "ticket"
   | "pullRequest"
   | "branch"
@@ -62,8 +62,8 @@ type SessionSortKey =
   | "status"
   | "command"
   | "lastUsed"
-  | "directoryLastUsed";
-const directoryFilterKey = "minions.tmux-sessions-filter.directory";
+  | "checkoutLastUsed";
+const checkoutFilterKey = "minions.tmux-sessions-filter.checkout";
 const nameFilterKey = "minions.tmux-sessions-filter.name";
 const ticketFilterKey = "minions.tmux-sessions-filter.ticket";
 const ticketTextFilterKey = "minions.tmux-sessions-filter.ticket-text";
@@ -93,7 +93,7 @@ function useStoredFilter(key: string) {
 }
 const sessionColumns: [SessionSortKey, string][] = [
   ["user", "User"],
-  ["directory", "Directory"],
+  ["checkout", "Checkout"],
   ["ticket", "Ticket"],
   ["pullRequest", "Pull request"],
   ["branch", "Branch"],
@@ -101,7 +101,7 @@ const sessionColumns: [SessionSortKey, string][] = [
   ["status", "Status"],
   ["command", "Command"],
   ["lastUsed", "Last used"],
-  ["directoryLastUsed", "Directory last used"],
+  ["checkoutLastUsed", "Checkout last used"],
   ["session", "tmux session"],
   ["socket", "tmux socket"],
 ];
@@ -157,8 +157,8 @@ export function TmuxSessions() {
   // Blank shows every user's sessions.
   const [scopeFilter, changeScopeFilter] = useStoredFilter(scopeFilterKey);
   const scope = scopeFilter === "mine" ? "mine" : "all";
-  const [directoryFilter, changeDirectoryFilter] =
-    useStoredFilter(directoryFilterKey);
+  const [checkoutFilter, changeCheckoutFilter] =
+    useStoredFilter(checkoutFilterKey);
   const [nameFilter, changeNameFilter] = useStoredFilter(nameFilterKey);
   const [ticketFilter, changeTicketFilter] = useStoredFilter(ticketFilterKey);
   const [ticketTextFilter, changeTicketTextFilter] =
@@ -196,18 +196,18 @@ export function TmuxSessions() {
         : 60_000,
   });
   const [sorts, setSorts] = useState<ColumnSort<SessionSortKey>[]>([]);
-  // The workspace directories a session runs in, matched by path, falling back
-  // to the directory Minions started it in.
-  const sessionDirectories = (session: TmuxSession) => {
-    const byPath = (session.directory ? session.directory.split(", ") : [])
-      .map((path) => openSession?.directoryAt(path))
+  // The workspace checkouts a session runs in, matched by path, falling back
+  // to the checkout Minions started it in.
+  const sessionCheckouts = (session: TmuxSession) => {
+    const byPath = (session.checkout ? session.checkout.split(", ") : [])
+      .map((path) => openSession?.checkoutAt(path))
       .filter((dir) => !!dir);
     const started =
       session.app_session &&
-      openSession?.directory(session.app_session.directory_id);
+      openSession?.checkout(session.app_session.checkout_id);
     return byPath.length ? byPath : started ? [started] : [];
   };
-  // An agent's own ticket, else the tickets reserving the session's directories.
+  // An agent's own ticket, else the tickets reserving the session's checkouts.
   const sessionTickets = (
     session: TmuxSession,
   ): (TicketLinkTicket & { description?: string | null })[] => {
@@ -221,7 +221,7 @@ export function TmuxSessions() {
       return [
         openSession?.ticketByIdentifier(run.ticket.identifier) || run.ticket,
       ];
-    const tickets = sessionDirectories(session)
+    const tickets = sessionCheckouts(session)
       .map((dir) => openSession?.ticket(dir.id))
       .filter((ticket) => !!ticket);
     return tickets.filter(
@@ -229,9 +229,9 @@ export function TmuxSessions() {
         tickets.findIndex((t) => t.identifier === ticket.identifier) === index,
     );
   };
-  // The pull requests of the session's workspace directories, one per URL.
+  // The pull requests of the session's workspace checkouts, one per URL.
   const sessionPullRequests = (session: TmuxSession) => {
-    const prs = sessionDirectories(session)
+    const prs = sessionCheckouts(session)
       .map((dir) => openSession?.pullRequest(dir.id))
       .filter((pr) => !!pr);
     return prs.filter(
@@ -239,22 +239,22 @@ export function TmuxSessions() {
     );
   };
   // The latest time Minions recorded a terminal opened or typed into in any of
-  // the session's workspace directories.
-  const directoryLastUsed = (session: TmuxSession) =>
-    sessionDirectories(session)
+  // the session's workspace checkouts.
+  const checkoutLastUsed = (session: TmuxSession) =>
+    sessionCheckouts(session)
       .map((dir) => dir.lastTerminalUsedAt)
       .filter((at): at is string => !!at)
       .sort()
       .at(-1) ?? null;
   const sortValues = (session: TmuxSession) => ({
     user: session.user,
-    directory: session.directory || null,
+    checkout: session.checkout || null,
     ticket: sessionTickets(session)[0]
       ? ticketSortKey(sessionTickets(session)[0])
       : null,
     pullRequest: sessionPullRequests(session)[0]?.number ?? null,
     branch:
-      sessionDirectories(session)
+      sessionCheckouts(session)
         .map((dir) => dir.branch)
         .filter(Boolean)
         .join(", ") || null,
@@ -267,18 +267,18 @@ export function TmuxSessions() {
     lastUsed: session.last_activity_at
       ? Date.parse(session.last_activity_at)
       : null,
-    directoryLastUsed: directoryLastUsed(session)
-      ? Date.parse(directoryLastUsed(session)!)
+    checkoutLastUsed: checkoutLastUsed(session)
+      ? Date.parse(checkoutLastUsed(session)!)
       : null,
   });
-  const directoryNeedle = directoryFilter.trim().toLowerCase();
-  // Matches a session's directory paths or the titles of its workspace directories.
-  const matchesDirectory = (session: TmuxSession) =>
-    !directoryNeedle ||
+  const checkoutNeedle = checkoutFilter.trim().toLowerCase();
+  // Matches a session's checkout paths or the titles of its workspace checkouts.
+  const matchesCheckout = (session: TmuxSession) =>
+    !checkoutNeedle ||
     [
-      ...(session.directory ? session.directory.split(", ") : []),
-      ...sessionDirectories(session).map((dir) => dir.title || ""),
-    ].some((name) => name.toLowerCase().includes(directoryNeedle));
+      ...(session.checkout ? session.checkout.split(", ") : []),
+      ...sessionCheckouts(session).map((dir) => dir.title || ""),
+    ].some((name) => name.toLowerCase().includes(checkoutNeedle));
   const nameNeedle = nameFilter.trim().toLowerCase();
   // Matches the tmux session name or the name of its Minions terminal tab.
   const matchesName = (session: TmuxSession) =>
@@ -312,7 +312,7 @@ export function TmuxSessions() {
     !statusFilter || session.status === statusFilter;
   const filtering =
     scope === "mine" ||
-    !!directoryNeedle ||
+    !!checkoutNeedle ||
     !!nameNeedle ||
     !!ticketNeedle ||
     !!ticketTextNeedle ||
@@ -322,7 +322,7 @@ export function TmuxSessions() {
     (session) => scope === "all" || session.mine,
   );
   const sessions = scopedSessions
-    .filter(matchesDirectory)
+    .filter(matchesCheckout)
     .filter(matchesName)
     .filter(matchesTicket)
     .filter(matchesTicketText)
@@ -358,7 +358,7 @@ export function TmuxSessions() {
           aria-label={`Sort by ${label}${sort ? `, ${sort.descending ? "descending" : "ascending"}, order ${index + 1}` : ""}`}
           onClick={(event) =>
             setSorts((current) =>
-              toggleDirectorySort(current, key, event.shiftKey),
+              toggleCheckoutSort(current, key, event.shiftKey),
             )
           }
         >
@@ -410,17 +410,22 @@ export function TmuxSessions() {
       setBusy(null);
     }
   }
+  const total = query.data?.sessions.length ?? 0;
   return (
     <section className="panel">
-      <div className="toolbar">
-        <div>
-          <h2>
-            Sessions{" "}
-            <span className="muted">
-              {filtering
-                ? `${sessions.length} of ${query.data?.sessions.length ?? 0}`
-                : sessions.length}{" "}
-              session(s)
+      <div
+        id="tmux-session-filters"
+        className="workspace-filters tmux-session-filters"
+        role="group"
+        aria-label="Session filters"
+      >
+        <div className="workspace-filters-heading">
+          <h2 id="tmux-session-count">
+            <span className="muted row-count">
+              {filtering ? `${sessions.length} of ${total}` : sessions.length}{" "}
+              {(filtering ? total : sessions.length) === 1
+                ? "session"
+                : "sessions"}
             </span>{" "}
             <button
               id="tmux-sessions-help"
@@ -435,37 +440,12 @@ export function TmuxSessions() {
               />
             </button>
           </h2>
-        </div>
-        <div className="actions">
-          <button
-            id="close-stale-sessions"
-            type="button"
-            className="secondary"
-            title="Close application sessions missing from tmux across all accounts"
-            aria-busy={busy === "cleanup"}
-            disabled={busy !== null}
-            onClick={() => void closeStaleSessions()}
-          >
-            {busy === "cleanup"
-              ? "Closing stale sessions…"
-              : "Close stale sessions"}
-          </button>
-        </div>
-      </div>
-      <div
-        id="tmux-session-filters"
-        className="workspace-filters tmux-session-filters"
-        role="group"
-        aria-label="Session filters"
-      >
-        <div className="workspace-filters-heading">
-          <span>Filters</span>
           <FilterCountChip
             id="clear-tmux-session-filters"
             count={
               [
                 scope === "mine",
-                directoryNeedle,
+                checkoutNeedle,
                 nameNeedle,
                 ticketNeedle,
                 ticketTextNeedle,
@@ -476,7 +456,7 @@ export function TmuxSessions() {
             clearLabel="Clear filters"
             onClear={() => {
               changeScopeFilter("");
-              changeDirectoryFilter("");
+              changeCheckoutFilter("");
               changeNameFilter("");
               changeTicketFilter("");
               changeTicketTextFilter("");
@@ -511,10 +491,10 @@ export function TmuxSessions() {
             </div>
             <WorkspaceSearchFilter
               idPrefix="tmux-session"
-              field="directory"
-              label="Directory"
-              value={directoryFilter}
-              onChange={changeDirectoryFilter}
+              field="checkout"
+              label="Checkout"
+              value={checkoutFilter}
+              onChange={changeCheckoutFilter}
             />
             <WorkspaceSearchFilter
               idPrefix="tmux-session"
@@ -567,13 +547,6 @@ export function TmuxSessions() {
         </div>
       </div>
       <JumpToFilters id="tmux-sessions-jump-to-filters" />
-      {cleanupResult !== null && (
-        <p className="notice" role="status">
-          {cleanupResult === 0
-            ? "No stale sessions to close."
-            : `Closed ${cleanupResult} stale ${cleanupResult === 1 ? "session" : "sessions"}.`}
-        </p>
-      )}
       {(error || query.isError) && (
         <p role="alert" className="error">
           {error || query.error?.message}
@@ -621,7 +594,7 @@ export function TmuxSessions() {
                   {sessionColumns.map(([key, label]) => (
                     <React.Fragment key={key}>
                       {sortHeader(key, label)}
-                      {key === "directory" && <th>Directory notes</th>}
+                      {key === "checkout" && <th>Checkout notes</th>}
                     </React.Fragment>
                   ))}
                 </tr>
@@ -629,11 +602,11 @@ export function TmuxSessions() {
               <tbody>
                 {sessions.map((session) => {
                   const app = session.app_session;
-                  const dir = app && openSession?.directory(app.directory_id);
+                  const dir = app && openSession?.checkout(app.checkout_id);
                   const reason = !app
                     ? "Not started by the application, so it can't be opened here"
                     : !dir
-                      ? "This session's directory is not in the workspace"
+                      ? "This session's checkout is not in the workspace"
                       : session.status !== "Running"
                         ? "This session has ended"
                         : "";
@@ -652,8 +625,8 @@ export function TmuxSessions() {
                     openSession?.open({
                       sessionId: app.session_id,
                       kind: app.kind,
-                      directoryId: dir.id,
-                      directoryName:
+                      checkoutId: dir.id,
+                      checkoutName:
                         dir.title ||
                         dir.path.split("/").filter(Boolean).at(-1) ||
                         dir.path,
@@ -738,18 +711,18 @@ export function TmuxSessions() {
                         <small>OS user: {session.os_user}</small>
                       </td>
                       <td>
-                        {session.directory
-                          ? session.directory
+                        {session.checkout
+                          ? session.checkout
                               .split(", ")
                               .map((path) => (
-                                <DirectoryPath
+                                <CheckoutPath
                                   key={path}
                                   path={path}
                                   maxNameLength={25}
                                   title={
                                     (session.app_session &&
-                                      openSession?.directory(
-                                        session.app_session.directory_id,
+                                      openSession?.checkout(
+                                        session.app_session.checkout_id,
                                       )?.title) ||
                                     undefined
                                   }
@@ -759,9 +732,9 @@ export function TmuxSessions() {
                       </td>
                       <td>
                         {dir ? (
-                          <DirectoryCommentCell
+                          <CheckoutCommentCell
                             id={`tmux-session-comment-${session.key}`}
-                            directoryId={dir.id}
+                            checkoutId={dir.id}
                             comment={dir.comment}
                             wrap
                           />
@@ -803,16 +776,16 @@ export function TmuxSessions() {
                         )}
                       </td>
                       <td className="tmux-session-branch">
-                        {sessionDirectories(session).length ? (
+                        {sessionCheckouts(session).length ? (
                           <div className="stack-tight">
-                            {sessionDirectories(session).map(
+                            {sessionCheckouts(session).map(
                               (dir) =>
                                 dir.repositoryId && (
                                   <IconLabeled kind="branch" key={dir.id}>
                                     <BranchName
                                       branch={dir.branch}
                                       repositoryId={dir.repositoryId}
-                                      directoryId={dir.id}
+                                      checkoutId={dir.id}
                                     />
                                   </IconLabeled>
                                 ),
@@ -844,7 +817,7 @@ export function TmuxSessions() {
                         <LastUsed at={session.last_activity_at} />
                       </td>
                       <td>
-                        <LastUsed at={directoryLastUsed(session)} />
+                        <LastUsed at={checkoutLastUsed(session)} />
                       </td>
                       <td className="tmux-session-name">
                         <code>{session.name}</code>
@@ -870,6 +843,28 @@ export function TmuxSessions() {
           </p>
         )
       )}
+      <div className="tmux-sessions-footer">
+        {cleanupResult !== null && (
+          <p className="notice" role="status">
+            {cleanupResult === 0
+              ? "No stale sessions to close."
+              : `Closed ${cleanupResult} stale ${cleanupResult === 1 ? "session" : "sessions"}.`}
+          </p>
+        )}
+        <button
+          id="close-stale-sessions"
+          type="button"
+          className="secondary"
+          title="Close application sessions missing from tmux across all accounts"
+          aria-busy={busy === "cleanup"}
+          disabled={busy !== null}
+          onClick={() => void closeStaleSessions()}
+        >
+          {busy === "cleanup"
+            ? "Closing stale sessions…"
+            : "Close stale sessions"}
+        </button>
+      </div>
       {terminalPreview.element}
       {stopping && (
         <StopSessionDialog
